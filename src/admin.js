@@ -2945,22 +2945,36 @@ function getActiveCostSource() {
   return costUiState.selectedSrc || meta.defaultSource || COST_SOURCE_DEFAULTS.defaultSource;
 }
 
-function syncCommissionAutoPrice() {
-  if (costUiState.payType !== "commission") return;
-  const commEl = $("cCommVal");
-  if (!commEl) return;
+function syncCostPriceFromCap(forceCashFill = false) {
   const src = getActiveCostSource();
   const cap = $("cCap") ? $("cCap").value.trim() : "";
   const suggested = lookupCapacityPrice(getCostMetaState(), cmsDb.costs || [], src, cap);
-  if (suggested > 0) {
-    commEl.value = String(suggested);
+
+  if (costUiState.payType === "commission") {
+    const commEl = $("cCommVal");
+    if (commEl && suggested > 0) {
+      commEl.value = String(suggested);
+    }
+    const hint = $("cCommPriceHint");
+    if (hint) {
+      hint.textContent = suggested > 0
+        ? `Tự lấy từ giá gói ${cap || "đã lưu"} (${src || "chung"}): ¥${trimNum(suggested)}`
+        : (cap ? `Chưa có giá chuẩn cho "${cap}" — nhập giá trị CNY đã dùng hoa hồng` : "Chọn hoặc nhập Dung lượng để tự tra giá gói");
+    }
+    return;
   }
-  const hint = $("cCommPriceHint");
-  if (hint) {
-    hint.textContent = suggested > 0
-      ? `Tự lấy từ giá gói ${cap || "đã lưu"} (${src || "chung"}): ¥${trimNum(suggested)}`
-      : (cap ? `Chưa có giá chuẩn cho "${cap}" — nhập giá trị CNY đã dùng hoa hồng` : "Chọn hoặc nhập Dung lượng để tự tra giá gói");
+
+  const unitEl = $("cUnit");
+  if (!unitEl) return;
+  if (suggested > 0 && (forceCashFill || unitEl.dataset.autoFilled === "1" || !unitEl.value.trim())) {
+    unitEl.value = String(suggested);
+    unitEl.dataset.prevCash = String(suggested);
+    unitEl.dataset.autoFilled = "1";
   }
+}
+
+function syncCommissionAutoPrice() {
+  syncCostPriceFromCap(false);
 }
 
 function renderCostSourceControls() {
@@ -3016,13 +3030,13 @@ function renderCostCapDropdownList(filterText = "") {
   }).join("");
 }
 
-function setCostCapDropdownOpen(open) {
+function setCostCapDropdownOpen(open, showAll = false) {
   costUiState.capDropdownOpen = !!open;
   const dd = $("costCapDropdown");
   if (!dd) return;
   dd.classList.toggle("hidden", !costUiState.capDropdownOpen);
   if (costUiState.capDropdownOpen) {
-    renderCostCapDropdownList($("cCap") ? $("cCap").value : "");
+    renderCostCapDropdownList(showAll ? "" : ($("cCap") ? $("cCap").value : ""));
   }
 }
 
@@ -3408,7 +3422,7 @@ function revCost(R, b) {
   const btnCapDd = $("btnCapDropdown");
   const capDd = $("costCapDropdown");
   if (capInput) {
-    capInput.addEventListener("focus", () => setCostCapDropdownOpen(true));
+    capInput.addEventListener("focus", () => setCostCapDropdownOpen(true, true));
     capInput.addEventListener("input", () => {
       if (costUiState.capDropdownOpen) renderCostCapDropdownList(capInput.value);
       syncCommissionAutoPrice();
@@ -3417,7 +3431,7 @@ function revCost(R, b) {
   if (btnCapDd) {
     btnCapDd.addEventListener("click", (e) => {
       e.stopPropagation();
-      setCostCapDropdownOpen(!costUiState.capDropdownOpen);
+      setCostCapDropdownOpen(!costUiState.capDropdownOpen, true);
     });
   }
   if (capDd) {
@@ -3437,7 +3451,7 @@ function revCost(R, b) {
         if (item && capInput) {
           capInput.value = item.label;
           setCostCapDropdownOpen(false);
-          syncCommissionAutoPrice();
+          syncCostPriceFromCap(true);
         }
       }
     });
@@ -3453,8 +3467,13 @@ function revCost(R, b) {
     });
   }
 
+  if ($("cUnit")) {
+    $("cUnit").addEventListener("input", () => {
+      delete $("cUnit").dataset.autoFilled;
+    });
+  }
   if ($("cSrcCustom")) {
-    $("cSrcCustom").addEventListener("input", () => syncCommissionAutoPrice());
+    $("cSrcCustom").addEventListener("input", () => syncCostPriceFromCap(false));
   }
   if ($("cDate")) {
     $("cDate").addEventListener("blur", normalizeCostDateInput);
