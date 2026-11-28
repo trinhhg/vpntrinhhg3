@@ -1392,3 +1392,89 @@ hr.guide-hr,
     animation: none !important;
   }
 }
+
+/* ===== TABULATOR BẢNG CHI PHÍ & HOA HỒNG ===== */
+#tabCostBox.tabulator,
+#tabCommBox.tabulator {
+  border: none !important;
+  background: transparent !important;
+  font-size: 12px;
+}
+
+#tabCostBox .tabulator-header,
+#tabCommBox .tabulator-header {
+  background: #f8fafc !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  color: #475569 !important;
+  font-weight: 800;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+#tabCostBox .tabulator-col,
+#tabCommBox .tabulator-col {
+  background: #f8fafc !important;
+  border-right: none !important;
+}
+
+#tabCostBox .tabulator-row,
+#tabCommBox .tabulator-row {
+  border-bottom: 1px solid #f1f5f9 !important;
+  background: #ffffff !important;
+}
+
+#tabCostBox .tabulator-row:hover,
+#tabCommBox .tabulator-row:hover {
+  background: #f8fafc !important;
+}
+
+#tabCostBox .tabulator-cell,
+#tabCommBox .tabulator-cell {
+  border-right: none !important;
+  padding: 9px 10px !important;
+  vertical-align: middle;
+}
+
+#tabCostBox .tabulator-footer,
+#tabCommBox .tabulator-footer {
+  background: #f8fafc !important;
+  border-top: 1px solid #e2e8f0 !important;
+  padding: 6px 10px !important;
+  font-size: 11px;
+}
+
+#tabCostBox .tabulator-page,
+#tabCommBox .tabulator-page {
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 0.5rem !important;
+  background: #ffffff !important;
+  color: #334155 !important;
+  font-weight: 700;
+  padding: 3px 8px !important;
+  margin: 0 2px !important;
+}
+
+#tabCostBox .tabulator-page.active,
+#tabCommBox .tabulator-page.active {
+  background: #4f46e5 !important;
+  border-color: #4f46e5 !important;
+  color: #ffffff !important;
+}
+
+#tabCostBox .tabulator-responsive-collapse,
+#tabCommBox .tabulator-responsive-collapse {
+  background: #f8fafc;
+  padding: 8px 12px;
+  border-top: 1px dashed #e2e8f0;
+  font-size: 11px;
+}
+
+#tabCostBox .tabulator-responsive-collapse table,
+#tabCommBox .tabulator-responsive-collapse table {
+  width: 100%;
+}
+
+#tabCostBox .tabulator-responsive-collapse td,
+#tabCommBox .tabulator-responsive-collapse td {
+  padding: 3px 4px;
+}

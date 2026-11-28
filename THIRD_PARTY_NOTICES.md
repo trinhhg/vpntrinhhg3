@@ -14,7 +14,7 @@ Dự án **VPNTrinhHg3** cam kết 100% sử dụng mã nguồn mở với giấ
 | **currency.js** | ^2.0.4 | MIT | https://github.com/scurker/currency.js | Tính toán tiền tệ chuẩn xác, triệt tiêu sai số dấu phẩy động |
 | **dayjs** | ^1.11.13 | MIT | https://github.com/iamkun/dayjs | Thư viện ngày giờ nhẹ, hỗ trợ múi giờ UTC+7 và parse format linh hoạt |
 | **dompurify** | ^3.1.6 | Apache-2.0 / MPL-2.0 | https://github.com/cure53/DOMPurify | Làm sạch HTML để ngăn chặn lỗ hổng bảo mật XSS (Cross-Site Scripting) |
-| **gridjs** | ^6.2.0 | MIT | https://github.com/grid-js/gridjs | Bảng dữ liệu tương tác, tìm kiếm và phân trang |
+| **tabulator-tables** | 6.7.1 | MIT | https://github.com/olifolkerd/tabulator | Bảng dữ liệu tương tác, tìm kiếm, sắp xếp và phân trang |
 | **navigo** | ^8.11.1 | MIT | https://github.com/krasimir/navigo | Điều hướng client-side routing nhẹ cho Single Page Application |
 | **qrcodejs** | ^1.0.0 | MIT | https://github.com/davidshimjs/qrcodejs | Tạo mã QR code thanh toán trên trình duyệt |
 | **quill** | ^2.0.2 | BSD-3-Clause | https://github.com/slab/quill | Trình soạn thảo văn bản giàu tính năng (Rich Text Editor) cho CMS Hướng dẫn |

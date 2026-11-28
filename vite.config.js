@@ -16,7 +16,7 @@ export default defineConfig({
           if (id.includes('node_modules')) {
             if (id.includes('chart.js')) return 'vendor-chart';
             if (id.includes('quill')) return 'vendor-quill';
-            if (id.includes('gridjs')) return 'vendor-grid';
+            if (id.includes('tabulator-tables')) return 'vendor-tabulator';
             if (id.includes('sweetalert2')) return 'vendor-swal';
             return 'vendor-core';
           }

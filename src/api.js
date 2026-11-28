@@ -4,7 +4,7 @@
  * Tuân thủ 100% hợp đồng API của Worker Backend và các quy tắc an toàn AGENTS.md
  */
 
-export const WORKER_URL = "https://vpntrinhhg3worker.lucastanora.workers.dev";
+export const WORKER_URL = (typeof import.meta !== "undefined" && import.meta.env && import.meta.env.VITE_WORKER_URL) || "https://vpntrinhhg3worker.lucastanora.workers.dev";
 
 export function getSiteKey() {
   return typeof location !== "undefined" ? location.hostname.replace(/\./g, "_") : "vpntrinhhg";
