@@ -21,6 +21,293 @@ VPN Trinh Hg cung cấp hạ tầng VPN tối ưu hóa cho mạng di động 4G/
 - Facebook: https://www.facebook.com/trinh.hg.57
 `;
 
+const WORKER_API_ORIGIN = "https://vpntrinhhg3worker.lucastanora.workers.dev";
+const CANONICAL_ORIGIN = "https://vpntrinhhg3.pages.dev";
+
+function escHtml(s) {
+  return String(s || "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[m]));
+}
+
+function toSlugWorker(str) {
+  return String(str || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐ]/g, "d")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "") || "bai-viet";
+}
+
+function stripTagsText(html, maxLen = 155) {
+  const txt = String(html || "")
+    .replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!txt || txt.length <= maxLen) return txt;
+  return txt.slice(0, maxLen - 1).trimEnd() + "…";
+}
+
+async function fetchPublicConfigEdge() {
+  try {
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const t = ctrl ? setTimeout(() => ctrl.abort(), 1500) : null;
+    const res = await fetch(`${WORKER_API_ORIGIN}/api/public/config`, {
+      headers: { Accept: "application/json" },
+      ...(ctrl ? { signal: ctrl.signal } : {})
+    });
+    if (t) clearTimeout(t);
+    if (!res || !res.ok) return null;
+    return await res.json();
+  } catch (e) {
+    return null;
+  }
+}
+
+function collectGuideTabs(cfg) {
+  const raw = cfg && cfg.guides;
+  if (!raw || typeof raw !== "object") return [];
+  const tabs = Array.isArray(raw.__tabs) && raw.__tabs.length
+    ? raw.__tabs
+    : [
+        { id: "android", name: "Android" },
+        { id: "ios", name: "iOS" },
+        { id: "windows", name: "Windows" },
+        { id: "macos", name: "macOS" }
+      ];
+  return tabs.map((t) => {
+    const id = String(t.id || t.name || "android");
+    const list = Array.isArray(raw[id]) ? raw[id] : [];
+    const arts = list.filter((a) => a && a.visible !== false && a.hidden !== true);
+    return { id, name: String(t.name || id), articles: arts };
+  });
+}
+
+function buildDynamicSitemapXml(cfg) {
+  const urls = [
+    { loc: `${CANONICAL_ORIGIN}/`, changefreq: "daily", priority: "1.0" },
+    { loc: `${CANONICAL_ORIGIN}/portal/guide`, changefreq: "weekly", priority: "0.9" }
+  ];
+  const tabs = collectGuideTabs(cfg);
+  const seen = new Set(urls.map((u) => u.loc));
+  for (const tab of tabs) {
+    const catUrl = `${CANONICAL_ORIGIN}/portal/guide/${encodeURIComponent(tab.id)}`;
+    if (!seen.has(catUrl)) {
+      seen.add(catUrl);
+      urls.push({ loc: catUrl, changefreq: "weekly", priority: "0.8" });
+    }
+    for (const art of tab.articles) {
+      const sl = String(art.slug || toSlugWorker(art.name));
+      const artUrl = `${CANONICAL_ORIGIN}/portal/guide/${encodeURIComponent(tab.id)}/${encodeURIComponent(sl)}`;
+      if (!seen.has(artUrl)) {
+        seen.add(artUrl);
+        urls.push({ loc: artUrl, changefreq: "weekly", priority: "0.8" });
+      }
+    }
+  }
+  ["terms", "disclaimer", "refund"].forEach((p) => {
+    const u = `${CANONICAL_ORIGIN}/policy/${p}`;
+    if (!seen.has(u)) {
+      seen.add(u);
+      urls.push({ loc: u, changefreq: "monthly", priority: "0.5" });
+    }
+  });
+  const llmsUrl = `${CANONICAL_ORIGIN}/llms.txt`;
+  if (!seen.has(llmsUrl)) urls.push({ loc: llmsUrl, changefreq: "weekly", priority: "0.7" });
+
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
+    .map((u) => `  <url>\n    <loc>${escHtml(u.loc)}</loc>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`)
+    .join("\n")}\n</urlset>\n`;
+}
+
+function replaceSeoMetaTags(html, { title, description, canonicalUrl, robots = "index, follow", ogType = "website", extraJsonLd = null }) {
+  let out = html;
+  if (title) {
+    out = out.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escHtml(title)}</title>`);
+    out = out.replace(/(<meta[^>]+property=["']og:title["'][^>]+content=["'])[^"']*(["'])/i, `$1${escHtml(title)}$2`);
+    out = out.replace(/(<meta[^>]+name=["']twitter:title["'][^>]+content=["'])[^"']*(["'])/i, `$1${escHtml(title)}$2`);
+  }
+  if (description) {
+    out = out.replace(/(<meta[^>]+name=["']description["'][^>]+content=["'])[^"']*(["'])/i, `$1${escHtml(description)}$2`);
+    out = out.replace(/(<meta[^>]+property=["']og:description["'][^>]+content=["'])[^"']*(["'])/i, `$1${escHtml(description)}$2`);
+    out = out.replace(/(<meta[^>]+name=["']twitter:description["'][^>]+content=["'])[^"']*(["'])/i, `$1${escHtml(description)}$2`);
+  }
+  if (canonicalUrl) {
+    out = out.replace(/(<link[^>]+rel=["']canonical["'][^>]+href=["'])[^"']*(["'])/i, `$1${escHtml(canonicalUrl)}$2`);
+    out = out.replace(/(<meta[^>]+property=["']og:url["'][^>]+content=["'])[^"']*(["'])/i, `$1${escHtml(canonicalUrl)}$2`);
+  }
+  if (ogType) {
+    out = out.replace(/(<meta[^>]+property=["']og:type["'][^>]+content=["'])[^"']*(["'])/i, `$1${escHtml(ogType)}$2`);
+  }
+  if (robots) {
+    if (/<meta[^>]+name=["']robots["']/i.test(out)) {
+      out = out.replace(/(<meta[^>]+name=["']robots["'][^>]+content=["'])[^"']*(["'])/i, `$1${escHtml(robots)}$2`);
+    } else {
+      out = out.replace(/<\/head>/i, `  <meta name="robots" content="${escHtml(robots)}">\n  </head>`);
+    }
+  }
+  if (extraJsonLd) {
+    const jsonStr = JSON.stringify(extraJsonLd).replace(/</g, "\\u003c");
+    out = out.replace(/<\/head>/i, `  <script type="application/ld+json">${jsonStr}</script>\n  </head>`);
+  }
+  return out;
+}
+
+function demoteStoreHeroH1(html) {
+  return html.replace(/<h1([^>]*id=["']storeHeroTitle["'][^>]*)>([\s\S]*?)<\/h1>/i, `<h2$1>$2</h2>`);
+}
+
+function activateOnlyView(html, activeViewId) {
+  let out = html;
+  ["view-portal", "view-store", "view-policy", "view-notfound"].forEach((vid) => {
+    const re = new RegExp(`(<div[^>]+id=["']${vid}["'][^>]+class=["'])([^"']*)(["'])`, "i");
+    out = out.replace(re, (_, p1, cls, p3) => {
+      const cleaned = cls.replace(/\bactive\b/g, "").replace(/\s+/g, " ").trim();
+      return p1 + (vid === activeViewId ? `${cleaned} active` : cleaned) + p3;
+    });
+  });
+  return out;
+}
+
+function injectRouteHtml(html, pathname, cfg) {
+  if (pathname.startsWith("/portal/order/")) {
+    return replaceSeoMetaTags(html, {
+      title: "Cổng Đơn Hàng – VPNTrinhHg",
+      description: "Tra cứu thông tin gói VPN và Link Subscription trên VPNTrinhHg.",
+      canonicalUrl: `${CANONICAL_ORIGIN}${pathname}`,
+      robots: "noindex, nofollow"
+    });
+  }
+
+  const cleanPath = pathname.replace(/\/+$/, "") || "/";
+
+  // Trang chính sách (/policy, /policy/:type)
+  const policyMatch = cleanPath.match(/^\/policy(?:\/(terms|disclaimer|refund))?$/i);
+  if (policyMatch) {
+    const sec = (policyMatch[1] || "terms").toLowerCase();
+    const titles = {
+      terms: "Điều khoản sử dụng – Chính sách VPNTrinhHg",
+      disclaimer: "Miễn trừ trách nhiệm – Chính sách VPNTrinhHg",
+      refund: "Quy định hoàn tiền – Chính sách VPNTrinhHg"
+    };
+    const ft = (cfg && cfg.footer) || {};
+    let out = activateOnlyView(demoteStoreHeroH1(html), "view-policy");
+    out = out.replace(/<h2([^>]*id=["']policyPageTitle["'][^>]*)>([\s\S]*?)<\/h2>/i, `<h1$1>$2</h1>`);
+    if (ft.terms) out = out.replace(/(<div[^>]+id=["']policyBodyTerms["'][^>]*>)<\/div>/i, `$1<p class="whitespace-pre-line leading-relaxed">${escHtml(ft.terms)}</p></div>`);
+    if (ft.disclaimer) out = out.replace(/(<div[^>]+id=["']policyBodyDisclaimer["'][^>]*>)<\/div>/i, `$1<p class="whitespace-pre-line leading-relaxed">${escHtml(ft.disclaimer)}</p></div>`);
+    if (ft.refund) out = out.replace(/(<div[^>]+id=["']policyBodyRefund["'][^>]*>)<\/div>/i, `$1<p class="whitespace-pre-line leading-relaxed">${escHtml(ft.refund)}</p></div>`);
+    return replaceSeoMetaTags(out, {
+      title: titles[sec] || "Chính Sách & Pháp Lý – VPNTrinhHg",
+      description: "Điều khoản sử dụng, miễn trừ trách nhiệm và quy định hoàn tiền chính thức của dịch vụ VPNTrinhHg.",
+      canonicalUrl: `${CANONICAL_ORIGIN}/policy/${sec}`
+    });
+  }
+
+  // Trang hướng dẫn (/portal/guide, /portal/guide/:cat, /portal/guide/:cat/:slug, /guide...)
+  const guideMatch = cleanPath.match(/^\/(?:portal\/)?guide(?:\/([^/]+))?(?:\/([^/]+))?$/i);
+  if (guideMatch) {
+    const cat = guideMatch[1] ? decodeURIComponent(guideMatch[1]) : "";
+    const slug = guideMatch[2] ? decodeURIComponent(guideMatch[2]) : "";
+    const tabs = collectGuideTabs(cfg);
+    let out = activateOnlyView(demoteStoreHeroH1(html), "view-portal");
+    out = out.replace(/(<div[^>]+id=["']p-home["'][^>]+class=["'])([^"']*)(["'])/i, (_, p1, cls, p3) => p1 + cls.replace(/\bactive\b/g, "").trim() + p3);
+    out = out.replace(/(<div[^>]+id=["']p-guide["'][^>]+class=["'])([^"']*)(["'])/i, (_, p1, cls, p3) => p1 + cls.replace(/\bactive\b/g, "").trim() + " active" + p3);
+
+    if (slug) {
+      let art = null;
+      let foundTab = cat;
+      const targetTab = tabs.find((t) => t.id.toLowerCase() === cat.toLowerCase());
+      if (targetTab) {
+        art = targetTab.articles.find((a) => String(a.slug || toSlugWorker(a.name)).toLowerCase() === slug.toLowerCase());
+      }
+      if (!art) {
+        for (const t of tabs) {
+          const hit = t.articles.find((a) => String(a.slug || toSlugWorker(a.name)).toLowerCase() === slug.toLowerCase());
+          if (hit) {
+            art = hit;
+            foundTab = t.id;
+            break;
+          }
+        }
+      }
+      const artTitle = art ? `${art.name} – Hướng dẫn VPNTrinhHg` : "Hướng dẫn cài đặt VPN – VPNTrinhHg";
+      const safeBody = art && typeof art.html === "string" ? art.html.replace(/<script[\s\S]*?<\/script>/gi, "") : "";
+      const artDesc = stripTagsText(safeBody) || `Hướng dẫn chi tiết cài đặt và sử dụng VPNTrinhHg trên ${foundTab || "thiết bị"}.`;
+      const canonicalUrl = `${CANONICAL_ORIGIN}/portal/guide/${encodeURIComponent(foundTab || "android")}/${encodeURIComponent(slug)}`;
+
+      out = out.replace(/(<div[^>]+id=["']guideCategoryList["'][^>]+class=["'])([^"']*)(["'])/i, (_, p1, cls, p3) => p1 + cls + " hidden" + p3);
+      out = out.replace(/(<div[^>]+id=["']guideDetailView["'][^>]+class=["'])([^"']*)(["'])/i, (_, p1, cls, p3) => p1 + cls.replace(/\bhidden\b/g, "").trim() + p3);
+      out = out.replace(/<h2([^>]*id=["']guideDetailTitle["'][^>]*)>([\s\S]*?)<\/h2>/i, `<h1$1>${escHtml(art ? art.name : "Hướng dẫn cài đặt VPN")}</h1>`);
+      if (safeBody) {
+        out = out.replace(/(<div[^>]+id=["']guideText["'][^>]*>)<\/div>/i, `$1${safeBody}</div>`);
+      }
+
+      const breadcrumbLd = {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Trang chủ", "item": `${CANONICAL_ORIGIN}/` },
+          { "@type": "ListItem", "position": 2, "name": "Hướng dẫn", "item": `${CANONICAL_ORIGIN}/portal/guide` },
+          { "@type": "ListItem", "position": 3, "name": art ? art.name : slug, "item": canonicalUrl }
+        ]
+      };
+      return replaceSeoMetaTags(out, {
+        title: artTitle,
+        description: artDesc,
+        canonicalUrl,
+        ogType: "article",
+        extraJsonLd: breadcrumbLd
+      });
+    }
+
+    // Trang danh sách hướng dẫn (/portal/guide hoặc /portal/guide/:cat)
+    out = out.replace(/<h2([^>]*id=["']guideListHeading["'][^>]*)>([\s\S]*?)<\/h2>/i, `<h1$1>$2</h1>`);
+    if (tabs.length) {
+      const listHtml = tabs
+        .filter((t) => t.articles.length && (!cat || t.id.toLowerCase() === cat.toLowerCase()))
+        .map((t) => `<div class="mb-6"><h3>${escHtml(t.name)}</h3><ul>${t.articles.map((a) => {
+          const sl = String(a.slug || toSlugWorker(a.name));
+          return `<li><a href="/portal/guide/${encodeURIComponent(t.id)}/${encodeURIComponent(sl)}">${escHtml(a.name || "Bài viết")}</a></li>`;
+        }).join("")}</ul></div>`)
+        .join("");
+      if (listHtml) {
+        out = out.replace(/(<div[^>]+id=["']guideCategoriesContainer["'][^>]*>)<\/div>/i, `$1${listHtml}</div>`);
+      }
+    }
+    const catCanonical = cat ? `${CANONICAL_ORIGIN}/portal/guide/${encodeURIComponent(cat)}` : `${CANONICAL_ORIGIN}/portal/guide`;
+    return replaceSeoMetaTags(out, {
+      title: cat ? `Hướng dẫn cài đặt VPN cho ${cat.toUpperCase()} – VPNTrinhHg` : "Hướng dẫn cài đặt VPN iOS, Android, Windows, macOS – VPNTrinhHg",
+      description: `Hướng dẫn cài đặt và nhập Link Sub VPNTrinhHg cho ${cat ? cat.toUpperCase() : "đa thiết bị"} qua Shadowrocket, Hiddify, FlClash, Karing, v2rayN.`,
+      canonicalUrl: catCanonical
+    });
+  }
+
+  return html;
+}
+
+const NOT_FOUND_HTML = `<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>404 – Không tìm thấy trang | VPNTrinhHg</title>
+  <meta name="description" content="Đường dẫn không tồn tại trên hệ thống VPNTrinhHg.">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+</head>
+<body style="font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px;margin:0">
+  <main style="max-width:480px;width:100%;background:#fff;border:1px solid #e2e8f0;border-radius:24px;padding:32px;text-align:center;box-shadow:0 10px 30px rgba(15,23,42,.06)">
+    <div style="font-size:48px;font-weight:900;color:#4f46e5;line-height:1">404</div>
+    <h1 style="font-size:22px;margin:12px 0 8px">Không tìm thấy trang</h1>
+    <p style="font-size:14px;color:#475569;line-height:1.6;margin:0 0 20px">Đường dẫn bạn truy cập không tồn tại hoặc đã được di chuyển.</p>
+    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+      <a href="/" style="background:#4f46e5;color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:10px 18px;border-radius:12px">Về trang chủ</a>
+      <a href="/portal/guide" style="background:#f1f5f9;color:#1e293b;text-decoration:none;font-weight:700;font-size:14px;padding:10px 18px;border-radius:12px">Xem hướng dẫn</a>
+    </div>
+  </main>
+</body>
+</html>`;
+
 export default {
   async fetch(request, env) {
     try {
@@ -186,15 +473,35 @@ export default {
         });
       }
 
-      // Xử lý 404 có hỗ trợ Markdown khi truy vấn đường dẫn không tồn tại
-      // v2 — 2026-11-13 — Đồng bộ route Portal mang mã DH (/DH...) và route hướng dẫn công khai
-      const isKnownRoute = url.pathname === "/" || url.pathname === "/index.html" || url.pathname === "/admin" || url.pathname === "/admin.html" || url.pathname.match(/^\/DH[A-Za-z0-9_-]+/i) || url.pathname.startsWith("/portal/") || url.pathname.startsWith("/guide") || url.pathname.startsWith("/api") || url.pathname.match(/^\/v[1-8]/) || url.pathname.startsWith("/qr") || url.pathname.startsWith("/assets/") || url.pathname.startsWith("/src/") || url.pathname === "/robots.txt" || url.pathname === "/sitemap.xml" || url.pathname === "/llms.txt" || url.pathname === "/manifest.json" || url.pathname === "/manifestadmin.json" || url.pathname === "/icon-192.png" || url.pathname === "/icon-512.png" || url.pathname.includes(".");
+      // Sitemap XML động từ danh sách bài viết hướng dẫn trong KV (fallback về file tĩnh nếu lỗi)
+      if (url.pathname === "/sitemap.xml") {
+        const cfg = await fetchPublicConfigEdge();
+        if (cfg && cfg.guides) {
+          return new Response(buildDynamicSitemapXml(cfg), {
+            status: 200,
+            headers: {
+              "Content-Type": "application/xml; charset=utf-8",
+              "Cache-Control": "public, max-age=600"
+            }
+          });
+        }
+        return env.ASSETS.fetch(request);
+      }
 
-      if (!isKnownRoute && request.headers.get("Accept")?.includes("text/markdown")) {
-        const notFoundMd = `# 404 - Tài nguyên không tồn tại / Resource Not Found\n\nĐường dẫn \`${url.pathname}\` không tồn tại trên hệ thống VPNTrinhHg.\n\n- Trang chủ: https://vpntrinhhg3.pages.dev/\n- Tài liệu AI: https://vpntrinhhg3.pages.dev/llms.txt\n- Sơ đồ website: https://vpntrinhhg3.pages.dev/sitemap.xml\n`;
-        return new Response(notFoundMd, {
+      // Xử lý 404 thật (HTML + Markdown) cho các đường dẫn không tồn tại để tránh Soft 404
+      const isKnownRoute = url.pathname === "/" || url.pathname === "/index.html" || url.pathname === "/admin" || url.pathname === "/admin.html" || url.pathname.match(/^\/DH[A-Za-z0-9_-]+/i) || url.pathname.startsWith("/portal/") || url.pathname === "/guide" || url.pathname.startsWith("/guide/") || url.pathname === "/policy" || url.pathname.startsWith("/policy/") || url.pathname.startsWith("/api") || url.pathname.match(/^\/v[1-8]/) || url.pathname.startsWith("/qr") || url.pathname.startsWith("/assets/") || url.pathname.startsWith("/src/") || url.pathname === "/robots.txt" || url.pathname === "/sitemap.xml" || url.pathname === "/llms.txt" || url.pathname === "/manifest.json" || url.pathname === "/manifestadmin.json" || url.pathname === "/icon-192.png" || url.pathname === "/icon-512.png" || url.pathname === "/favicon.ico" || url.pathname === "/og-cover.png" || url.pathname.includes(".");
+
+      if (!isKnownRoute) {
+        if (request.headers.get("Accept")?.includes("text/markdown")) {
+          const notFoundMd = `# 404 - Tài nguyên không tồn tại / Resource Not Found\n\nĐường dẫn \`${url.pathname}\` không tồn tại trên hệ thống VPNTrinhHg.\n\n- Trang chủ: https://vpntrinhhg3.pages.dev/\n- Tài liệu AI: https://vpntrinhhg3.pages.dev/llms.txt\n- Sơ đồ website: https://vpntrinhhg3.pages.dev/sitemap.xml\n`;
+          return new Response(notFoundMd, {
+            status: 404,
+            headers: { "Content-Type": "text/markdown; charset=utf-8", "Vary": "Accept" }
+          });
+        }
+        return new Response(NOT_FOUND_HTML, {
           status: 404,
-          headers: { "Content-Type": "text/markdown; charset=utf-8", "Vary": "Accept" }
+          headers: { "Content-Type": "text/html; charset=utf-8", "X-Robots-Tag": "noindex, nofollow" }
         });
       }
 
@@ -237,8 +544,28 @@ export default {
         return fetch(new Request(workerUrl.toString(), init));
       }
 
-      // Phục vụ file giao diện tĩnh trực tiếp qua env.ASSETS (để _redirects tự xử lý)
-      return env.ASSETS.fetch(request);
+      // Edge HTML Injection cho các route công khai & portal (nếu asset là HTML thật)
+      const isGuideOrPolicy = /^\/(?:portal\/)?guide(?:\/|$)/i.test(url.pathname) || /^\/policy(?:\/|$)/i.test(url.pathname);
+      const assetReq = isGuideOrPolicy ? new Request(new URL("/index.html", url.origin), { headers: request.headers }) : request;
+      const assetRes = await env.ASSETS.fetch(assetReq);
+      const assetCt = (assetRes && assetRes.headers && assetRes.headers.get("content-type")) || "";
+      const needsSeoInject = isGuideOrPolicy || url.pathname.startsWith("/portal/order/");
+      if (needsSeoInject && assetRes && assetRes.ok && assetCt.includes("text/html")) {
+        const rawHtml = await assetRes.text();
+        if (rawHtml.includes("</head>")) {
+          const cfg = isGuideOrPolicy ? await fetchPublicConfigEdge() : null;
+          const injected = injectRouteHtml(rawHtml, url.pathname, cfg);
+          const nextHeaders = new Headers(assetRes.headers);
+          nextHeaders.set("Content-Type", "text/html; charset=utf-8");
+          if (url.pathname.startsWith("/portal/order/")) {
+            nextHeaders.set("X-Robots-Tag", "noindex, nofollow");
+          }
+          return new Response(injected, { status: assetRes.status, headers: nextHeaders });
+        }
+        return new Response(rawHtml, { status: assetRes.status, headers: assetRes.headers });
+      }
+
+      return assetRes;
     } catch (err) {
       return env.ASSETS.fetch(request);
     }

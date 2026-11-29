@@ -6,8 +6,48 @@
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://vpntrinhhg3.pages.dev/llms.txt</loc>
+    <loc>https://vpntrinhhg3.pages.dev/portal/guide</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://vpntrinhhg3.pages.dev/portal/guide/ios</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://vpntrinhhg3.pages.dev/portal/guide/android</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://vpntrinhhg3.pages.dev/portal/guide/windows</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://vpntrinhhg3.pages.dev/portal/guide/macos</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://vpntrinhhg3.pages.dev/policy/terms</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://vpntrinhhg3.pages.dev/policy/disclaimer</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://vpntrinhhg3.pages.dev/policy/refund</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://vpntrinhhg3.pages.dev/llms.txt</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
   </url>
 </urlset>

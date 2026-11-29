@@ -394,7 +394,76 @@ const mk = s => (String(s).match(/\[\[\d+\]\]/g) || []).sort().join(',');
 /* ===== HẾT I18N CORE ===== */
 /* ===== I18N RUNTIME: đọc bản dịch (vi+en+zh) từ KV qua Worker, dịch DOM tự động, không cần sửa từng chữ ===== */
 let TR = { vi: {}, en: {}, zh: {} }, TRPAT = {};
-const TR_KEY = 'vpn_tr_cache_v1', TITLE_VI = document.title, REG = new Set();
+const TR_KEY = 'vpn_tr_cache_v1', TITLE_VI = document.title || 'VPNTrinhHg – Dịch vụ VPN tốc độ cao iOS, Android, PC', REG = new Set();
+const SEO_DEFAULT_TITLE = 'VPNTrinhHg – Dịch vụ VPN tốc độ cao iOS, Android, PC';
+const SEO_DEFAULT_DESC = 'VPNTrinhHg cung cấp kết nối VPN tốc độ cao, ổn định cho iOS, Android, Windows, macOS. Hỗ trợ Shadowrocket, Hiddify, FlClash, v2rayN, tối ưu TikTok mượt mà.';
+const SEO_BASE_ORIGIN = 'https://vpntrinhhg3.pages.dev';
+let currentRouteTitleVi = SEO_DEFAULT_TITLE;
+
+function resolveSeoOrigin() {
+  if (typeof location !== 'undefined' && /^https?:/i.test(location.origin) && !/^(localhost|127\.0\.0\.1)$/i.test(location.hostname)) {
+    return location.origin.replace(/\/+$/, '');
+  }
+  return SEO_BASE_ORIGIN;
+}
+
+function setMetaTag(attrName, attrVal, content) {
+  if (typeof document === 'undefined') return;
+  let el = document.querySelector(`meta[${attrName}="${attrVal}"]`);
+  if (!el && document.head) {
+    el = document.createElement('meta');
+    el.setAttribute(attrName, attrVal);
+    document.head.appendChild(el);
+  }
+  if (el) el.setAttribute('content', content);
+}
+
+function updatePageSeoMeta(opts = {}) {
+  if (typeof document === 'undefined') return;
+  const title = String(opts.title || SEO_DEFAULT_TITLE).trim();
+  const description = String(opts.description || SEO_DEFAULT_DESC).trim();
+  const rawPath = opts.canonicalPath !== undefined ? String(opts.canonicalPath) : (typeof location !== 'undefined' ? location.pathname : '/');
+  const cleanPath = rawPath.startsWith('/') ? rawPath : '/' + rawPath;
+  const canonicalUrl = resolveSeoOrigin() + (cleanPath === '/' ? '/' : cleanPath.replace(/\/+$/, ''));
+  const robots = String(opts.robots || 'index, follow');
+  const ogType = String(opts.ogType || 'website');
+
+  currentRouteTitleVi = title;
+  document.title = lang !== 'vi' ? (lookup(normWs(title)) || title) : title;
+  setMetaTag('name', 'description', description);
+  setMetaTag('name', 'robots', robots);
+  setMetaTag('property', 'og:type', ogType);
+  setMetaTag('property', 'og:url', canonicalUrl);
+  setMetaTag('property', 'og:title', title);
+  setMetaTag('property', 'og:description', description);
+  setMetaTag('name', 'twitter:title', title);
+  setMetaTag('name', 'twitter:description', description);
+
+  let canonEl = document.querySelector('link[rel="canonical"]');
+  if (!canonEl && document.head) {
+    canonEl = document.createElement('link');
+    canonEl.setAttribute('rel', 'canonical');
+    document.head.appendChild(canonEl);
+  }
+  if (canonEl) canonEl.setAttribute('href', canonicalUrl);
+}
+
+function syncActivePageH1(activeId) {
+  if (typeof document === 'undefined') return;
+  const H1_CANDIDATES = ['storeHeroTitle', 'guideListHeading', 'guideDetailTitle', 'policyPageTitle', 'notFoundHeading'];
+  H1_CANDIDATES.forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const targetTag = id === activeId ? 'H1' : 'H2';
+    if (el.tagName === targetTag) return;
+    const next = document.createElement(targetTag.toLowerCase());
+    for (const attr of Array.from(el.attributes)) {
+      next.setAttribute(attr.name, attr.value);
+    }
+    while (el.firstChild) next.appendChild(el.firstChild);
+    el.replaceWith(next);
+  });
+}
 function setTR(d) {
   if (!d || !d.vi) return false;
   TR = {
@@ -758,10 +827,11 @@ const OBS = new MutationObserver(recs => {
 function applyLang(L) {
   restoreAll();
   document.documentElement.lang = L === 'zh' ? 'zh-CN' : L;
-  document.title = TITLE_VI;
+  const baseTitle = currentRouteTitleVi || TITLE_VI;
+  document.title = baseTitle;
   if (L !== 'vi') {
     translateTree(document.body);
-    const t = lookup(normWs(TITLE_VI));
+    const t = lookup(normWs(baseTitle));
     if (t != null) document.title = t;
   }
   OBS.takeRecords();
@@ -901,16 +971,52 @@ try {
   }
 } catch (e) {}
 
-const DOCK_DEFAULT = [['https://www.facebook.com/', 'bg-fb', 'fab fa-facebook-f'], ['https://messenger.com/', 'bg-mess', 'fab fa-facebook-messenger'], ['https://telegram.org/', 'bg-tele', 'fab fa-telegram-plane'], ['https://whatsapp.com/', 'bg-wa', 'fab fa-whatsapp'], ['https://discord.com/', 'bg-discord', 'fab fa-discord'], ['https://tiktok.com/', 'bg-tiktok', 'fab fa-tiktok'], ['https://instagram.com/', 'bg-insta', 'fab fa-instagram'], ['https://twitter.com/', 'bg-x', 'fab fa-x-twitter'], ['https://threads.net/', 'bg-threads', 'fab fa-threads'], ['https://youtube.com/', 'bg-youtube', 'fab fa-youtube'], ['https://reddit.com/', 'bg-reddit', 'fab fa-reddit-alien'], ['https://soundcloud.com/', 'bg-sc', 'fab fa-soundcloud'], ['https://locket.camera/', 'bg-locket', 'fas fa-heart'], ['https://netflix.com/', 'bg-netflix', 'IMG'], ['https://spotify.com/', 'bg-spotify', 'fab fa-spotify']];
+const DOCK_DEFAULT = [
+  ['https://www.facebook.com/', 'bg-fb', 'fab fa-facebook-f', 'Facebook'],
+  ['https://messenger.com/', 'bg-mess', 'fab fa-facebook-messenger', 'Messenger'],
+  ['https://telegram.org/', 'bg-tele', 'fab fa-telegram-plane', 'Telegram'],
+  ['https://whatsapp.com/', 'bg-wa', 'fab fa-whatsapp', 'WhatsApp'],
+  ['https://discord.com/', 'bg-discord', 'fab fa-discord', 'Discord'],
+  ['https://tiktok.com/', 'bg-tiktok', 'fab fa-tiktok', 'TikTok'],
+  ['https://instagram.com/', 'bg-insta', 'fab fa-instagram', 'Instagram'],
+  ['https://twitter.com/', 'bg-x', 'fab fa-x-twitter', 'X'],
+  ['https://threads.net/', 'bg-threads', 'fab fa-threads', 'Threads'],
+  ['https://youtube.com/', 'bg-youtube', 'fab fa-youtube', 'YouTube'],
+  ['https://reddit.com/', 'bg-reddit', 'fab fa-reddit-alien', 'Reddit'],
+  ['https://soundcloud.com/', 'bg-sc', 'fab fa-soundcloud', 'SoundCloud'],
+  ['https://locket.camera/', 'bg-locket', 'fas fa-heart', 'Locket'],
+  ['https://netflix.com/', 'bg-netflix', 'IMG', 'Netflix'],
+  ['https://spotify.com/', 'bg-spotify', 'fab fa-spotify', 'Spotify']
+];
 const DOCK_NF = 'https://images.ctfassets.net/4cd45et68cgf/Rx83JoRDMkYNlMC9MKzcB/2b14d5a59fc3937afd3f03191e19502d/Netflix-Symbol.png?w=700&h=456';
 function renderDock() {
+  const mq = $('dockMarquee');
+  if (!mq) return;
   const custom = (Array.isArray(cfgCache.dock) ? cfgCache.dock : []);
   const list = [...DOCK_DEFAULT, ...custom];
-  const one = list.map(it => {
-    const h = it.url || it[0], hasImg = !!it.img, c = it.cls || it[1] || (hasImg ? 'bg-white dark:bg-slate-800' : (it.bg ? '' : 'bg-fb')), ic = it.icon || it[2] || 'fas fa-star', img = it.img || (ic === 'IMG' ? DOCK_NF : ''), bgStyle = it.bg ? ` style="background:${esc(it.bg)}"` : '';
-    return `<a href="${esc(h)}" target="_blank" class="dock-icon ${esc(c)}"${bgStyle}>${img?`<img src="${esc(img)}" class="w-full h-full object-cover" alt="">`:`<i class="${esc(ic)}"></i>`}</a>`;
-  }).join('');
-  $('dockMarquee').innerHTML = one + one + one + one;
+  const buildDockNode = (it, isClone) => {
+    const rawUrl = String((it.url !== undefined ? it.url : it[0]) || '').trim();
+    const hasLink = /^https?:\/\//i.test(rawUrl) || rawUrl.startsWith('/');
+    const hasImg = !!it.img;
+    const cls = it.cls || it[1] || (hasImg ? 'bg-white dark:bg-slate-800' : (it.bg ? '' : 'bg-fb'));
+    const ic = it.icon || it[2] || 'fas fa-star';
+    const img = it.img || (ic === 'IMG' ? DOCK_NF : '');
+    const bgStyle = it.bg ? ` style="background:${esc(it.bg)}"` : '';
+    const label = String(it.name || it[3] || (ic === 'IMG' ? 'Netflix' : 'Ứng dụng hỗ trợ')).trim();
+    const inner = img
+      ? `<img src="${esc(img)}" alt="${isClone ? '' : esc('Icon ' + label)}" width="46" height="46" loading="lazy" class="w-full h-full object-cover">`
+      : `<i class="${esc(ic)}" aria-hidden="true"></i>`;
+    if (isClone) {
+      return `<div class="dock-icon ${esc(cls)}" aria-hidden="true"${bgStyle}>${inner}</div>`;
+    }
+    if (!hasLink) {
+      return `<span class="dock-icon ${esc(cls)}" aria-label="${esc(label)}" title="${esc(label)}"${bgStyle}>${inner}</span>`;
+    }
+    return `<a href="${esc(rawUrl)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(label)}" title="${esc(label)}" class="dock-icon ${esc(cls)}"${bgStyle}>${inner}</a>`;
+  };
+  const primary = list.map(it => buildDockNode(it, false)).join('');
+  const clone = list.map(it => buildDockNode(it, true)).join('');
+  mq.innerHTML = primary + clone + clone + clone;
   setupDockDrag();
 }
 
@@ -1188,21 +1294,22 @@ function renderGuideCategories() {
 
     html += `<div class="mb-8 last:mb-0 scroll-mt-24" id="guide-cat-${esc(tab.id)}">
       <h3 class="text-lg font-bold text-slate-800 dark:text-slate-200 mb-4 flex items-center gap-2">
-        ${tab.img ? `<img src="${esc(safeUrl(tab.img))}" class="w-5 h-5 rounded object-contain">` : `<i class="${esc(tab.ic || 'fas fa-book')} ${esc(tab.col || 'text-indigo-500')}"></i>`}
+        ${tab.img ? `<img src="${esc(safeUrl(tab.img))}" alt="${esc(tab.name || 'Icon')}" width="20" height="20" loading="lazy" class="w-5 h-5 rounded object-contain">` : `<i class="${esc(tab.ic || 'fas fa-book')} ${esc(tab.col || 'text-indigo-500')}" aria-hidden="true"></i>`}
         ${esc(tab.name)}
       </h3>
       <div class="flex flex-col gap-3">
         ${arts.map(a => {
           const timeStr = a.updated ? new Date(a.updated).toLocaleDateString('vi-VN') + ' ' + new Date(a.updated).toLocaleTimeString('vi-VN', {hour: '2-digit', minute: '2-digit'}) : 'Mới';
           const sl = a.slug || toSlug(a.name || 'bai-viet');
+          const artHref = `${appRoutes.guide}/${encodeURIComponent(tab.id)}/${encodeURIComponent(sl)}`;
           return `
-          <div onclick="openGuideArticle('${esc(tab.id)}', '${esc(sl)}')" class="cursor-pointer bg-white dark:bg-[#0a0a0a] border-2 border-slate-200 dark:border-white/10 hover:border-indigo-400 dark:hover:border-indigo-500 rounded-2xl p-4 flex items-center justify-between gap-3 transition-transform duration-300 hover:-translate-y-1 shadow-sm">
+          <a href="${esc(artHref)}" onclick="event.preventDefault();openGuideArticle('${esc(tab.id)}', '${esc(sl)}')" class="cursor-pointer bg-white dark:bg-[#0a0a0a] border-2 border-slate-200 dark:border-white/10 hover:border-indigo-400 dark:hover:border-indigo-500 rounded-2xl p-4 flex items-center justify-between gap-3 transition-transform duration-300 hover:-translate-y-1 shadow-sm">
             <div class="min-w-0">
               <div class="font-extrabold text-sm md:text-base text-slate-800 dark:text-white break-words leading-snug">${esc(a.name || 'Bài viết')}</div>
               <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Được viết bởi: ${esc(a.author || "Admin")} · Cập nhật lần cuối: ${timeStr}</div>
             </div>
-            <i class="fas fa-chevron-right text-slate-400 dark:text-slate-500 shrink-0"></i>
-          </div>
+            <i class="fas fa-chevron-right text-slate-400 dark:text-slate-500 shrink-0" aria-hidden="true"></i>
+          </a>
           `;
         }).join('')}
       </div>
@@ -1246,7 +1353,19 @@ async function openGuideArticle(tabId, slug, skipPush) {
 
   $('guideCategoryList').classList.add('hidden');
   $('guideDetailView').classList.remove('hidden');
+  syncActivePageH1('guideDetailTitle');
   $('guideDetailTitle').innerText = art.name || 'Bài viết';
+  const excerpt = typeof extractGuideExcerpt === 'function' ? extractGuideExcerpt(art, 150) : '';
+  const artTitle = `${art.name || 'Hướng dẫn cài đặt'} – Hướng dẫn VPNTrinhHg`;
+  const artDesc = excerpt || `Hướng dẫn chi tiết ${art.name || 'cài đặt VPNTrinhHg'} cho ${curGuide || 'thiết bị'} nhanh chóng, dễ hiểu.`;
+  const artCanonical = `${appRoutes.guide}/${curGuide}/${curGuideSlug}`;
+  updatePageSeoMeta({
+    title: artTitle,
+    description: artDesc,
+    canonicalPath: artCanonical,
+    robots: oCache ? 'noindex, nofollow' : 'index, follow',
+    ogType: 'article'
+  });
   const timeStr = art.updated ? new Date(art.updated).toLocaleDateString('vi-VN') + ' ' + new Date(art.updated).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : 'Mới';
   $('guideDetailMeta').innerText = `Được viết bởi: ${art.author || "Admin"} · Cập nhật lần cuối: ${timeStr}`;
 
@@ -1519,6 +1638,15 @@ function showGuide(dev, slug) {
   } else {
     $('guideDetailView').classList.add('hidden');
     $('guideCategoryList').classList.remove('hidden');
+    syncActivePageH1('guideListHeading');
+    const devLabel = dev ? String(dev).toUpperCase() : 'đa thiết bị';
+    const guideCanonical = dev ? `${appRoutes.guide}/${encodeURIComponent(dev)}` : appRoutes.guide;
+    updatePageSeoMeta({
+      title: dev ? `Hướng dẫn cài đặt VPN cho ${devLabel} – VPNTrinhHg` : 'Hướng dẫn cài đặt VPN iOS, Android, Windows, macOS – VPNTrinhHg',
+      description: `Hướng dẫn cài đặt và nhập Link Sub VPNTrinhHg cho ${devLabel} qua Shadowrocket, Hiddify, FlClash, Karing, v2rayN chỉ trong 2 phút.`,
+      canonicalPath: guideCanonical,
+      robots: oCache ? 'noindex, nofollow' : 'index, follow'
+    });
   }
 }
 
@@ -1722,14 +1850,15 @@ function renderDynamicFooter(ft) {
   if (wrap) {
     let colsHtml = footerColsOf(ft).filter(c => c && Array.isArray(c.links) && c.links.length).map(c => `<div class="space-y-2"><div class="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider">${esc(c.title||'')}</div><ul class="space-y-1.5 text-slate-600 dark:text-slate-300 font-medium">${c.links.map(l=>{
         const raw=String(l.url||''), rel=toRelativeAppUrl(raw), ext=/^https?:\/\//i.test(rel);
-        return `<li><a href="${ext?esc(rel):'#'}" ${ext?'target="_blank" rel="noopener noreferrer"':''} data-u="${esc(raw)}" onclick="return footerLinkClick(event,this)" class="hover:text-indigo-600 transition flex items-center gap-1.5 text-left"><span>›</span> ${esc(l.title||'')}</a></li>`;
+        const hrefVal = ext ? rel : (rel.startsWith('modal:') ? `${appRoutes.policy}/${rel.slice(6) || 'terms'}` : (rel || '/'));
+        return `<li><a href="${esc(hrefVal)}" ${ext?'target="_blank" rel="noopener noreferrer"':''} data-u="${esc(raw)}" onclick="return footerLinkClick(event,this)" class="hover:text-indigo-600 transition flex items-center gap-1.5 text-left"><span>›</span> ${esc(l.title||'')}</a></li>`;
       }).join('')}</ul></div>`).join('');
 
     // Đưa danh sách Web dự phòng thành cột danh mục liên kết thứ 4 trong footer
     if (Array.isArray(ft.backups)) {
       const bl = ft.backups.filter(b => b && b.url);
       if (bl.length) {
-        colsHtml += `<div class="space-y-2"><div class="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider">Web dự phòng</div><ul class="space-y-1.5 text-slate-600 dark:text-slate-300 font-medium">${bl.map(b=>`<li><a href="${esc(b.url)}" target="_blank" rel="noopener noreferrer" class="hover:text-indigo-600 transition flex items-center gap-1.5 text-left"><span>›</span> ${esc(b.name||b.url)}</a></li>`).join('')}</ul></div>`;
+        colsHtml += `<div class="space-y-2"><div class="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider">Web dự phòng</div><ul class="space-y-1.5 text-slate-600 dark:text-slate-300 font-medium">${bl.map(b=>`<li><a href="${esc(b.url)}" target="_blank" rel="noopener noreferrer nofollow" class="hover:text-indigo-600 transition flex items-center gap-1.5 text-left"><span>›</span> ${esc(b.name||b.url)}</a></li>`).join('')}</ul></div>`;
       }
     }
     wrap.innerHTML = colsHtml;
@@ -4788,7 +4917,16 @@ function enterPortal(o, auto) {
   updatePwaManifest(o && o.id, isOrderTest);
   $('view-store')?.classList.remove('active');
   $('view-policy')?.classList.remove('active');
+  $('view-notfound')?.classList.remove('active');
   $('view-portal')?.classList.add('active');
+  if (nextCleanId) {
+    updatePageSeoMeta({
+      title: `Cổng Đơn Hàng ${nextCleanId} – VPNTrinhHg`,
+      description: 'Tra cứu thông tin gói VPN và Link Subscription của đơn hàng trên VPNTrinhHg.',
+      canonicalPath: `/portal/order/${encodeURIComponent(nextCleanId)}`,
+      robots: 'noindex, nofollow'
+    });
+  }
   $('userMenu')?.classList.remove('hidden');
   $('userMenuMobile')?.classList.remove('hidden');
   $('mobileNavWrapper')?.classList.remove('hidden');
@@ -4963,6 +5101,7 @@ function closeGuideAuthModal(fromPop) {
 function enablePortalFrame() {
   $('view-store').classList.remove('active');
   $('view-policy')?.classList.remove('active');
+  $('view-notfound')?.classList.remove('active');
   $('view-portal').classList.add('active');
   $('desktopPortalNav')?.classList.remove('hidden');
   $('mobileNavWrapper')?.classList.remove('hidden');
@@ -4976,9 +5115,17 @@ function showLandingPage() {
   updatePwaManifest('');
   $('view-portal')?.classList.remove('active');
   $('view-policy')?.classList.remove('active');
+  $('view-notfound')?.classList.remove('active');
   $('view-store')?.classList.add('active');
   $('desktopPortalNav')?.classList.add('hidden');
   $('mobileNavWrapper')?.classList.add('hidden');
+  syncActivePageH1('storeHeroTitle');
+  updatePageSeoMeta({
+    title: SEO_DEFAULT_TITLE,
+    description: SEO_DEFAULT_DESC,
+    canonicalPath: '/',
+    robots: 'index, follow'
+  });
   renderPackages('all');
   updatePwaVisibility();
 }
@@ -4989,16 +5136,30 @@ function scrollToPolicySection(id) {
 }
 
 function showPolicyPage(targetSection, skipPush = false) {
-  const sub = targetSection ? `/${targetSection}` : '';
+  const sec = ['terms', 'disclaimer', 'refund'].includes(targetSection) ? targetSection : 'terms';
+  const sub = targetSection ? `/${sec}` : '';
   if (!skipPush && typeof router !== 'undefined') {
     router.navigate(`${appRoutes.policy}${sub}`);
   }
   $('view-store').classList.remove('active');
   $('view-portal').classList.remove('active');
+  $('view-notfound')?.classList.remove('active');
   $('view-policy')?.classList.add('active');
   $('desktopPortalNav')?.classList.add('hidden');
   $('mobileNavWrapper')?.classList.add('hidden');
   updatePwaVisibility();
+  syncActivePageH1('policyPageTitle');
+  const policyTitles = {
+    terms: 'Điều khoản sử dụng – Chính sách VPNTrinhHg',
+    disclaimer: 'Miễn trừ trách nhiệm – Chính sách VPNTrinhHg',
+    refund: 'Quy định hoàn tiền – Chính sách VPNTrinhHg'
+  };
+  updatePageSeoMeta({
+    title: policyTitles[sec] || 'Chính sách & Pháp lý – VPNTrinhHg',
+    description: 'Điều khoản sử dụng, miễn trừ trách nhiệm và quy định hoàn tiền chính thức của dịch vụ VPNTrinhHg.',
+    canonicalPath: `${appRoutes.policy}/${sec}`,
+    robots: 'index, follow'
+  });
 
   const ft = cfgCache.footer || {};
   if ($('policyBodyTerms')) $('policyBodyTerms').innerHTML = ft.terms ? `<p class="whitespace-pre-line leading-relaxed">${esc(ft.terms)}</p>` : "<p>Quý khách sử dụng dịch vụ VPN vui lòng tuân thủ quy định pháp luật nước sở tại, không sử dụng dịch vụ vào các mục đích vi phạm pháp luật.</p>";
@@ -5494,8 +5655,19 @@ function setupAppRoutes(onlyCustom = false) {
   router.notFound(() => {
     document.documentElement.classList.remove('portal-boot-route');
     setPortalLoadingVisible(false);
-    showToast('Đường dẫn không hợp lệ hoặc trang không tồn tại!', 'info');
-    router.navigate('/');
+    $('view-store')?.classList.remove('active');
+    $('view-portal')?.classList.remove('active');
+    $('view-policy')?.classList.remove('active');
+    $('view-notfound')?.classList.add('active');
+    $('desktopPortalNav')?.classList.add('hidden');
+    $('mobileNavWrapper')?.classList.add('hidden');
+    syncActivePageH1('notFoundHeading');
+    updatePageSeoMeta({
+      title: '404 – Không tìm thấy trang | VPNTrinhHg',
+      description: 'Đường dẫn bạn truy cập không tồn tại trên hệ thống VPNTrinhHg.',
+      canonicalPath: typeof location !== 'undefined' ? location.pathname : '/404',
+      robots: 'noindex, nofollow'
+    });
   });
 }
 
@@ -5885,5 +6057,8 @@ export {
   switchPortalTab,
   buildAppImportUrl,
   importToApp,
+  renderDock,
+  updatePageSeoMeta,
+  syncActivePageH1,
   EXPOSED_FNS
 };

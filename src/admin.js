@@ -8271,7 +8271,7 @@ function renderBlurRows() {
         <div class="flex items-center justify-between sm:justify-end gap-3 sm:gap-4 shrink-0 w-full sm:w-auto pt-1 sm:pt-0 border-t border-purple-100/60 sm:border-0">
           <label class="flex items-center gap-1.5 text-xs font-bold cursor-pointer select-none text-indigo-700">
             <div class="toggle-wrap"><input type="checkbox" id="blurOn${i}" ${blurChecked ? "checked" : ""} ${!isValid ? "disabled" : ""}><span class="toggle-slider"></span></div>
-            <span>Bật mờ</span>
+            <span>Làm mờ</span>
           </label>
           <label class="flex items-center gap-1.5 text-xs font-bold cursor-pointer select-none text-rose-700">
             <div class="toggle-wrap"><input type="checkbox" id="lockOn${i}" ${lockChecked ? "checked" : ""} ${!isValid ? "disabled" : ""}><span class="toggle-slider"></span></div>
@@ -8831,14 +8831,28 @@ async function saveOneClickImportToggle() {
   }
 }
 
+function syncBlurHiddenInputHint(showInputEnabled) {
+  const hint = $("blurHiddenInputHint");
+  if (!hint) return;
+  if (showInputEnabled) {
+    hint.className = "text-[11px] font-semibold px-3 py-2 rounded-xl border bg-emerald-50/70 border-emerald-200 text-emerald-800 leading-snug";
+    hint.innerHTML = `<i class="fas fa-circle-check mr-1"></i>Hiện ô text Link Sub đang <b>BẬT</b>: cả 3 công tắc <b>Làm mờ</b>, <b>Khóa</b> và <b>Kiểm tra</b> đều áp dụng đầy đủ trên Portal.`;
+  } else {
+    hint.className = "text-[11px] font-semibold px-3 py-2 rounded-xl border bg-amber-50/70 border-amber-200 text-amber-800 leading-snug";
+    hint.innerHTML = `<i class="fas fa-circle-info mr-1"></i>Hiện ô text Link Sub đang <b>TẮT</b> (mặc định): nút Copy / Lấy QR / Nhập 1 chạm không bị làm mờ thị giác; chỉ <b>Khóa</b> và <b>Kiểm tra</b> tác động trực tiếp lên các nút này.`;
+  }
+}
+
 function updateShowSubLinkInputBadge(enabled) {
   const badge = $("showSubLinkInputBadge");
-  if (!badge) return;
   const on = enabled === true;
-  badge.textContent = on ? "BẬT" : "TẮT";
-  badge.className = on
-    ? "text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700"
-    : "text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-200 text-slate-600";
+  if (badge) {
+    badge.textContent = on ? "BẬT" : "TẮT";
+    badge.className = on
+      ? "text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700"
+      : "text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-200 text-slate-600";
+  }
+  syncBlurHiddenInputHint(on);
 }
 
 function hydrateShowSubLinkInputToggleUI() {
