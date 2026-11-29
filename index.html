@@ -72,6 +72,19 @@
         <form onsubmit="submitEmailVerifyModal(event)" class="space-y-3"><input type="email" id="emailVerifyInput" name="vpn_portal_verify_email" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required placeholder="Nhập email mua hàng..." class="w-full bg-slate-50 dark:bg-black border-2 border-indigo-100 dark:border-white/15 rounded-xl px-4 py-3 text-sm text-center font-bold text-slate-800 dark:text-white outline-none focus:border-indigo-500 transition"> <button type="submit" id="btnEmailVerifySubmit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-black py-3.5 rounded-xl text-xs md:text-sm uppercase transition shadow-md"> <i class="fas fa-check-circle mr-1.5"></i>Xác minh &amp; Tiếp tục </button></form>
       </div>
     </div>
+    <!-- MODAL NHẬP 1 CHẠM SAU KHI XÁC MINH EMAIL (LAYER z-[99900] - DƯỚI TOAST z-[999999]) -->
+    <div id="appImportModal" class="hidden fixed inset-0 z-[99900] bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm transition-all" onclick="closeAppImportModal()">
+      <div class="bg-white dark:bg-[#0a0a0a] border border-slate-200 dark:border-white/10 p-6 md:p-8 rounded-3xl text-center max-w-md w-full shadow-2xl relative" onclick="event.stopPropagation()">
+        <button type="button" onclick="closeAppImportModal()" title="Đóng" aria-label="Đóng hộp thoại nhập vào ứng dụng" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-white flex items-center justify-center transition"> <i class="fas fa-times text-sm" aria-hidden="true"></i> </button>
+        <div class="w-14 h-14 bg-emerald-100 dark:bg-emerald-900/40 rounded-2xl flex items-center justify-center mx-auto mb-4 text-emerald-600 dark:text-emerald-400 text-2xl shadow-inner"><i class="fas fa-circle-check"></i></div>
+        <h3 id="appImportModalTitle" class="font-extrabold text-lg md:text-xl text-slate-800 dark:text-slate-100 mb-1.5">Xác minh thành công!</h3>
+        <p id="appImportModalDesc" class="text-xs md:text-sm text-slate-500 dark:text-slate-400 mb-5 leading-relaxed">Bấm nút bên dưới để mở ứng dụng và tự động thêm link VPN.</p>
+        <div class="space-y-2.5">
+          <a id="appImportModalAction" href="#" rel="noopener noreferrer" class="w-full inline-flex items-center justify-center bg-indigo-600 hover:bg-indigo-700 text-white font-black py-3.5 px-4 rounded-xl text-xs md:text-sm uppercase transition shadow-md active:scale-95">Nhập vào ứng dụng ngay</a>
+          <button type="button" onclick="closeAppImportModal()" class="w-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold py-3 rounded-xl text-xs transition">Đóng</button>
+        </div>
+      </div>
+    </div>
     <!-- MODAL HƯỚNG DẪN CÀI ĐẶT ỨNG DỤNG PWA (LAYER z-[99900] - DƯỚI TOAST) -->
     <div id="pwaInstallGuideModal" class="hidden fixed inset-0 z-[99900] bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm transition-all" onclick="closePwaInstallGuideModal()">
       <div class="bg-white dark:bg-[#0a0a0a] border border-slate-200 dark:border-white/10 p-6 md:p-7 rounded-3xl max-w-md w-full shadow-2xl relative text-left" onclick="event.stopPropagation()">

@@ -1842,6 +1842,12 @@ function getOrderRawSubLink(o, idx, schemaField) {
   return String(o[f] || (idx === 1 ? (o.info || o.link) : (f === schemaField ? (o.info || o.link) : "")) || "").trim();
 }
 
+function getCollapsedSubSlotList(s) {
+  const raw = s && s.collapsedSubSlotList;
+  if (!Array.isArray(raw)) return [2, 3];
+  return [...new Set(raw.map(Number).filter((n) => [1, 2, 3].includes(n)))].slice(0, 2);
+}
+
 function publicOrder(o, cms, links, field) {
   hydrateOrderPkg(o);
   const s = (cms && cms.settings) || {};
@@ -1877,7 +1883,11 @@ function publicOrder(o, cms, links, field) {
     fallbackNew: !!o.fallbackNew,
     bonusDays: Number(o.bonusDays || o.bonus_days || 0),
     giftName: o.giftName || o.promo_sticker || "",
-    emailVerifyTtlHours
+    emailVerifyTtlHours,
+    oneClickImportEnabled: s.oneClickImportEnabled !== false,
+    showSubLinkInput: s.showSubLinkInput === true,
+    collapseSubSlots: s.collapseSubSlots === true,
+    collapsedSubSlotList: getCollapsedSubSlotList(s)
   };
 
   const linkArr = Array.isArray(links) ? links : [];
@@ -2900,7 +2910,11 @@ export default {
           coupons,
           flashSale,
           giftRules,
-          pkgRates: s.pkgRates || s.rates || null
+          pkgRates: s.pkgRates || s.rates || null,
+          oneClickImportEnabled: s.oneClickImportEnabled !== false,
+          showSubLinkInput: s.showSubLinkInput === true,
+          collapseSubSlots: s.collapseSubSlots === true,
+          collapsedSubSlotList: getCollapsedSubSlotList(s)
         });
       }
 
@@ -4623,6 +4637,50 @@ export default {
           log(res.ok ? "ok" : "warn", "admin", "Bắn Backup Telegram", `${actionReason} · ${res.keyTitle}`);
           await flushLog(KV, log);
           return J(res, res.ok ? 200 : 502);
+        }
+        // Xuất báo cáo Chi phí Vốn & Hoa hồng (CSV UTF-8 BOM) sang Telegram Channel
+        if (p === "/api/admin/telegram/cost_report" && m === "POST") {
+          const b = await body();
+          const csvContent = typeof b.csvContent === "string" ? b.csvContent : "";
+          if (!csvContent.trim() || csvContent.length > 5 * 1024 * 1024) {
+            return J({ ok: false, error: "Nội dung CSV báo cáo chi phí không hợp lệ" }, 400);
+          }
+          const botToken = String(env.TELEGRAM_BOT_TOKEN || env.TG_BOT_TOKEN || "").trim();
+          const chatId = String(env.TELEGRAM_CHAT_ID || env.TG_CHAT_ID || "").trim();
+          if (!botToken || !chatId) {
+            return J({ ok: false, error: "Chưa cấu hình TELEGRAM_BOT_TOKEN hoặc TELEGRAM_CHAT_ID" }, 400);
+          }
+          const rawName = String(b.filename || "Bao_Cao_Chi_Phi_Von.csv").replace(/[^a-zA-Z0-9._-]/g, "_");
+          const filename = rawName.toLowerCase().endsWith(".csv") ? rawName : `${rawName}.csv`;
+          const sm = b.summary && typeof b.summary === "object" ? b.summary : {};
+          const captionLines = [
+            "📊 <b>BÁO CÁO CHI PHÍ VỐN & HOA HỒNG</b>",
+            `📅 <b>Phạm vi:</b> ${htmlEscape(String(sm.scopeLabel || "Tất cả thời gian"))}`,
+            `💰 <b>Tổng chi phí vốn (tiền thật):</b> <b>¥${htmlEscape(String(sm.totalCostCny ?? 0))} CNY</b> (${Number(sm.cashVnd || 0).toLocaleString("en-US")} đ · ${Number(sm.cashCount || 0)} gói)`,
+            `🎁 <b>Gói mua bằng hoa hồng (0 CNY):</b> ¥${htmlEscape(String(sm.commUsedCny ?? 0))} CNY (${Number(sm.commCount || 0)} gói)`,
+            `🪙 <b>Hoa hồng còn dư hiện tại:</b> ¥${htmlEscape(String(sm.commRemainingCny ?? 0))} CNY`,
+            `⏰ <b>Xuất lúc:</b> ${htmlEscape(String(sm.exportedAt || fmtBank(Date.now())))} (UTC+7)`
+          ];
+          const formData = new FormData();
+          formData.append("chat_id", chatId);
+          formData.append("caption", captionLines.join("\n"));
+          formData.append("parse_mode", "HTML");
+          formData.append("document", new Blob([csvContent], { type: "text/csv;charset=utf-8" }), filename);
+          try {
+            const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendDocument`, { method: "POST", body: formData });
+            const tgData = await tgRes.json().catch(() => ({ ok: false, description: `HTTP ${tgRes.status}` }));
+            if (!tgRes.ok || !tgData || !tgData.ok) {
+              const errMsg = (tgData && (tgData.description || tgData.error)) || `HTTP ${tgRes.status}`;
+              log("warn", "admin", "Xuất CSV báo cáo Vốn Telegram lỗi", errMsg);
+              await flushLog(KV, log);
+              return J({ ok: false, error: errMsg }, 502);
+            }
+            log("ok", "admin", "Xuất CSV báo cáo Vốn Telegram", `${filename} · ¥${sm.totalCostCny ?? 0} CNY`);
+            await flushLog(KV, log);
+            return J({ ok: true, filename, messageId: tgData.result?.message_id || null });
+          } catch (err) {
+            return J({ ok: false, error: (err && err.message) || "Không kết nối được Telegram API" }, 502);
+          }
         }
         if (p === "/api/admin/telegram/backup_kv_now" && m === "POST") {
           const res = await runTelegramKvBackup(env);

@@ -9,7 +9,8 @@ import {
   removeCapacityPreset,
   setSourceCommissionRemaining,
   computeCommissionStats,
-  calcCashCostSummary
+  calcCashCostSummary,
+  buildCostReportCsv
 } from '../src/cost-helpers.js';
 
 describe('cost-helpers: Nguồn mặc định & Cấu hình nút nhanh', () => {
@@ -126,5 +127,51 @@ describe('cost-helpers: Hoa hồng & Tính toán Chi phí thực chi', () => {
     const summary = calcCashCostSummary(costs, { vndCny: 3600, vndUsd: 26000 });
     expect(summary.totalVnd).toBe(200000 + 50 * 3600);
     expect(summary.totalCashCny).toBe(50);
+  });
+
+  it('buildCostReportCsv xuất CSV UTF-8 BOM đủ 4 phần, tổng CNY, hoa hồng dư từng nguồn và escape an toàn', () => {
+    let meta = normalizeCostMeta({});
+    meta = setSourceCommissionRemaining(meta, 'Liangxin', 80.5, 1000);
+    meta = setSourceCommissionRemaining(meta, 'DJJC', 12, 1000);
+    const costs = [
+      { id: 'c1', ts: Date.UTC(2026, 10, 15, 3, 0, 0), src: 'Liangxin', cap: '200GB/năm', unit: 50, cur: 'CNY', total: 50, payType: 'cny', note: 'Gói thường, "promo"' },
+      { id: 'c2', ts: Date.UTC(2026, 10, 20, 3, 0, 0), src: 'DJJC', cap: '100GB/tháng', unit: 0, cur: 'CNY', total: 0, payType: 'commission', commValue: 15, note: '=SUM(A1)' },
+      { id: 'c3', ts: Date.UTC(2026, 9, 10, 3, 0, 0), src: 'Kitty', cap: '500GB/năm', unit: 88, cur: 'CNY', total: 88, payType: 'cny', note: 'Tháng 10' }
+    ];
+
+    const fullReport = buildCostReportCsv({
+      costs,
+      costMeta: meta,
+      rates: { vndCny: 3600, vndUsd: 26100 },
+      nowMsVal: Date.UTC(2026, 10, 29, 13, 0, 0),
+      tzName: 'Asia/Ho_Chi_Minh',
+      monthKey: 'all'
+    });
+
+    expect(fullReport.filename).toMatch(/^Bao_Cao_Chi_Phi_Von_TatCa_\d{8}_\d{4}\.csv$/);
+    expect(fullReport.csvText.startsWith('\uFEFF')).toBe(true);
+    expect(fullReport.summary.totalCostCny).toBe(138);
+    expect(fullReport.summary.commUsedCny).toBe(15);
+    expect(fullReport.summary.commRemainingCny).toBe(92.5);
+    expect(fullReport.csvText).toContain('PHẦN 1: TỔNG QUAN BÁO CÁO CHI PHÍ VỐN VPNTRINHHG');
+    expect(fullReport.csvText).not.toContain("'=== PHẦN");
+    expect(fullReport.csvText).toContain('PHẦN 2: TIỀN HOA HỒNG DƯ & ĐÃ DÙNG THEO TỪNG NGUỒN');
+    expect(fullReport.csvText).toContain('PHẦN 3: CHI TIẾT CÁC GÓI MUA BẰNG TIỀN THẬT TRẢ NGAY');
+    expect(fullReport.csvText).toContain('PHẦN 4: CHI TIẾT CÁC GÓI MUA BẰNG TIỀN HOA HỒNG (0 CNY)');
+    expect(fullReport.csvText).toContain('"Gói thường, ""promo"""');
+    expect(fullReport.csvText).toContain("'=SUM(A1)");
+
+    const novReport = buildCostReportCsv({
+      costs,
+      costMeta: meta,
+      rates: { vndCny: 3600, vndUsd: 26100 },
+      nowMsVal: Date.UTC(2026, 10, 29, 13, 0, 0),
+      tzName: 'Asia/Ho_Chi_Minh',
+      monthKey: '202611',
+      monthLabel: 'Tháng 11/2026'
+    });
+    expect(novReport.summary.cashCount).toBe(1);
+    expect(novReport.summary.totalCostCny).toBe(50);
+    expect(novReport.summary.commRemainingCny).toBe(92.5);
   });
 });

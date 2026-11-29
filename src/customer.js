@@ -989,7 +989,7 @@ function lockBodyScroll() {
   document.body.style.overflow = 'hidden';
 }
 function unlockBodyScroll() {
-  const anyOpen = ['qrSubModal', 'guideAuthModal', 'wechatModal', 'emailVerifyModal', 'pwaInstallGuideModal'].some(id => {
+  const anyOpen = ['qrSubModal', 'guideAuthModal', 'wechatModal', 'emailVerifyModal', 'appImportModal', 'pwaInstallGuideModal'].some(id => {
     const el = $(id);
     return el && !el.classList.contains('hidden');
   }) || document.querySelector('.lb-overlay-active');
@@ -1641,6 +1641,21 @@ async function loadConfig() {
       }
       renderDynamicFooter(cfgCache.footer && typeof cfgCache.footer === 'object' ? cfgCache.footer : {});
       renderTopNoticeBar(cfgCache.headerDrawer || (cfgCache.settings && cfgCache.settings.headerDrawer));
+      if (oCache && $('view-portal')?.classList.contains('active')) {
+        if (cfgCache.oneClickImportEnabled !== undefined) {
+          oCache.oneClickImportEnabled = cfgCache.oneClickImportEnabled;
+        }
+        if (cfgCache.showSubLinkInput !== undefined) {
+          oCache.showSubLinkInput = cfgCache.showSubLinkInput;
+        }
+        if (cfgCache.collapseSubSlots !== undefined) {
+          oCache.collapseSubSlots = cfgCache.collapseSubSlots;
+        }
+        if (Array.isArray(cfgCache.collapsedSubSlotList)) {
+          oCache.collapsedSubSlotList = cfgCache.collapsedSubSlotList;
+        }
+        updatePortalInfo(oCache);
+      }
     }
   } catch (e) {}
 }
@@ -2870,7 +2885,107 @@ async function copyText(t) {
   showToast(i18n[lang].copy_success);
 }
 const EMAIL_VERIFY_STORAGE_KEY = 'vpn_email_verify_tokens';
-let pendingEmailVerifyAction = null; // { idx, mode: 'copy' | 'qr' }
+let pendingEmailVerifyAction = null; // { idx, mode: 'copy' | 'qr' | 'import', app?: 'hiddify' | 'flclash' | 'karing' }
+const APP_IMPORT_META = {
+  hiddify: { label: 'Hiddify', logo: '/assets/apps/hiddify.svg' },
+  flclash: { label: 'FlClash', logo: '/assets/apps/flclash.png' },
+  karing: { label: 'Karing', logo: '/assets/apps/karing.png' }
+};
+let portalExtraSlotsExpanded = false;
+let portalExtraSlotsOrderId = '';
+
+function isOneClickImportEnabled(o) {
+  if (o && o.oneClickImportEnabled !== undefined) return o.oneClickImportEnabled !== false;
+  if (cfgCache && cfgCache.oneClickImportEnabled === false) return false;
+  return true;
+}
+
+function isSubLinkInputVisible(o) {
+  if (o && o.showSubLinkInput !== undefined) return o.showSubLinkInput === true;
+  if (cfgCache && cfgCache.showSubLinkInput !== undefined) return cfgCache.showSubLinkInput === true;
+  return false;
+}
+
+function getCollapsedSubSlotsConfig(o) {
+  const enabled = (o && o.collapseSubSlots !== undefined)
+    ? (o.collapseSubSlots === true)
+    : (cfgCache && cfgCache.collapseSubSlots === true);
+  if (!enabled) return [];
+  const raw = (o && Array.isArray(o.collapsedSubSlotList))
+    ? o.collapsedSubSlotList
+    : (cfgCache && Array.isArray(cfgCache.collapsedSubSlotList) ? cfgCache.collapsedSubSlotList : [2, 3]);
+  return [1, 2, 3].filter(n => raw.map(Number).includes(n)).slice(0, 2);
+}
+
+function togglePortalExtraSlots() {
+  portalExtraSlotsExpanded = !portalExtraSlotsExpanded;
+  const body = $('portalExtraSlotsBody');
+  const btn = $('portalExtraSlotsToggle');
+  const chev = $('portalExtraSlotsChevron');
+  if (body) body.classList.toggle('hidden', !portalExtraSlotsExpanded);
+  if (btn) btn.setAttribute('aria-expanded', portalExtraSlotsExpanded ? 'true' : 'false');
+  if (chev) chev.classList.toggle('rotate-180', portalExtraSlotsExpanded);
+}
+
+function buildAppImportUrl(app, rawSubUrl) {
+  const cleanUrl = String(rawSubUrl || '').trim();
+  const key = String(app || '').trim().toLowerCase();
+  if (!cleanUrl || !/^https?:\/\//i.test(cleanUrl)) return '';
+  if (key === 'hiddify') {
+    const baseUrl = cleanUrl.split('#')[0];
+    return `hiddify://import/${encodeURIComponent(baseUrl)}#VPNTrinhHg`;
+  }
+  if (key === 'flclash') {
+    return `flclash://install-config?url=${encodeURIComponent(cleanUrl)}&name=VPNTrinhHg`;
+  }
+  if (key === 'karing') {
+    return `karing://install-config?url=${encodeURIComponent(cleanUrl)}&name=VPNTrinhHg`;
+  }
+  return '';
+}
+
+function triggerAppDeepLink(deepLink) {
+  if (!deepLink || typeof document === 'undefined' || !document.body) return;
+  try {
+    const a = document.createElement('a');
+    a.href = deepLink;
+    a.rel = 'noopener noreferrer';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } catch (e) {}
+}
+
+function openAppImportModal(app, deepLink, ttlSec = 0) {
+  const meta = APP_IMPORT_META[app];
+  const m = $('appImportModal');
+  if (!meta || !m || !deepLink) return;
+  const titleEl = $('appImportModalTitle');
+  const descEl = $('appImportModalDesc');
+  const actionEl = $('appImportModalAction');
+  if (titleEl) titleEl.textContent = `Xác minh thành công!`;
+  if (descEl) {
+    descEl.innerHTML = `Đã mở quyền nhập 1 chạm${ttlSec > 0 ? ` trong <b>${ttlSec} giây</b>` : ''}. Bấm nút bên dưới để mở <b>${esc(meta.label)}</b> và tự động nạp link VPN:`;
+  }
+  if (actionEl) {
+    actionEl.href = deepLink;
+    actionEl.textContent = `Nhập vào ${meta.label} ngay`;
+  }
+  m.classList.remove('hidden');
+  lockBodyScroll();
+  pushOverlayState('app_import');
+}
+
+function closeAppImportModal(fromPop) {
+  const m = $('appImportModal');
+  if (!m || m.classList.contains('hidden')) return;
+  m.classList.add('hidden');
+  const actionEl = $('appImportModalAction');
+  if (actionEl) actionEl.href = '#';
+  unlockBodyScroll();
+  if (!fromPop && history.state && history.state.modal === 'app_import') history.back();
+}
 
 function normOrderIdClean(v) {
   return String(v || '').trim().toUpperCase().replace(/[-_.\s]/g, '');
@@ -2927,8 +3042,8 @@ function resolveSlotIndex(id, idx) {
   return 1;
 }
 
-function openEmailVerifyModal(idx, mode) {
-  pendingEmailVerifyAction = { idx, mode };
+function openEmailVerifyModal(idx, mode, app = '') {
+  pendingEmailVerifyAction = { idx, mode, app: app || '' };
   const m = $('emailVerifyModal');
   const inp = $('emailVerifyInput');
   if (!m) return;
@@ -2958,7 +3073,7 @@ async function submitEmailVerifyModal(e) {
     btn.disabled = true;
     btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1.5"></i>ĐANG XÁC MINH...';
   }
-  const { idx, mode } = pendingEmailVerifyAction;
+  const { idx, mode, app } = pendingEmailVerifyAction;
   try {
     const res = await wpost('/api/public/verify_email', { orderId: oCache.id, infoIndex: idx, email: emailVal });
     if (!res || !res.ok || !res.data || !res.data.token) {
@@ -2966,12 +3081,17 @@ async function submitEmailVerifyModal(e) {
       return;
     }
     const token = res.data.token;
-    const expiresAt = res.data.expiresAt || (Date.now() + 72 * 3600000);
+    const ttlSec = Number(res.data.ttlSeconds);
+    const expiresAt = (Number.isFinite(ttlSec) && ttlSec > 0)
+      ? (Date.now() + ttlSec * 1000)
+      : (res.data.expiresAt || (Date.now() + 72 * 3600000));
     setStoredEmailVerifyToken(oCache.id, idx, token, expiresAt);
     pendingEmailVerifyAction = null;
     closeEmailVerifyModal(true);
     if (mode === 'qr') {
       await executeOpenQrWithToken(idx, token);
+    } else if (mode === 'import') {
+      await executeImportAppWithToken(idx, app, token, true, ttlSec);
     } else {
       await executeCopySubLinkWithToken(idx, token);
     }
@@ -2983,6 +3103,65 @@ async function submitEmailVerifyModal(e) {
       btn.innerHTML = orig;
     }
   }
+}
+
+async function executeImportAppWithToken(idx, app, verifyToken, justVerified = false, ttlSec = 0) {
+  const meta = APP_IMPORT_META[app];
+  if (!oCache || !oCache.id || !meta) return;
+  try {
+    const res = await wpost('/api/public/sub_link', {
+      orderId: oCache.id,
+      infoIndex: idx,
+      verifyToken: verifyToken || ''
+    });
+    if (res && res.data && res.data.needEmailVerify) {
+      clearStoredEmailVerifyToken(oCache.id, idx);
+      openEmailVerifyModal(idx, 'import', app);
+      return;
+    }
+    if (!res || !res.ok || !res.data || !res.data.url) {
+      showToast((res && res.data && res.data.error) || 'Không thể lấy Link Sub, vui lòng thử lại!', 'error');
+      return;
+    }
+    const deepLink = buildAppImportUrl(app, res.data.url);
+    if (!deepLink) {
+      showToast('Link Sub không hợp lệ để nhập vào ứng dụng!', 'error');
+      return;
+    }
+    triggerAppDeepLink(deepLink);
+    if (justVerified) {
+      openAppImportModal(app, deepLink, ttlSec);
+    } else {
+      showToast(`Đang mở ${meta.label} để nhập link...`);
+    }
+  } catch (err) {
+    showToast(i18n[lang].req_err, 'error');
+  }
+}
+
+async function importToApp(id, app) {
+  if (!oCache || !oCache.id) return;
+  const appKey = String(app || '').trim().toLowerCase();
+  if (!APP_IMPORT_META[appKey]) return;
+  const idx = resolveSlotIndex(id);
+  const slotData = getEffectiveSubLink(oCache, idx);
+  if (slotData.isLock) {
+    showToast("Link này sẽ được admin mở khi website thực hiện bảo trì. Xin cảm ơn!", "error");
+    return;
+  }
+  if (!slotData.hasLink) {
+    showToast("Link chưa được khởi tạo hoặc đang chờ cấp, vui lòng thử lại sau!", "error");
+    return;
+  }
+  let token = '';
+  if (slotData.isVerify) {
+    token = getStoredEmailVerifyToken(oCache.id, idx);
+    if (!token) {
+      openEmailVerifyModal(idx, 'import', appKey);
+      return;
+    }
+  }
+  await executeImportAppWithToken(idx, appKey, token, false, 0);
 }
 
 async function executeCopySubLinkWithToken(idx, verifyToken) {
@@ -4300,16 +4479,32 @@ function fillDashboard(o) {
   }
 
   // Khối Link Subscription chuẩn cho cả 3 slot routing (#1, #2, #3)
-  const slotBoxesHtml = [1, 2, 3].map(i => `
-    <div class="w-full">
-      <div class="flex items-center justify-between mb-1.5">
-        <h3 class="text-green-700 dark:text-green-500 font-extrabold text-xs md:text-sm"><i class="fas fa-link mr-1"></i>Subscription URL #${i}:</h3>
-      </div>
+  if (o.id && o.id !== portalExtraSlotsOrderId) {
+    portalExtraSlotsOrderId = o.id;
+    portalExtraSlotsExpanded = false;
+  }
+  const oneClickOn = isOneClickImportEnabled(o);
+  const showInput = isSubLinkInputVisible(o);
+  const collapsedSlots = getCollapsedSubSlotsConfig(o);
+  const primarySlots = [1, 2, 3].filter(i => !collapsedSlots.includes(i));
+
+  const renderAppBtn = (i, key, name, logoSrc) => `
+    <button type="button" id="btnImport${key}${i}" onclick="importToApp('subLink${i}', '${key.toLowerCase()}')" class="group flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-2 py-2.5 px-2 sm:px-3 rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#14161c] hover:border-indigo-300 dark:hover:border-indigo-500/50 hover:bg-slate-50/90 dark:hover:bg-[#1a1d26] shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition active:scale-[0.98]">
+      <img src="${logoSrc}" alt="" aria-hidden="true" class="w-6 h-6 sm:w-7 sm:h-7 rounded-lg object-contain shrink-0 pointer-events-none select-none shadow-sm">
+      <span class="flex flex-col items-center sm:items-start leading-tight text-center sm:text-left">
+        <span class="text-[10px] font-semibold text-slate-400 dark:text-slate-500">Nhập vào</span>
+        <span class="text-[11.5px] sm:text-xs font-extrabold text-slate-800 dark:text-slate-100">${name}</span>
+      </span>
+    </button>
+  `;
+
+  const renderSubSlotHtml = (i) => {
+    const inputBlock = showInput ? `
       <div class="flex flex-col sm:flex-row gap-2 w-full items-stretch">
         <div class="relative w-full sm:flex-1 flex items-center overflow-hidden rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0a0a0a]">
           <input type="text" id="subLink${i}" aria-label="Subscription URL #${i}" readonly placeholder="" class="w-full bg-transparent text-green-600 dark:text-green-400 p-2.5 md:p-3 font-mono font-bold text-[10px] md:text-sm outline-none rounded-xl select-none">
-          <div id="subBlurOverlay${i}" onclick="copyToClipboard('subLink${i}')" class="hidden absolute inset-0 z-10 flex items-center justify-start pl-3.5 pr-3 bg-white/25 dark:bg-black/30 backdrop-blur-[2px] cursor-not-allowed select-none">
-            <span class="text-red-600 dark:text-amber-300 font-extrabold text-[11px] md:text-xs text-left leading-tight">Link này sẽ được admin mở khi website thực hiện bảo trì. Xin cảm ơn!</span>
+          <div id="subBlurOverlay${i}" onclick="copyToClipboard('subLink${i}')" class="hidden absolute inset-0 z-10 flex items-center justify-start pl-3.5 pr-3 bg-white/65 dark:bg-black/65 backdrop-blur-[2px] cursor-not-allowed select-none">
+            <span class="text-amber-800 dark:text-amber-200 font-bold text-[11px] md:text-xs text-left leading-tight">Link này sẽ được admin mở khi website thực hiện bảo trì. Xin cảm ơn!</span>
           </div>
         </div>
         <div class="flex gap-2 shrink-0 w-full sm:w-auto">
@@ -4317,10 +4512,49 @@ function fillDashboard(o) {
           <button type="button" id="btnQrSub${i}" onclick="openQrModal('subLink${i}', ${i})" class="flex-1 sm:flex-none sm:w-[105px] bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-2.5 sm:px-3 py-2 rounded-2xl text-xs md:text-sm transition flex items-center justify-center z-10 shadow-sm"><i class="fas fa-qrcode mr-1" aria-hidden="true"></i>LẤY QR</button>
         </div>
       </div>
-    </div>
-  `).join('');
+    ` : `
+      <div class="grid grid-cols-2 gap-2 w-full">
+        <button type="button" id="btnCopySub${i}" onclick="copyToClipboard('subLink${i}')" class="bg-green-600 hover:bg-green-700 text-white font-extrabold px-3 py-2.5 rounded-2xl text-xs md:text-sm transition flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98]"><i class="fas fa-copy" aria-hidden="true"></i><span>COPY</span></button>
+        <button type="button" id="btnQrSub${i}" onclick="openQrModal('subLink${i}', ${i})" class="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-3 py-2.5 rounded-2xl text-xs md:text-sm transition flex items-center justify-center shadow-sm active:scale-[0.98]"><i class="fas fa-qrcode mr-1.5" aria-hidden="true"></i>LẤY QR</button>
+      </div>
+    `;
 
-  $('linkBoxes').innerHTML = fallbackNoticeHtml + slotBoxesHtml;
+    return `
+      <div id="subSlotCard${i}" class="w-full">
+        <div class="flex items-center justify-between mb-1.5">
+          <h3 class="text-green-700 dark:text-green-500 font-extrabold text-xs md:text-sm"><i class="fas fa-link mr-1" aria-hidden="true"></i>Subscription URL #${i}:</h3>
+        </div>
+        <div id="subSlotActionsWrap${i}" class="relative rounded-2xl">
+          ${inputBlock}
+          <div id="subOneClickWrap${i}" class="${oneClickOn ? '' : 'hidden '}mt-2 grid grid-cols-3 gap-2">
+            ${renderAppBtn(i, 'Hiddify', 'Hiddify', APP_IMPORT_META.hiddify.logo)}
+            ${renderAppBtn(i, 'Flclash', 'FlClash', APP_IMPORT_META.flclash.logo)}
+            ${renderAppBtn(i, 'Karing', 'Karing', APP_IMPORT_META.karing.logo)}
+          </div>
+          ${showInput ? '' : `
+            <div id="subActionLockOverlay${i}" onclick="copyToClipboard('subLink${i}')" class="hidden absolute inset-0 z-20 rounded-2xl bg-white/70 dark:bg-[#0a0a0a]/75 backdrop-blur-[3px] border border-slate-200/80 dark:border-white/10 flex items-center justify-center p-3 cursor-not-allowed select-none">
+              <div class="text-center px-3 py-2 rounded-xl bg-amber-50/95 dark:bg-amber-950/60 border border-amber-200/80 dark:border-amber-700/40 text-amber-800 dark:text-amber-200 font-bold text-[11px] md:text-xs leading-snug shadow-sm">Link này sẽ được admin mở khi website thực hiện bảo trì. Xin cảm ơn!</div>
+            </div>
+          `}
+        </div>
+      </div>
+    `;
+  };
+
+  const primaryHtml = primarySlots.map(renderSubSlotHtml).join('');
+  const extraHtml = collapsedSlots.length ? `
+    <div class="pt-1 border-t border-dashed border-slate-200 dark:border-white/10">
+      <button type="button" id="portalExtraSlotsToggle" onclick="togglePortalExtraSlots()" aria-expanded="${portalExtraSlotsExpanded ? 'true' : 'false'}" aria-controls="portalExtraSlotsBody" class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-slate-50 hover:bg-slate-100 dark:bg-white/5 dark:hover:bg-white/10 border border-slate-200/80 dark:border-white/10 text-xs font-extrabold text-slate-700 dark:text-slate-200 transition active:scale-[0.99]">
+        <span>Xem thêm Link dự phòng (#${collapsedSlots.join(', #')})</span>
+        <i id="portalExtraSlotsChevron" class="fas fa-chevron-down text-[11px] text-slate-400 transition-transform duration-200 ${portalExtraSlotsExpanded ? 'rotate-180' : ''}" aria-hidden="true"></i>
+      </button>
+      <div id="portalExtraSlotsBody" class="${portalExtraSlotsExpanded ? '' : 'hidden '}mt-3 space-y-4">
+        ${collapsedSlots.map(renderSubSlotHtml).join('')}
+      </div>
+    </div>
+  ` : '';
+
+  $('linkBoxes').innerHTML = fallbackNoticeHtml + primaryHtml + extraHtml;
 
   // Đưa 2 nút Nâng gói và Gia hạn ra ngoài khối linkBoxes
   const actBtns = $('portalActionButtons');
@@ -4330,43 +4564,45 @@ function fillDashboard(o) {
 
   [1, 2, 3].forEach(i => {
     const slotData = getEffectiveSubLink(o, i);
-    const inp = $('subLink' + i), ov = $('subBlurOverlay' + i);
+    const inp = $('subLink' + i), ov = $('subBlurOverlay' + i), actOv = $('subActionLockOverlay' + i);
+    const cardWrap = $('subSlotActionsWrap' + i);
     const btnCopy = $('btnCopySub' + i), btnQr = $('btnQrSub' + i);
-    if (!inp) return;
+    const slotBtns = [btnCopy, btnQr, $('btnImportHiddify' + i), $('btnImportFlclash' + i), $('btnImportKaring' + i)];
 
-    // 1. Hiển thị chuỗi đại diện (tuyệt đối không chứa Link Sub thật)
-    if (slotData.hasLink) {
-      inp.value = slotData.url;
-    } else {
-      inp.value = '';
+    // 1. Khi hiển thị ô input: gán giá trị đại diện và trạng thái blur
+    if (inp) {
+      inp.value = slotData.hasLink ? slotData.url : '';
+      if (slotData.isBlur) {
+        inp.classList.add('blur-link', 'select-none', 'pointer-events-none');
+        inp.dataset.blurred = '1';
+      } else {
+        inp.classList.remove('blur-link', 'select-none', 'pointer-events-none');
+        inp.dataset.blurred = '';
+      }
+      inp.dataset.locked = (slotData.isLock || !slotData.hasLink) ? '1' : '';
     }
 
-    // 2. Bật mờ (Blur): chỉ làm mờ phần hiển thị, không chặn Copy/QR
-    if (slotData.isBlur) {
-      inp.classList.add('blur-link', 'select-none', 'pointer-events-none');
-      inp.dataset.blurred = '1';
-    } else {
-      inp.classList.remove('blur-link', 'select-none', 'pointer-events-none');
-      inp.dataset.blurred = '';
-    }
-
-    // 3. Khóa (Lock): hiện thông báo bảo trì và vô hiệu hóa cả 2 nút Copy & Lấy QR
+    // 2. Khóa (Lock) hoặc chưa có link: làm mờ vùng thao tác (khi ẩn input) / hiện overlay bảo trì và vô hiệu hóa Copy / QR / 1-click
     if (slotData.isLock) {
-      inp.dataset.locked = '1';
       if (ov) ov.classList.remove('hidden');
-      [btnCopy, btnQr].forEach(btn => {
+      if (actOv) actOv.classList.remove('hidden');
+      if (cardWrap) cardWrap.dataset.locked = '1';
+      slotBtns.forEach(btn => {
         if (btn) {
           btn.disabled = true;
           btn.classList.add('opacity-50', 'cursor-not-allowed');
         }
       });
     } else {
-      inp.dataset.locked = slotData.hasLink ? '' : '1';
       if (ov) ov.classList.add('hidden');
-      [btnCopy, btnQr].forEach(btn => {
+      if (actOv) actOv.classList.add('hidden');
+      if (cardWrap) cardWrap.dataset.locked = '';
+      const disableNoLink = !slotData.hasLink;
+      slotBtns.forEach(btn => {
         if (btn) {
-          btn.disabled = false;
-          btn.classList.remove('opacity-50', 'cursor-not-allowed');
+          btn.disabled = disableNoLink;
+          btn.classList.toggle('opacity-50', disableNoLink);
+          btn.classList.toggle('cursor-not-allowed', disableNoLink);
         }
       });
     }
@@ -4740,6 +4976,10 @@ function logout() {
   stopTick();
   closeQrModal(true);
   closeEmailVerifyModal(true);
+  closeAppImportModal(true);
+  pendingEmailVerifyAction = null;
+  portalExtraSlotsExpanded = false;
+  portalExtraSlotsOrderId = '';
   disableUpgradeMode();
   $('userMenu').classList.add('hidden');
   $('userMenuMobile')?.classList.add('hidden');
@@ -4867,6 +5107,11 @@ window.addEventListener('popstate', () => {
   if (lb && lb.__closeLb) {
     isPopstateNav = false;
     lb.__closeLb();
+    return;
+  }
+  if ($('appImportModal') && !$('appImportModal').classList.contains('hidden')) {
+    isPopstateNav = false;
+    closeAppImportModal(true);
     return;
   }
   if ($('emailVerifyModal') && !$('emailVerifyModal').classList.contains('hidden')) {
@@ -5239,6 +5484,10 @@ const EXPOSED_FNS = {
   downloadPaymentCard: typeof downloadPaymentCard !== 'undefined' ? downloadPaymentCard : undefined,
   copyText: typeof copyText !== 'undefined' ? copyText : undefined,
   copyToClipboard: typeof copyToClipboard !== 'undefined' ? copyToClipboard : undefined,
+  importToApp: typeof importToApp !== 'undefined' ? importToApp : undefined,
+  togglePortalExtraSlots: typeof togglePortalExtraSlots !== 'undefined' ? togglePortalExtraSlots : undefined,
+  openAppImportModal: typeof openAppImportModal !== 'undefined' ? openAppImportModal : undefined,
+  closeAppImportModal: typeof closeAppImportModal !== 'undefined' ? closeAppImportModal : undefined,
   footerLinkClick: typeof footerLinkClick !== 'undefined' ? footerLinkClick : undefined,
   guideScroll: typeof guideScroll !== 'undefined' ? guideScroll : undefined,
   login: typeof login !== 'undefined' ? login : undefined,
@@ -5382,11 +5631,12 @@ if (typeof window !== 'undefined') {
 // Bind Vaul Bottom Sheet gestures + Escape-to-close + aria-modal across all Customer dialogs
 (function initCustomerModalAccessibility() {
   if (typeof document === 'undefined') return;
-  const MODAL_CLOSE_MAP = [['imgLightboxModal', () => closeImageLightbox()], ['qrSubModal', () => closeQrModal()], ['emailVerifyModal', () => closeEmailVerifyModal()], ['wechatModal', () => closeWechatModal()], ['guideAuthModal', () => closeGuideAuthModal()], ['pwaInstallGuideModal', () => closePwaInstallGuideModal()], ['policyModal', () => closePolicyModal()]];
+  const MODAL_CLOSE_MAP = [['imgLightboxModal', () => closeImageLightbox()], ['qrSubModal', () => closeQrModal()], ['emailVerifyModal', () => closeEmailVerifyModal()], ['appImportModal', () => closeAppImportModal()], ['wechatModal', () => closeWechatModal()], ['guideAuthModal', () => closeGuideAuthModal()], ['pwaInstallGuideModal', () => closePwaInstallGuideModal()], ['policyModal', () => closePolicyModal()]];
 
   const bindAll = () => {
     bindVaulDialog('qrSubModal', { closeFn: () => closeQrModal() });
     bindVaulDialog('emailVerifyModal', { closeFn: () => closeEmailVerifyModal() });
+    bindVaulDialog('appImportModal', { closeFn: () => closeAppImportModal() });
     bindVaulDialog('wechatModal', { closeFn: () => closeWechatModal() });
     bindVaulDialog('guideAuthModal', { closeFn: () => closeGuideAuthModal() });
     bindVaulDialog('pwaInstallGuideModal', { closeFn: () => closePwaInstallGuideModal() });
@@ -5449,5 +5699,7 @@ export {
   setupAppRoutes,
   loadConfig,
   switchPortalTab,
+  buildAppImportUrl,
+  importToApp,
   EXPOSED_FNS
 };

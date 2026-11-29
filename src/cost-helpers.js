@@ -285,3 +285,174 @@ export function calcCashCostSummary(costs, rates = { vndCny: 3600, vndUsd: 26100
     by
   };
 }
+
+function csvCell(val) {
+  let s = val === null || val === undefined ? '' : String(val);
+  // Prevent Excel/Sheets formula injection while preserving plain negative numbers
+  if (/^[=+\-@\t\r]/.test(s) && !/^-\d+(\.\d+)?$/.test(s)) {
+    s = `'${s}`;
+  }
+  if (/[",\r\n]/.test(s)) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
+function csvRow(cells) {
+  return cells.map(csvCell).join(',');
+}
+
+/**
+ * Tạo nội dung CSV (UTF-8 BOM) báo cáo Chi phí vốn & Hoa hồng với bố cục rõ ràng cho Excel/Google Sheets:
+ * - Phần 1: Tổng quan & Tổng chi phí vốn bằng CNY / VND
+ * - Phần 2: Tiền hoa hồng dư & đã dùng theo từng nguồn
+ * - Phần 3: Chi tiết các gói mua bằng tiền thật trả ngay
+ * - Phần 4: Chi tiết các gói mua bằng tiền hoa hồng (0 CNY)
+ */
+export function buildCostReportCsv({
+  costs = [],
+  costMeta = {},
+  rates = { vndCny: 3600, vndUsd: 26100 },
+  nowMsVal = Date.now(),
+  tzName = 'Asia/Ho_Chi_Minh',
+  monthKey = 'all',
+  monthLabel = ''
+} = {}) {
+  const allCosts = Array.isArray(costs) ? costs.filter(Boolean) : [];
+  const meta = normalizeCostMeta(costMeta);
+  const vndCny = Number(rates && rates.vndCny) || 3600;
+  const vndUsd = Number(rates && rates.vndUsd) || 26100;
+
+  const formatTsDate = (ts) => {
+    const n = Number(ts) || 0;
+    return n > 0 ? dayjs(n).tz(tzName).format('DD/MM/YYYY') : '-';
+  };
+  const getYmKey = (ts) => {
+    const n = Number(ts) || 0;
+    return n > 0 ? dayjs(n).tz(tzName).format('YYYYMM') : '000000';
+  };
+
+  const cleanMonthKey = String(monthKey || 'all').trim();
+  const scopedCosts = (cleanMonthKey === 'all'
+    ? [...allCosts]
+    : allCosts.filter(c => getYmKey(c.ts) === cleanMonthKey)
+  ).sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
+
+  const cashCosts = scopedCosts.filter(c => c.payType !== 'commission');
+  const commCosts = scopedCosts.filter(c => c.payType === 'commission');
+  const cashSummary = calcCashCostSummary(scopedCosts, { vndCny, vndUsd });
+  const commStats = computeCommissionStats(allCosts, meta);
+
+  let totalCommUsedScopedCny = 0;
+  const commRows = commCosts.map((c, i) => {
+    const capText = String(c.cap || c.item || '-');
+    const rawVal = Number(c.commValue);
+    const usedCny = Number.isFinite(rawVal) && rawVal > 0
+      ? roundCny(rawVal)
+      : lookupCapacityPrice(meta, allCosts, c.src, capText);
+    totalCommUsedScopedCny = roundCny(totalCommUsedScopedCny + usedCny);
+    return [
+      i + 1,
+      c.id || '',
+      formatTsDate(c.ts),
+      c.src || '-',
+      capText,
+      'Mua bằng hoa hồng (0 CNY)',
+      0,
+      usedCny,
+      c.note || ''
+    ];
+  });
+
+  const cashRows = cashCosts.map((c, i) => {
+    const cur = String(c.cur || 'CNY').toUpperCase();
+    const rawTotal = Number(c.total) || 0;
+    const capText = String(c.cap || c.item || '-');
+    const legacyQty = !c.cap && Number(c.qty) > 1 ? ` (SL: ${Number(c.qty)})` : '';
+    const vndAmt = cur === 'CNY'
+      ? Math.round(rawTotal * vndCny)
+      : cur === 'USD'
+        ? Math.round(rawTotal * vndUsd)
+        : Math.round(rawTotal);
+    const cnyEq = cur === 'CNY' ? roundCny(rawTotal) : roundCny(vndAmt / vndCny);
+    return [
+      i + 1,
+      c.id || '',
+      formatTsDate(c.ts),
+      c.src || '-',
+      capText + legacyQty,
+      'Tiền thật trả ngay',
+      cur === 'CNY' ? roundCny(rawTotal) : cnyEq,
+      cur,
+      roundCny(rawTotal),
+      vndAmt,
+      c.note || ''
+    ];
+  });
+
+  const totalCashEqCny = roundCny(cashRows.reduce((acc, r) => acc + (Number(r[6]) || 0), 0));
+  const totalCommRemainingCny = roundCny(commStats.reduce((acc, s) => acc + s.remainingCny, 0));
+  const totalCommSpentAllCny = roundCny(commStats.reduce((acc, s) => acc + s.spentCny, 0));
+  const totalCommEarnedAllCny = roundCny(commStats.reduce((acc, s) => acc + s.totalEarnedCny, 0));
+  const totalCommOrdersAll = commStats.reduce((acc, s) => acc + s.orderCount, 0);
+
+  const exportedAt = dayjs(nowMsVal).tz(tzName).format('DD/MM/YYYY HH:mm:ss');
+  const fileStamp = dayjs(nowMsVal).tz(tzName).format('YYYYMMDD_HHmm');
+  const scopeLabel = cleanMonthKey === 'all' ? 'Tất cả thời gian' : (monthLabel || cleanMonthKey);
+  const scopeSlug = cleanMonthKey === 'all' ? 'TatCa' : `Thang_${cleanMonthKey}`;
+
+  const lines = [
+    csvRow(['PHẦN 1: TỔNG QUAN BÁO CÁO CHI PHÍ VỐN VPNTRINHHG']),
+    csvRow(['Hạng mục', 'Giá trị (CNY)', 'Quy đổi (VND)', 'Ghi chú']),
+    csvRow(['Thời gian xuất báo cáo (UTC+7)', exportedAt, '', 'Xuất thủ công từ Admin']),
+    csvRow(['Phạm vi dữ liệu', scopeLabel, '', cleanMonthKey === 'all' ? 'Bao gồm toàn bộ lịch sử' : 'Lọc theo tháng đang chọn']),
+    csvRow(['Tỷ giá quy đổi áp dụng', '1 CNY', vndCny, 'Theo cài đặt Admin']),
+    csvRow(['TỔNG CHI PHÍ VỐN THỰC CHI (TIỀN THẬT)', totalCashEqCny, cashSummary.totalVnd, `${cashCosts.length} gói mua bằng tiền thật trả ngay (CNY trực tiếp: ${cashSummary.totalCashCny} CNY)`]),
+    csvRow(['Tổng giá trị gói mua bằng hoa hồng (0 CNY)', totalCommUsedScopedCny, 0, `${commCosts.length} gói dùng hoa hồng trong phạm vi báo cáo (tiền mặt = 0)`]),
+    csvRow(['Tổng hoa hồng còn dư hiện tại (tất cả nguồn)', totalCommRemainingCny, '', `Số dư hoa hồng chưa sử dụng trên ${commStats.length} nguồn`]),
+    csvRow([]),
+
+    csvRow(['PHẦN 2: TIỀN HOA HỒNG DƯ & ĐÃ DÙNG THEO TỪNG NGUỒN (TOÀN THỜI GIAN)']),
+    csvRow(['STT', 'Nguồn', 'Hoa hồng còn dư (CNY)', 'Đã dùng mua gói 0 CNY (CNY)', 'Số gói mua bằng hoa hồng', 'Tổng hoa hồng đã nhận (CNY)']),
+    ...commStats.map((st, idx) => csvRow([idx + 1, st.src, st.remainingCny, st.spentCny, st.orderCount, st.totalEarnedCny])),
+    csvRow(['', 'TỔNG CỘNG HOA HỒNG', totalCommRemainingCny, totalCommSpentAllCny, totalCommOrdersAll, totalCommEarnedAllCny]),
+    csvRow([]),
+
+    csvRow(['PHẦN 3: CHI TIẾT CÁC GÓI MUA BẰNG TIỀN THẬT TRẢ NGAY']),
+    csvRow(['STT', 'Mã bản ghi', 'Ngày mua', 'Nguồn', 'Dung lượng / Gói', 'Hình thức thanh toán', 'Chi phí vốn (CNY)', 'Tiền tệ gốc', 'Số tiền gốc', 'Quy đổi (VND)', 'Ghi chú']),
+    ...(cashRows.length
+      ? cashRows.map(r => csvRow(r))
+      : [csvRow(['', '', '', '', 'Không có gói mua bằng tiền thật trong phạm vi này', '', 0, 'CNY', 0, 0, ''])]),
+    csvRow(['', '', '', '', 'TỔNG CHI PHÍ VỐN TIỀN THẬT', `${cashCosts.length} gói`, totalCashEqCny, 'CNY', cashSummary.totalCashCny, cashSummary.totalVnd, '']),
+    csvRow([]),
+
+    csvRow(['PHẦN 4: CHI TIẾT CÁC GÓI MUA BẰNG TIỀN HOA HỒNG (0 CNY)']),
+    csvRow(['STT', 'Mã bản ghi', 'Ngày mua', 'Nguồn', 'Dung lượng / Gói', 'Hình thức thanh toán', 'Tiền mặt thực chi (CNY)', 'Giá trị hoa hồng đã dùng (CNY)', 'Ghi chú']),
+    ...(commRows.length
+      ? commRows.map(r => csvRow(r))
+      : [csvRow(['', '', '', '', 'Không có gói mua bằng hoa hồng trong phạm vi này', '', 0, 0, ''])]),
+    csvRow(['', '', '', '', 'TỔNG GÓI MUA BẰNG HOA HỒNG', `${commCosts.length} gói`, 0, totalCommUsedScopedCny, ''])
+  ];
+
+  return {
+    filename: `Bao_Cao_Chi_Phi_Von_${scopeSlug}_${fileStamp}.csv`,
+    csvText: '\uFEFF' + lines.join('\r\n'),
+    summary: {
+      scopeLabel,
+      exportedAt,
+      vndCny,
+      cashCount: cashCosts.length,
+      cashCny: cashSummary.totalCashCny,
+      totalCostCny: totalCashEqCny,
+      cashVnd: cashSummary.totalVnd,
+      commCount: commCosts.length,
+      commUsedCny: totalCommUsedScopedCny,
+      commRemainingCny: totalCommRemainingCny,
+      commBySource: commStats.map(s => ({
+        src: s.src,
+        remainingCny: s.remainingCny,
+        spentCny: s.spentCny
+      }))
+    }
+  };
+}
