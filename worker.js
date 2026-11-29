@@ -988,7 +988,10 @@ function detectPkg(o) {
   if (cand && (!name || /1 tháng/i.test(name))) {
     if (price) {
       const byP = cand.find((k) => PKGS[k].vnd === price);
-      if (byP) return { id: byP, qty: total > 0 ? Math.max(1, Math.round(total / PKGS[byP].vnd)) : null };
+      if (byP) return {
+        id: byP,
+        qty: total > 0 ? Math.max(1, Math.round(total / PKGS[byP].vnd)) : null
+      };
     }
     if (total > 0) for (const id of cand) {
       const u = PKGS[id].vnd;
@@ -1535,7 +1538,12 @@ async function fetchUpstreamSub(targetUrl) {
       if (r.ok) {
         const rawText = (await r.text()).trim();
         if (rawText && rawText.length >= 20 && !/^ERROR/i.test(rawText)) {
-          return { ok: true, rawText, userInfo: r.headers.get("subscription-userinfo") || "", ua };
+          return {
+            ok: true,
+            rawText,
+            userInfo: r.headers.get("subscription-userinfo") || "",
+            ua
+          };
         }
       }
     } catch {}
@@ -3011,10 +3019,14 @@ export default {
             const qHost = new URL(targetUrl).hostname.toLowerCase();
             const allowedHosts = new Set([url.hostname.toLowerCase()]);
             for (const pd of Object.values(PDS)) {
-              try { allowedHosts.add(new URL(pd).hostname.toLowerCase()); } catch {}
+              try {
+                allowedHosts.add(new URL(pd).hostname.toLowerCase());
+              } catch {}
             }
             if (env.PUBLIC_WORKER_URL) {
-              try { allowedHosts.add(new URL(env.PUBLIC_WORKER_URL).hostname.toLowerCase()); } catch {}
+              try {
+                allowedHosts.add(new URL(env.PUBLIC_WORKER_URL).hostname.toLowerCase());
+              } catch {}
             }
             allowedQrHost = allowedHosts.has(qHost) || qHost.endsWith(".pages.dev") || qHost.endsWith(".workers.dev");
           } catch {}
@@ -3569,7 +3581,14 @@ export default {
           info1: "",
           info2: "",
           info3: "",
-          lockInfo: appliedCouponCode || flashSalePct ? { _wf: { couponCode: appliedCouponCode, discountVnd, discountCny, flashSalePct } } : {},
+          lockInfo: appliedCouponCode || flashSalePct ? {
+            _wf: {
+              couponCode: appliedCouponCode,
+              discountVnd,
+              discountCny,
+              flashSalePct
+            }
+          } : {},
           sourceWeb: String(b.sourceWeb || "").slice(0, 80),
           orderType: isRenew ? "renew" : "new",
           isTest: !!isTestReq,
@@ -3817,14 +3836,20 @@ export default {
         for (let i = 0; i < rawOrders.length; i++) {
           const item = rawOrders[i];
           if (!item || typeof item !== "object" || Array.isArray(item)) {
-            return J({ ok: false, error: `Dòng #${i + 1} không phải đối tượng đơn hàng hợp lệ` }, 400);
+            return J({
+              ok: false,
+              error: `Dòng #${i + 1} không phải đối tượng đơn hàng hợp lệ`
+            }, 400);
           }
           const oid = normId(item.id);
           if (!oid) {
             return J({ ok: false, error: `Dòng #${i + 1} bị thiếu mã đơn (id)` }, 400);
           }
           if (seenIds.has(oid)) {
-            return J({ ok: false, error: `Phát hiện mã đơn trùng lặp trong JSON: ${oid}` }, 400);
+            return J({
+              ok: false,
+              error: `Phát hiện mã đơn trùng lặp trong JSON: ${oid}`
+            }, 400);
           }
           seenIds.add(oid);
           cleaned.push(cleanOrderForSupabase({ ...item, id: oid }));
@@ -3833,12 +3858,7 @@ export default {
         if (!sbProd) return J({ ok: false, error: "Chưa cấu hình Supabase" }, 500);
         let backup = { ok: false };
         try {
-          backup = await runTelegramBackup(
-            env,
-            "Backup trước khi Ghi đè ALL_ORDERS từ JSON",
-            `Chuẩn bị ghi đè ${cleaned.length} đơn hàng từ JSON Admin tải lên Kho Thật.`,
-            false
-          );
+          backup = await runTelegramBackup(env, "Backup trước khi Ghi đè ALL_ORDERS từ JSON", `Chuẩn bị ghi đè ${cleaned.length} đơn hàng từ JSON Admin tải lên Kho Thật.`, false);
         } catch (_) {}
         const count = await sbProd.overwriteProdOrders(cleaned);
         log("warn", "admin", "Ghi đè toàn bộ Kho Thật (ALL_ORDERS) từ file JSON", `${count} đơn (backup TG: ${backup?.ok ? "OK" : "bỏ qua/lỗi"})`);
@@ -4138,11 +4158,7 @@ export default {
             links = notTomb(links, tb); // link đã xóa không thể được ghi lại từ bản cũ (admin cũ / update_sub.py)
             const pool = arr(safeJson(rawPool, []));
             for (const pl of pool) pl.used = links.filter((l) => l && (l.orig === pl.url || l.orig2 === pl.url)).length;
-            await Promise.all([
-              KV.put("ALL_LINKS", JSON.stringify(links)),
-              KV.put("LINK_POOL", JSON.stringify(pool)),
-              KV.put("GLOBAL_ROUTER", JSON.stringify(buildGlobalRouter(links, [], pool)))
-            ]);
+            await Promise.all([KV.put("ALL_LINKS", JSON.stringify(links)), KV.put("LINK_POOL", JSON.stringify(pool)), KV.put("GLOBAL_ROUTER", JSON.stringify(buildGlobalRouter(links, [], pool)))]);
             return OK();
           } catch (e) {
             return J({ error: (e && e.message) || "Links error" }, 400);
@@ -4648,19 +4664,15 @@ export default {
           const botToken = String(env.TELEGRAM_BOT_TOKEN || env.TG_BOT_TOKEN || "").trim();
           const chatId = String(env.TELEGRAM_CHAT_ID || env.TG_CHAT_ID || "").trim();
           if (!botToken || !chatId) {
-            return J({ ok: false, error: "Chưa cấu hình TELEGRAM_BOT_TOKEN hoặc TELEGRAM_CHAT_ID" }, 400);
+            return J({
+              ok: false,
+              error: "Chưa cấu hình TELEGRAM_BOT_TOKEN hoặc TELEGRAM_CHAT_ID"
+            }, 400);
           }
           const rawName = String(b.filename || "Bao_Cao_Chi_Phi_Von.csv").replace(/[^a-zA-Z0-9._-]/g, "_");
           const filename = rawName.toLowerCase().endsWith(".csv") ? rawName : `${rawName}.csv`;
           const sm = b.summary && typeof b.summary === "object" ? b.summary : {};
-          const captionLines = [
-            "📊 <b>BÁO CÁO CHI PHÍ VỐN & HOA HỒNG</b>",
-            `📅 <b>Phạm vi:</b> ${htmlEscape(String(sm.scopeLabel || "Tất cả thời gian"))}`,
-            `💰 <b>Tổng chi phí vốn (tiền thật):</b> <b>¥${htmlEscape(String(sm.totalCostCny ?? 0))} CNY</b> (${Number(sm.cashVnd || 0).toLocaleString("en-US")} đ · ${Number(sm.cashCount || 0)} gói)`,
-            `🎁 <b>Gói mua bằng hoa hồng (0 CNY):</b> ¥${htmlEscape(String(sm.commUsedCny ?? 0))} CNY (${Number(sm.commCount || 0)} gói)`,
-            `🪙 <b>Hoa hồng còn dư hiện tại:</b> ¥${htmlEscape(String(sm.commRemainingCny ?? 0))} CNY`,
-            `⏰ <b>Xuất lúc:</b> ${htmlEscape(String(sm.exportedAt || fmtBank(Date.now())))} (UTC+7)`
-          ];
+          const captionLines = ["📊 <b>BÁO CÁO CHI PHÍ VỐN & HOA HỒNG</b>", `📅 <b>Phạm vi:</b> ${htmlEscape(String(sm.scopeLabel || "Tất cả thời gian"))}`, `💰 <b>Tổng chi phí vốn (tiền thật):</b> <b>¥${htmlEscape(String(sm.totalCostCny ?? 0))} CNY</b> (${Number(sm.cashVnd || 0).toLocaleString("en-US")} đ · ${Number(sm.cashCount || 0)} gói)`, `🎁 <b>Gói mua bằng hoa hồng (0 CNY):</b> ¥${htmlEscape(String(sm.commUsedCny ?? 0))} CNY (${Number(sm.commCount || 0)} gói)`, `🪙 <b>Hoa hồng còn dư hiện tại:</b> ¥${htmlEscape(String(sm.commRemainingCny ?? 0))} CNY`, `⏰ <b>Xuất lúc:</b> ${htmlEscape(String(sm.exportedAt || fmtBank(Date.now())))} (UTC+7)`];
           const formData = new FormData();
           formData.append("chat_id", chatId);
           formData.append("caption", captionLines.join("\n"));
@@ -4677,9 +4689,16 @@ export default {
             }
             log("ok", "admin", "Xuất CSV báo cáo Vốn Telegram", `${filename} · ¥${sm.totalCostCny ?? 0} CNY`);
             await flushLog(KV, log);
-            return J({ ok: true, filename, messageId: tgData.result?.message_id || null });
+            return J({
+              ok: true,
+              filename,
+              messageId: tgData.result?.message_id || null
+            });
           } catch (err) {
-            return J({ ok: false, error: (err && err.message) || "Không kết nối được Telegram API" }, 502);
+            return J({
+              ok: false,
+              error: (err && err.message) || "Không kết nối được Telegram API"
+            }, 502);
           }
         }
         if (p === "/api/admin/telegram/backup_kv_now" && m === "POST") {
@@ -5285,11 +5304,7 @@ export default {
             const sb = getSupabase(env, st.isTest);
             if (sb) {
               for (const mo of modifiedOrders) {
-                await sb.patchOrder(mo.id, {
-                  pkgId: mo.pkgId,
-                  pkg: mo.pkg,
-                  qty: mo.qty
-                }).catch(() => {});
+                await sb.patchOrder(mo.id, { pkgId: mo.pkgId, pkg: mo.pkg, qty: mo.qty }).catch(() => {});
               }
             }
             log("ok", "admin", "Chuẩn hóa hiển thị gói", `Đã lưu ${modifiedOrders.length} đơn vào Supabase (${st.isTest ? "TEST" : "PROD"})`);
@@ -5528,12 +5543,10 @@ async function runCron(env, ctx, opt) {
 
       // 2a. Chuyển các Link Đơn đang chạy trên dn: Ưu tiên Cùng nhà mạng -> Kitty -> Dừng (cấp linkIndex trống kế tiếp tránh đụng #1)
       const nextClusterIdx = (origUrl, orig2Url = "", skipLink = null) => {
-        const usedIdx = new Set(
-          st.links
-            .filter((x) => x && x !== skipLink && (orig2Url ? (x.isCombo && x.orig === origUrl && x.orig2 === orig2Url) : (!x.isCombo && x.orig === origUrl)))
-            .map((x) => parseInt(x.linkIndex, 10))
-            .filter((n) => n > 0)
-        );
+        const usedIdx = new Set(st.links
+          .filter((x) => x && x !== skipLink && (orig2Url ? (x.isCombo && x.orig === origUrl && x.orig2 === orig2Url) : (!x.isCombo && x.orig === origUrl)))
+          .map((x) => parseInt(x.linkIndex, 10))
+          .filter((n) => n > 0));
         let n = 1;
         while (usedIdx.has(n)) n++;
         return String(n);
@@ -5720,12 +5733,11 @@ function buildGlobalRouter(links, orders = [], pool = []) {
           };
           continue;
         }
-        const origList = [
-          { raw: l.orig, prov: l.provider, leg: 1 },
-          { raw: l.orig2, prov: l.provider2, leg: 2 },
-          { raw: l.orig3, prov: l.provider3, leg: 3 },
-          ...(Array.isArray(l.origUrls) ? l.origUrls.map((u, idx) => ({ raw: u, prov: Array.isArray(l.providers) ? l.providers[idx] : "", leg: idx + 1 })) : [])
-        ];
+        const origList = [{ raw: l.orig, prov: l.provider, leg: 1 }, { raw: l.orig2, prov: l.provider2, leg: 2 }, { raw: l.orig3, prov: l.provider3, leg: 3 }, ...(Array.isArray(l.origUrls) ? l.origUrls.map((u, idx) => ({
+          raw: u,
+          prov: Array.isArray(l.providers) ? l.providers[idx] : "",
+          leg: idx + 1
+        })) : [])];
         const tokens = [];
         const origUrls = [];
         const providers = [];
@@ -6980,11 +6992,18 @@ function splitTopLevel(str, sep = ",") {
     const ch = str[i];
     if (quote) {
       cur += ch;
-      if (ch === "\\" && i + 1 < str.length) { cur += str[++i]; continue; }
+      if (ch === "\\" && i + 1 < str.length) {
+        cur += str[++i];
+        continue;
+      }
       if (ch === quote) quote = "";
       continue;
     }
-    if (ch === '"' || ch === "'") { quote = ch; cur += ch; continue; }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      cur += ch;
+      continue;
+    }
     if (ch === "{" || ch === "[") depth++;
     else if (ch === "}" || ch === "]") depth = Math.max(0, depth - 1);
     if (ch === sep && depth === 0) {
@@ -7010,11 +7029,13 @@ function parseYamlScalar(raw) {
     if (s.startsWith('"')) {
       const normalized = s
         .replace(/\\U([0-9a-fA-F]{8})/g, (m, hex) => {
-          const cp = parseInt(hex, 16);
-          return cp <= 0x10FFFF ? String.fromCodePoint(cp) : m;
-        })
+        const cp = parseInt(hex, 16);
+        return cp <= 0x10FFFF ? String.fromCodePoint(cp) : m;
+      })
         .replace(/\\x([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
-      try { return JSON.parse(normalized); } catch {}
+      try {
+        return JSON.parse(normalized);
+      } catch {}
       return normalized.slice(1, -1);
     }
     return s.slice(1, -1);
@@ -7029,7 +7050,9 @@ function parseYamlScalar(raw) {
 function parseInlineYamlObject(block) {
   const s = String(block || "").trim();
   if (!s.startsWith("{") || !s.endsWith("}")) return {};
-  try { return JSON.parse(s); } catch {}
+  try {
+    return JSON.parse(s);
+  } catch {}
   const inner = s.slice(1, -1).trim();
   const obj = {};
   if (!inner) return obj;
@@ -7038,12 +7061,21 @@ function parseInlineYamlObject(block) {
     for (let i = 0; i < part.length; i++) {
       const ch = part[i];
       if (quote) {
-        if (ch === "\\" && i + 1 < part.length) { i++; continue; }
+        if (ch === "\\" && i + 1 < part.length) {
+          i++;
+          continue;
+        }
         if (ch === quote) quote = "";
         continue;
       }
-      if (ch === '"' || ch === "'") { quote = ch; continue; }
-      if (ch === ":") { idx = i; break; }
+      if (ch === '"' || ch === "'") {
+        quote = ch;
+        continue;
+      }
+      if (ch === ":") {
+        idx = i;
+        break;
+      }
     }
     if (idx < 0) continue;
     const rawKey = part.slice(0, idx).trim();
@@ -7219,9 +7251,7 @@ function parseURI(line) {
     // v2 — 2026-11-06 21:10 (UTC+7) — Gán cả ports + mport cho Hysteria2 và network: tcp cho VLESS
     if (proto === "hysteria2" || proto === "hy2") {
       const insecureRaw = p.insecure ?? p.allowInsecure;
-      const skipCert = insecureRaw !== undefined
-        ? (insecureRaw === "1" || insecureRaw === "true")
-        : false;
+      const skipCert = insecureRaw !== undefined ? (insecureRaw === "1" || insecureRaw === "true") : false;
       const proxy = {
         name,
         type: "hysteria2",
@@ -8284,12 +8314,24 @@ const COMBO_ALL_RULES = mergeSubscriptionRules(LIANGXIN_RULES, DJJC_RULES, KITTY
 function resolveSubMode(mode = "liangxin") {
   const mLow = String(mode).toLowerCase();
   if (mLow === "kitty" || mLow === "single_kt") return { dnsStr: KITTY_DNS_STR, rules: KITTY_RULES, kind: "kitty" };
-  if (mLow === "combo_liki") return { dnsStr: KITTY_DNS_STR, rules: mergeSubscriptionRules(LIANGXIN_RULES, KITTY_RULES), kind: "combo_kitty" };
-  if (mLow === "combo_kidj") return { dnsStr: KITTY_DNS_STR, rules: mergeSubscriptionRules(DJJC_RULES, KITTY_RULES), kind: "combo_kitty" };
+  if (mLow === "combo_liki") return {
+    dnsStr: KITTY_DNS_STR,
+    rules: mergeSubscriptionRules(LIANGXIN_RULES, KITTY_RULES),
+    kind: "combo_kitty"
+  };
+  if (mLow === "combo_kidj") return {
+    dnsStr: KITTY_DNS_STR,
+    rules: mergeSubscriptionRules(DJJC_RULES, KITTY_RULES),
+    kind: "combo_kitty"
+  };
   if (mLow === "combo_all") return { dnsStr: COMBO_DNS_STR, rules: COMBO_ALL_RULES, kind: "combo" };
   if (mLow === "combo" || mLow === "combo_lidj") return { dnsStr: COMBO_DNS_STR, rules: COMBO_RULES, kind: "combo" };
   if (mLow === "djjc" || mLow === "single_dj" || mode === false) return { dnsStr: DJJC_DNS_STR, rules: DJJC_RULES, kind: "default" };
-  return { dnsStr: LIANGXIN_DNS_STR, rules: LIANGXIN_RULES, kind: "default" };
+  return {
+    dnsStr: LIANGXIN_DNS_STR,
+    rules: LIANGXIN_RULES,
+    kind: "default"
+  };
 }
 
 function proxyToInline(p) {
