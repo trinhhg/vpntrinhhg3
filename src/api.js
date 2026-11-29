@@ -105,6 +105,20 @@ export async function request(path, options = {}) {
 
   const timeoutMs = options.timeout || 25000;
   const controller = new AbortController();
+  const extSignal = options.signal;
+  let callerAborted = false;
+  const onExtAbort = () => {
+    callerAborted = true;
+    controller.abort();
+  };
+  if (extSignal) {
+    if (extSignal.aborted) {
+      callerAborted = true;
+      controller.abort();
+    } else {
+      extSignal.addEventListener('abort', onExtAbort, { once: true });
+    }
+  }
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   let body = options.body;
@@ -122,6 +136,7 @@ export async function request(path, options = {}) {
     });
 
     clearTimeout(timer);
+    if (extSignal) extSignal.removeEventListener('abort', onExtAbort);
 
     if (res.status === 401 && !options.noRedirect) {
       if (typeof onUnauthorizedCallback === 'function') {
@@ -132,6 +147,13 @@ export async function request(path, options = {}) {
     return res;
   } catch (err) {
     clearTimeout(timer);
+    if (extSignal) extSignal.removeEventListener('abort', onExtAbort);
+    if (callerAborted || (extSignal && extSignal.aborted)) {
+      const abortErr = new Error('Aborted');
+      abortErr.name = 'AbortError';
+      abortErr.isCallerAbort = true;
+      throw abortErr;
+    }
     if (err.name === 'AbortError') {
       throw new Error(`Yêu cầu mạng quá thời gian (${timeoutMs / 1000}s)`);
     }
@@ -144,9 +166,9 @@ export async function request(path, options = {}) {
  * Trả về đúng object contract cũ: { ok: boolean, status: number, data: object }
  */
 
-export async function wpost(path, body) {
+export async function wpost(path, body, options = {}) {
   try {
-    const res = await request(path, { method: 'POST', body, noRedirect: true });
+    const res = await request(path, { ...options, method: 'POST', body, noRedirect: true });
     let data = {};
     let isJson = true;
     try {
@@ -173,6 +195,14 @@ export async function wpost(path, body) {
 
     return { ok: res.ok, status: res.status, data };
   } catch (err) {
+    if (err && err.isCallerAbort) {
+      return {
+        ok: false,
+        aborted: true,
+        status: 0,
+        data: {}
+      };
+    }
     const isTimeout = err.name === 'AbortError' || String(err.message || '').includes('quá thời gian');
     const errType = isTimeout ? 'Timeout' : 'Network/CORS';
     console.warn(`[API ${errType} Error] Không thể kết nối tới ${path}: ${err.message || String(err)}`);

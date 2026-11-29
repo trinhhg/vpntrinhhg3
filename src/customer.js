@@ -1641,20 +1641,25 @@ async function loadConfig() {
       }
       renderDynamicFooter(cfgCache.footer && typeof cfgCache.footer === 'object' ? cfgCache.footer : {});
       renderTopNoticeBar(cfgCache.headerDrawer || (cfgCache.settings && cfgCache.settings.headerDrawer));
-      if (oCache && $('view-portal')?.classList.contains('active')) {
-        if (cfgCache.oneClickImportEnabled !== undefined) {
+      if (oCache && !isSwitchingPortalOrder && $('view-portal')?.classList.contains('active')) {
+        let portalCfgChanged = false;
+        if (cfgCache.oneClickImportEnabled !== undefined && oCache.oneClickImportEnabled !== cfgCache.oneClickImportEnabled) {
           oCache.oneClickImportEnabled = cfgCache.oneClickImportEnabled;
+          portalCfgChanged = true;
         }
-        if (cfgCache.showSubLinkInput !== undefined) {
+        if (cfgCache.showSubLinkInput !== undefined && oCache.showSubLinkInput !== cfgCache.showSubLinkInput) {
           oCache.showSubLinkInput = cfgCache.showSubLinkInput;
+          portalCfgChanged = true;
         }
-        if (cfgCache.collapseSubSlots !== undefined) {
+        if (cfgCache.collapseSubSlots !== undefined && oCache.collapseSubSlots !== cfgCache.collapseSubSlots) {
           oCache.collapseSubSlots = cfgCache.collapseSubSlots;
+          portalCfgChanged = true;
         }
-        if (Array.isArray(cfgCache.collapsedSubSlotList)) {
+        if (Array.isArray(cfgCache.collapsedSubSlotList) && JSON.stringify(oCache.collapsedSubSlotList || []) !== JSON.stringify(cfgCache.collapsedSubSlotList)) {
           oCache.collapsedSubSlotList = cfgCache.collapsedSubSlotList;
+          portalCfgChanged = true;
         }
-        updatePortalInfo(oCache);
+        if (portalCfgChanged) updatePortalInfo(oCache);
       }
     }
   } catch (e) {}
@@ -2933,7 +2938,7 @@ function buildAppImportUrl(app, rawSubUrl) {
   if (!cleanUrl || !/^https?:\/\//i.test(cleanUrl)) return '';
   if (key === 'hiddify') {
     const baseUrl = cleanUrl.split('#')[0];
-    return `hiddify://import/${encodeURIComponent(baseUrl)}#VPNTrinhHg`;
+    return `hiddify://import/${baseUrl}#VPNTrinhHg`;
   }
   if (key === 'flclash') {
     return `flclash://install-config?url=${encodeURIComponent(cleanUrl)}&name=VPNTrinhHg`;
@@ -4292,7 +4297,14 @@ function updatePortalInfo(o) {
   oCache = o;
   skew = (o.serverTime || Date.now()) - Date.now();
   const L = i18n[lang];
-  ['portalContentPending', 'portalContentManual', 'pendingActiveState', 'pendingTimeoutState', 'portalContentSuccess', 'portalContentFailed', 'portalContentLoadError'].forEach(id => $(id)?.classList.add('hidden'));
+  if (typeof document !== 'undefined') document.documentElement.classList.remove('portal-boot-route');
+  ['portalContentPending', 'portalContentManual', 'pendingActiveState', 'pendingTimeoutState', 'portalContentSuccess', 'portalContentFailed', 'portalContentLoadError', 'portalContentLoading'].forEach(id => {
+    const el = $(id);
+    if (el) {
+      el.classList.add('hidden');
+      if (id === 'portalContentLoading') el.classList.remove('flex');
+    }
+  });
   $('upgradeSuccessBadge').classList.add('hidden');
   stopTick();
   const st = normSt(o.status);
@@ -4376,10 +4388,14 @@ function renderPendingStatusBlock(targetOrd, now, L, isUpg) {
 
 async function pollChildOrderLoop() {
   clearTimeout(childPollT);
-  if (!pendingChildOrder || !oCache) return;
+  if (!pendingChildOrder || !oCache || isSwitchingPortalOrder) return;
+  const seqAtStart = portalLookupSeq;
+  const parentOrderId = normOrderIdClean(oCache.id);
+  const childId = pendingChildOrder.id;
   try {
     if (!document.hidden) {
-      const r = await wpost('/api/public/lookup', { q: pendingChildOrder.id, mode: 'portal' });
+      const r = await wpost('/api/public/lookup', { q: childId, mode: 'portal' });
+      if (seqAtStart !== portalLookupSeq || !oCache || normOrderIdClean(oCache.id) !== parentOrderId) return;
       if (r && r.ok && r.data && r.data.order) {
         const co = r.data.order;
         if (r.data.schemaField && !co.schemaField) co.schemaField = r.data.schemaField;
@@ -4400,7 +4416,9 @@ async function pollChildOrderLoop() {
       }
     }
   } catch (e) {}
-  childPollT = setTimeout(pollChildOrderLoop, 3000);
+  if (seqAtStart === portalLookupSeq && pendingChildOrder && oCache && normOrderIdClean(oCache.id) === parentOrderId) {
+    childPollT = setTimeout(pollChildOrderLoop, 3000);
+  }
 }
 
 const sc = t => t ? t.charAt(0) + t.slice(1).toLowerCase() : '';
@@ -4532,9 +4550,7 @@ function fillDashboard(o) {
             ${renderAppBtn(i, 'Karing', 'Karing', APP_IMPORT_META.karing.logo)}
           </div>
           ${showInput ? '' : `
-            <div id="subActionLockOverlay${i}" onclick="copyToClipboard('subLink${i}')" class="hidden absolute inset-0 z-20 rounded-2xl bg-white/70 dark:bg-[#0a0a0a]/75 backdrop-blur-[3px] border border-slate-200/80 dark:border-white/10 flex items-center justify-center p-3 cursor-not-allowed select-none">
-              <div class="text-center px-3 py-2 rounded-xl bg-amber-50/95 dark:bg-amber-950/60 border border-amber-200/80 dark:border-amber-700/40 text-amber-800 dark:text-amber-200 font-bold text-[11px] md:text-xs leading-snug shadow-sm">Link này sẽ được admin mở khi website thực hiện bảo trì. Xin cảm ơn!</div>
-            </div>
+            <p id="subLockNotice${i}" class="hidden mt-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300/90 leading-snug">Link này sẽ được admin mở khi website thực hiện bảo trì. Xin cảm ơn!</p>
           `}
         </div>
       </div>
@@ -4564,7 +4580,7 @@ function fillDashboard(o) {
 
   [1, 2, 3].forEach(i => {
     const slotData = getEffectiveSubLink(o, i);
-    const inp = $('subLink' + i), ov = $('subBlurOverlay' + i), actOv = $('subActionLockOverlay' + i);
+    const inp = $('subLink' + i), ov = $('subBlurOverlay' + i), lockNotice = $('subLockNotice' + i);
     const cardWrap = $('subSlotActionsWrap' + i);
     const btnCopy = $('btnCopySub' + i), btnQr = $('btnQrSub' + i);
     const slotBtns = [btnCopy, btnQr, $('btnImportHiddify' + i), $('btnImportFlclash' + i), $('btnImportKaring' + i)];
@@ -4582,26 +4598,27 @@ function fillDashboard(o) {
       inp.dataset.locked = (slotData.isLock || !slotData.hasLink) ? '1' : '';
     }
 
-    // 2. Khóa (Lock) hoặc chưa có link: làm mờ vùng thao tác (khi ẩn input) / hiện overlay bảo trì và vô hiệu hóa Copy / QR / 1-click
+    // 2. Khóa (Lock) hoặc chưa có link: chỉ làm mờ xám và khóa bấm các nút, đặt 1 dòng thông báo bảo trì gọn bên dưới
     if (slotData.isLock) {
       if (ov) ov.classList.remove('hidden');
-      if (actOv) actOv.classList.remove('hidden');
+      if (lockNotice) lockNotice.classList.remove('hidden');
       if (cardWrap) cardWrap.dataset.locked = '1';
       slotBtns.forEach(btn => {
         if (btn) {
           btn.disabled = true;
-          btn.classList.add('opacity-50', 'cursor-not-allowed');
+          btn.classList.add('opacity-50', 'grayscale', 'cursor-not-allowed');
         }
       });
     } else {
       if (ov) ov.classList.add('hidden');
-      if (actOv) actOv.classList.add('hidden');
+      if (lockNotice) lockNotice.classList.add('hidden');
       if (cardWrap) cardWrap.dataset.locked = '';
       const disableNoLink = !slotData.hasLink;
       slotBtns.forEach(btn => {
         if (btn) {
           btn.disabled = disableNoLink;
           btn.classList.toggle('opacity-50', disableNoLink);
+          btn.classList.toggle('grayscale', disableNoLink);
           btn.classList.toggle('cursor-not-allowed', disableNoLink);
         }
       });
@@ -4647,18 +4664,22 @@ function stopTick() {
 }
 
 async function refreshOrder() {
-  if (!oCache) return;
+  if (!oCache || isSwitchingPortalOrder) return;
+  const targetOrderId = normOrderIdClean(oCache.id);
+  const seqAtStart = portalLookupSeq;
   if (oCache.isTest) setServerTestMode(true);
   try {
     const r = await wpost('/api/public/lookup', { q: oCache.id, mode: 'portal' });
+    if (seqAtStart !== portalLookupSeq || isSwitchingPortalOrder || !oCache || normOrderIdClean(oCache.id) !== targetOrderId) return;
     if (r.status === 404 && r.data && (r.data.error === 'not_found' || r.data.found === false)) {
       // Đơn hàng thực sự đã bị xóa khỏi cơ sở dữ liệu -> tự động thoát Portal về trang chủ
       logout();
       showToast(i18n[lang].not_found || 'Đơn hàng không tồn tại hoặc đã bị xóa!', 'error');
       return;
     }
-    if (!r.ok) return;
+    if (!r.ok || !r.data || !r.data.order) return;
     const o = r.data.order;
+    if (normOrderIdClean(o.id) !== targetOrderId) return;
     if (r.data.schemaField && !o.schemaField) o.schemaField = r.data.schemaField;
     const sig = JSON.stringify({ ...o, serverTime: 0 });
     skew = (o.serverTime || Date.now()) - Date.now();
@@ -4673,11 +4694,16 @@ async function refreshOrder() {
 }
 function pollLoop() {
   clearTimeout(pollT);
-  if (!oCache) return;
+  if (!oCache || isSwitchingPortalOrder) return;
+  const targetOrderId = normOrderIdClean(oCache.id);
+  const seqAtStart = portalLookupSeq;
   const fast = oCache.status === 'pending' || oCache.pendingUpgrade || [1, 2, 3].some(i => oCache.status === 'success' && !oCache['hasInfo' + i] && !oCache['info' + i] && !oCache['lock' + i]);
   pollT = setTimeout(async () => {
+    if (seqAtStart !== portalLookupSeq || !oCache || normOrderIdClean(oCache.id) !== targetOrderId) return;
     if (!document.hidden) await refreshOrder();
-    pollLoop();
+    if (seqAtStart === portalLookupSeq && oCache && normOrderIdClean(oCache.id) === targetOrderId) {
+      pollLoop();
+    }
   }, fast ? 3000 : 10000);
 }
 document.addEventListener('visibilitychange', () => {
@@ -4720,17 +4746,53 @@ function highlightNavBtns(tabId) {
   });
 }
 
+let portalLookupSeq = 0;
+let portalLookupAbort = null;
+let isSwitchingPortalOrder = false;
+
+function setSearchBtnLoading(loading) {
+  const btn = $('loginSearchBtn');
+  const icon = $('loginSearchIcon') || btn?.querySelector('i');
+  if (btn) {
+    btn.setAttribute('aria-busy', loading ? 'true' : 'false');
+    btn.classList.toggle('opacity-85', !!loading);
+  }
+  if (icon) {
+    icon.className = loading ? 'fas fa-spinner fa-spin text-xs' : 'fas fa-search text-xs';
+  }
+}
+
+function setPortalLoadingVisible(show) {
+  const loadingEl = $('portalContentLoading');
+  if (show) {
+    ['portalContentPending', 'portalContentManual', 'pendingActiveState', 'pendingTimeoutState', 'portalContentSuccess', 'portalContentFailed', 'portalContentLoadError'].forEach(id => $(id)?.classList.add('hidden'));
+    if (loadingEl) {
+      loadingEl.classList.remove('hidden');
+      loadingEl.classList.add('flex');
+    }
+  } else if (loadingEl) {
+    loadingEl.classList.add('hidden');
+    loadingEl.classList.remove('flex');
+  }
+}
+
 function enterPortal(o, auto) {
   const isOrderTest = !!(o && o.isTest);
+  const nextCleanId = o && o.id ? normOrderIdClean(o.id) : '';
+  if (pendingChildOrder && normOrderIdClean(pendingChildOrder.id) === nextCleanId) {
+    pendingChildOrder = null;
+  }
   setServerTestMode(isOrderTest);
-  if (o && o.id) currentUrlOrderId = normOrderIdClean(o.id);
+  if (typeof document !== 'undefined') document.documentElement.classList.remove('portal-boot-route');
+  if (nextCleanId) currentUrlOrderId = nextCleanId;
   updatePwaManifest(o && o.id, isOrderTest);
-  $('view-store').classList.remove('active');
-  $('view-portal').classList.add('active');
-  $('userMenu').classList.remove('hidden');
+  $('view-store')?.classList.remove('active');
+  $('view-policy')?.classList.remove('active');
+  $('view-portal')?.classList.add('active');
+  $('userMenu')?.classList.remove('hidden');
   $('userMenuMobile')?.classList.remove('hidden');
   $('mobileNavWrapper')?.classList.remove('hidden');
-  $('checkoutSection').classList.add('hidden');
+  $('checkoutSection')?.classList.add('hidden');
   document.documentElement.classList.add('has-user-session');
   if ($('loginInput') && o && o.id) $('loginInput').value = o.id;
   lastSig = JSON.stringify({ ...o, serverTime: 0 });
@@ -4746,26 +4808,80 @@ function enterPortal(o, auto) {
 
 async function openPortalByOrderId(rawId, pushUrl = false) {
   const cleanId = normOrderIdClean(rawId);
-  if (!cleanId || rawId.includes('@') || !/^DH[A-Z0-9]{6,20}$/i.test(cleanId)) {
+  if (!cleanId || String(rawId || '').includes('@') || !/^DH[A-Z0-9]{6,20}$/i.test(cleanId)) {
+    document.documentElement.classList.remove('portal-boot-route');
+    setPortalLoadingVisible(false);
     showToast(i18n[lang].order_id_only || 'Vui lòng nhập Mã đơn hàng (bắt đầu bằng DH...) để mở Cổng Đơn Hàng!', 'error');
     return false;
   }
+
+  clearTimeout(pollT);
+  clearTimeout(childPollT);
+  stopTick();
+  if (portalLookupAbort) {
+    try { portalLookupAbort.abort(); } catch (e) {}
+  }
+  const mySeq = ++portalLookupSeq;
+  portalLookupAbort = typeof AbortController !== 'undefined' ? new AbortController() : null;
+
+  const isPortalActive = $('view-portal')?.classList.contains('active') || document.documentElement.classList.contains('portal-boot-route');
+  const prevCleanId = oCache && oCache.id ? normOrderIdClean(oCache.id) : '';
+  const switchingDifferentOrder = !!(prevCleanId && prevCleanId !== cleanId);
+
+  if (switchingDifferentOrder) {
+    oCache = null;
+    lastSig = '';
+    pendingChildOrder = null;
+    portalExtraSlotsExpanded = false;
+    portalExtraSlotsOrderId = '';
+  }
+
   currentUrlOrderId = cleanId;
   if ($('loginInput')) $('loginInput').value = cleanId;
+  isSwitchingPortalOrder = true;
+  setSearchBtnLoading(true);
+
+  if (isPortalActive) {
+    enablePortalFrame();
+    document.querySelectorAll('.portal-tab-content').forEach(el => el.classList.remove('active'));
+    $('p-home')?.classList.add('active');
+    highlightNavBtns('p-home');
+    setPortalLoadingVisible(true);
+  }
 
   let res = null;
   try {
-    res = await wpost('/api/public/lookup', { q: cleanId, mode: 'portal' });
+    res = await wpost(
+      '/api/public/lookup',
+      { q: cleanId, mode: 'portal' },
+      portalLookupAbort ? { signal: portalLookupAbort.signal } : {}
+    );
   } catch (e) {
     res = null;
+  } finally {
+    if (mySeq === portalLookupSeq) {
+      setSearchBtnLoading(false);
+      isSwitchingPortalOrder = false;
+    }
+  }
+
+  if (mySeq !== portalLookupSeq || (res && res.aborted)) {
+    return false;
   }
 
   const isPortalPath = /^\/?DH[A-Za-z0-9_-]{6,25}/i.test(location.pathname.replace(/^\//, '')) || location.pathname.startsWith(appRoutes.order) || location.pathname.startsWith('/portal/order');
 
   if ((res && res.status === 404) || (res && res.ok && res.data && res.data.found === false && !res.data.order)) {
+    document.documentElement.classList.remove('portal-boot-route');
+    setPortalLoadingVisible(false);
+    oCache = null;
+    lastSig = '';
+    pendingChildOrder = null;
+    setServerTestMode(null);
     if ($('loginInput')) $('loginInput').value = '';
     currentUrlOrderId = '';
-    if (isPortalPath) {
+    if (isPortalPath || $('view-portal')?.classList.contains('active')) {
+      showLandingPage();
       router.navigate('/');
     }
     showToast(i18n[lang].not_found || 'Không tìm thấy thông tin đơn hàng này!', 'error');
@@ -4773,13 +4889,15 @@ async function openPortalByOrderId(rawId, pushUrl = false) {
   }
 
   if (!res || !res.ok || !res.data || !res.data.order) {
+    document.documentElement.classList.remove('portal-boot-route');
+    setPortalLoadingVisible(false);
     // Khi mất mạng hoặc lỗi 5xx: nếu đang ở đường dẫn Portal thì giữ URL và hiện khung Thử lại
-    if (isPortalPath) {
+    if (isPortalPath || $('view-portal')?.classList.contains('active')) {
       enablePortalFrame();
       document.querySelectorAll('.portal-tab-content').forEach(el => el.classList.remove('active'));
       $('p-home')?.classList.add('active');
       highlightNavBtns('p-home');
-      ['portalContentPending', 'portalContentManual', 'portalContentSuccess', 'portalContentFailed'].forEach(id => $(id)?.classList.add('hidden'));
+      ['portalContentPending', 'portalContentManual', 'portalContentSuccess', 'portalContentFailed', 'portalContentLoading'].forEach(id => $(id)?.classList.add('hidden'));
       $('portalContentLoadError')?.classList.remove('hidden');
     }
     showToast((res && res.data && res.data.error) || i18n[lang].req_err, 'error');
@@ -4811,8 +4929,12 @@ async function login(auto = false) {
   if (auto && auto.type) auto = false;
   const input = ($('loginInput')?.value || '').trim();
   if (!input) return;
-  if (input.includes('@') || !/^DH[A-Z0-9]{6,20}$/i.test(normOrderIdClean(input))) {
+  const clean = normOrderIdClean(input);
+  if (input.includes('@') || !/^DH[A-Z0-9]{6,20}$/i.test(clean)) {
     showToast(i18n[lang].order_id_only || 'Vui lòng nhập Mã đơn hàng (bắt đầu bằng DH...) để mở Cổng Đơn Hàng!', 'error');
+    return;
+  }
+  if (isSwitchingPortalOrder && clean === currentUrlOrderId) {
     return;
   }
   const ok = await openPortalByOrderId(input, true);
@@ -4849,10 +4971,12 @@ function enablePortalFrame() {
 
 // Bật giao diện Trang chủ gốc ngoài (Landing page với Hero Chặn thì vượt, Dock icon...)
 function showLandingPage() {
+  if (typeof document !== 'undefined') document.documentElement.classList.remove('portal-boot-route');
+  setPortalLoadingVisible(false);
   updatePwaManifest('');
-  $('view-portal').classList.remove('active');
+  $('view-portal')?.classList.remove('active');
   $('view-policy')?.classList.remove('active');
-  $('view-store').classList.add('active');
+  $('view-store')?.classList.add('active');
   $('desktopPortalNav')?.classList.add('hidden');
   $('mobileNavWrapper')?.classList.add('hidden');
   renderPackages('all');
@@ -4963,11 +5087,21 @@ function switchPortalTab(tabId, fromUpgrade = false, skipPush = false) {
 }
 
 function logout() {
+  ++portalLookupSeq;
+  isSwitchingPortalOrder = false;
+  if (portalLookupAbort) {
+    try { portalLookupAbort.abort(); } catch (e) {}
+    portalLookupAbort = null;
+  }
+  setSearchBtnLoading(false);
+  setPortalLoadingVisible(false);
+  if (typeof document !== 'undefined') document.documentElement.classList.remove('portal-boot-route');
   try {
     localStorage.removeItem(SESSION_KEY);
     localStorage.removeItem(CACHE_KEY);
   } catch (e) {}
   oCache = null;
+  lastSig = '';
   pendingChildOrder = null;
   currentUrlOrderId = '';
   setServerTestMode(null);
@@ -5143,7 +5277,74 @@ window.addEventListener('popstate', () => {
 
 // KHAI BÁO CÁC ROUTE ĐỘNG TRÊN NAVIGO (ĐỊNH DANH ĐƠN BẰNG /portal/order/:orderId, BỎ SESSION 24H)
 let appRoutesBound = false;
-function setupAppRoutes() {
+const boundCustomRouteKeys = new Set();
+function setupAppRoutes(onlyCustom = false) {
+  const bindPackagesRoute = (path) => {
+    if (!path || boundCustomRouteKeys.has('pkg:' + path)) return;
+    boundCustomRouteKeys.add('pkg:' + path);
+    router.on(path, () => {
+      const isPop = consumePopstateNav();
+      switchPortalTab('p-store', false, true);
+      applyRouteScroll(path, isPop);
+    });
+  };
+  const bindGuideRoutes = (basePath) => {
+    if (!basePath || boundCustomRouteKeys.has('guide:' + basePath)) return;
+    boundCustomRouteKeys.add('guide:' + basePath);
+    router.on(basePath, () => {
+      const isPop = consumePopstateNav();
+      curGuideSlug = '';
+      switchPortalTab('p-guide', false, true);
+      applyRouteScroll(basePath, isPop);
+    });
+
+    router.on(`${basePath}/:category`, (match) => {
+      const isPop = consumePopstateNav();
+      const cat = match && match.data && match.data.category;
+      curGuide = cat || 'android';
+      curGuideSlug = '';
+      enablePortalFrame();
+      document.querySelectorAll('.portal-tab-content').forEach(el => el.classList.remove('active'));
+      $('p-guide').classList.add('active');
+      highlightNavBtns('p-guide');
+      showGuide(curGuide);
+      applyRouteScroll(`${basePath}/${curGuide}`, isPop);
+    });
+
+    router.on(`${basePath}/:category/:slug`, async (match) => {
+      const isPop = consumePopstateNav();
+      const cat = match && match.data && match.data.category;
+      const sl = match && match.data && match.data.slug;
+      enablePortalFrame();
+      document.querySelectorAll('.portal-tab-content').forEach(el => el.classList.remove('active'));
+      $('p-guide').classList.add('active');
+      highlightNavBtns('p-guide');
+      await openGuideArticle(cat, decodeURIComponent(sl), true);
+      applyRouteScroll(`${basePath}/${cat}/${sl}`, isPop);
+    });
+  };
+  const bindPolicyRoutes = (basePath) => {
+    if (!basePath || boundCustomRouteKeys.has('policy:' + basePath)) return;
+    boundCustomRouteKeys.add('policy:' + basePath);
+    router.on(basePath, () => {
+      const isPop = consumePopstateNav();
+      showPolicyPage('terms', true);
+      applyRouteScroll(basePath, isPop);
+    });
+    router.on(`${basePath}/:type`, (match) => {
+      const isPop = consumePopstateNav();
+      const tp = match && match.data && match.data.type;
+      showPolicyPage(tp || 'terms', true);
+      applyRouteScroll(`${basePath}/${tp || 'terms'}`, isPop);
+    });
+  };
+
+  if (onlyCustom) {
+    bindPackagesRoute(appRoutes.packages);
+    bindGuideRoutes(appRoutes.guide);
+    bindPolicyRoutes(appRoutes.policy);
+    return;
+  }
   if (appRoutesBound) return;
   appRoutesBound = true;
   router.on('/', () => {
@@ -5281,71 +5482,18 @@ function setupAppRoutes() {
     else router.navigate('/');
   });
 
-  const bindPackagesRoute = (path) => {
-    router.on(path, () => {
-      const isPop = consumePopstateNav();
-      switchPortalTab('p-store', false, true);
-      applyRouteScroll(path, isPop);
-    });
-  };
   bindPackagesRoute(appRoutes.packages);
   if (appRoutes.packages !== DEFAULT_ROUTES.packages) bindPackagesRoute(DEFAULT_ROUTES.packages);
-
-  const bindGuideRoutes = (basePath) => {
-    router.on(basePath, () => {
-      const isPop = consumePopstateNav();
-      curGuideSlug = '';
-      switchPortalTab('p-guide', false, true);
-      applyRouteScroll(basePath, isPop);
-    });
-
-    router.on(`${basePath}/:category`, (match) => {
-      const isPop = consumePopstateNav();
-      const cat = match && match.data && match.data.category;
-      curGuide = cat || 'android';
-      curGuideSlug = '';
-      enablePortalFrame();
-      document.querySelectorAll('.portal-tab-content').forEach(el => el.classList.remove('active'));
-      $('p-guide').classList.add('active');
-      highlightNavBtns('p-guide');
-      showGuide(curGuide);
-      applyRouteScroll(`${basePath}/${curGuide}`, isPop);
-    });
-
-    router.on(`${basePath}/:category/:slug`, async (match) => {
-      const isPop = consumePopstateNav();
-      const cat = match && match.data && match.data.category;
-      const sl = match && match.data && match.data.slug;
-      enablePortalFrame();
-      document.querySelectorAll('.portal-tab-content').forEach(el => el.classList.remove('active'));
-      $('p-guide').classList.add('active');
-      highlightNavBtns('p-guide');
-      await openGuideArticle(cat, decodeURIComponent(sl), true);
-      applyRouteScroll(`${basePath}/${cat}/${sl}`, isPop);
-    });
-  };
   bindGuideRoutes(appRoutes.guide);
   if (appRoutes.guide !== DEFAULT_ROUTES.guide) bindGuideRoutes(DEFAULT_ROUTES.guide);
   if (!appRoutes.guide.startsWith('/guide')) bindGuideRoutes('/guide');
-
-  const bindPolicyRoutes = (basePath) => {
-    router.on(basePath, () => {
-      const isPop = consumePopstateNav();
-      showPolicyPage('terms', true);
-      applyRouteScroll(basePath, isPop);
-    });
-    router.on(`${basePath}/:type`, (match) => {
-      const isPop = consumePopstateNav();
-      const tp = match && match.data && match.data.type;
-      showPolicyPage(tp || 'terms', true);
-      applyRouteScroll(`${basePath}/${tp || 'terms'}`, isPop);
-    });
-  };
   bindPolicyRoutes(appRoutes.policy);
   if (appRoutes.policy !== DEFAULT_ROUTES.policy) bindPolicyRoutes(DEFAULT_ROUTES.policy);
   if (!appRoutes.policy.startsWith('/policy')) bindPolicyRoutes('/policy');
 
   router.notFound(() => {
+    document.documentElement.classList.remove('portal-boot-route');
+    setPortalLoadingVisible(false);
     showToast('Đường dẫn không hợp lệ hoặc trang không tồn tại!', 'info');
     router.navigate('/');
   });
@@ -5394,7 +5542,10 @@ function bindCusEmailInputListener() {
   });
 }
 
-window.onload = async function () {
+let customerBootStarted = false;
+async function bootCustomerApp() {
+  if (customerBootStarted) return;
+  customerBootStarted = true;
   bindCusEmailInputListener();
   let savedLang = 'vi';
   try {
@@ -5420,11 +5571,40 @@ window.onload = async function () {
     }
   } catch (e) {}
 
+  const bootOid = (typeof window !== 'undefined' && window.__BOOT_PORTAL_OID__)
+    || ((String(location.pathname || '').match(/^\/?(?:portal\/order\/)?(DH[A-Za-z0-9_-]{6,25})(?:\/|$)/i) || [])[1] || '');
+  if (bootOid) {
+    const cleanBootId = normOrderIdClean(bootOid);
+    if (cleanBootId && $('loginInput') && !$('loginInput').value) {
+      $('loginInput').value = cleanBootId;
+    }
+    enablePortalFrame();
+    document.querySelectorAll('.portal-tab-content').forEach(el => el.classList.remove('active'));
+    $('p-home')?.classList.add('active');
+    highlightNavBtns('p-home');
+    setPortalLoadingVisible(true);
+  }
+
   updatePwaVisibility();
-  await loadConfig();
   setupAppRoutes();
-  router.resolve();
-};
+  const cfgPromise = loadConfig().then(() => {
+    setupAppRoutes(true);
+  });
+  const routePromise = Promise.resolve(router.resolve());
+  await Promise.allSettled([cfgPromise, routePromise]);
+}
+
+const IS_TEST_RUNTIME = typeof process !== 'undefined' && process.env && (process.env.VITEST || process.env.NODE_ENV === 'test');
+window.onload = bootCustomerApp;
+if (!IS_TEST_RUNTIME && typeof document !== 'undefined') {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+      bootCustomerApp();
+    }, { once: true });
+  } else {
+    bootCustomerApp();
+  }
+}
 
 async function requestDataCheck() {
   if (!oCache) return;
@@ -5558,10 +5738,13 @@ if (typeof window !== 'undefined') {
     }
   };
   const syncHandler = async () => {
-    if (isSyncing) return;
+    if (isSyncing || isSwitchingPortalOrder) return;
     isSyncing = true;
+    const seqAtSyncStart = portalLookupSeq;
+    const orderIdAtSyncStart = oCache && oCache.id ? normOrderIdClean(oCache.id) : '';
     try {
       await loadConfig();
+      if (seqAtSyncStart !== portalLookupSeq || isSwitchingPortalOrder) return;
       if (typeof renderPackages === 'function') safeStep('renderPackages', () => renderPackages(currentPackageFilter || 'all'));
       if (typeof renderDock === 'function') safeStep('renderDock', () => renderDock());
       if (typeof renderGiftSticker === 'function') safeStep('renderGiftSticker', () => renderGiftSticker());
@@ -5578,7 +5761,7 @@ if (typeof window !== 'undefined') {
       if (checkoutEl && !checkoutEl.classList.contains('hidden') && typeof renderPaymentBox === 'function') {
         safeStep('renderPaymentBox', () => renderPaymentBox());
       }
-      if (oCache) {
+      if (oCache && normOrderIdClean(oCache.id) === orderIdAtSyncStart && seqAtSyncStart === portalLookupSeq && !isSwitchingPortalOrder) {
         if (typeof fillDashboard === 'function') safeStep('fillDashboard', () => fillDashboard(oCache));
         if (typeof refreshOrder === 'function') {
           try {
@@ -5698,6 +5881,7 @@ export {
   openPortalByOrderId,
   setupAppRoutes,
   loadConfig,
+  bootCustomerApp,
   switchPortalTab,
   buildAppImportUrl,
   importToApp,

@@ -36,10 +36,22 @@
     <meta name="referrer" content="strict-origin-when-cross-origin">
     <link rel="apple-touch-icon" href="/icon-192.png">
     <link rel="stylesheet" href="/src/customer.css">
+    <style>
+      html.portal-boot-route #view-store { display: none !important; }
+      html.portal-boot-route #view-portal { display: block !important; animation: none !important; opacity: 1 !important; }
+      html.portal-boot-route #portalContentLoading { display: flex !important; }
+    </style>
     <script>
       try {
         localStorage.removeItem('vpn_portal_session_24h');
         localStorage.removeItem('vpn_portal_last_order');
+      } catch (e) {}
+      try {
+        const pMatch = String(location.pathname || '').match(/^\/?(?:portal\/order\/)?(DH[A-Za-z0-9_-]{6,25})(?:\/|$)/i);
+        if (pMatch && pMatch[1]) {
+          document.documentElement.classList.add('portal-boot-route');
+          window.__BOOT_PORTAL_OID__ = pMatch[1].replace(/[-_.\s]/g, '').toUpperCase();
+        }
       } catch (e) {}
       try {
         const t = localStorage.getItem('vpn_theme');
@@ -188,7 +200,7 @@
             </div>
           </div>
           <div class="flex-1 w-full md:flex-1 md:min-w-[140px] min-w-0 flex items-center justify-center mx-0 md:mx-1 lg:mx-2">
-            <div class="w-full relative min-w-0"><input type="text" id="loginInput" name="vpn_no_autofill_order_search" aria-label="Nhập mã đơn hàng" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" data-lpignore="true" onkeyup="if(event.key==='Enter'){event.preventDefault();login();}" class="w-full min-w-0 bg-white dark:bg-[#0a0a0a] border-2 border-indigo-100 dark:border-white/10 rounded-full pl-5 pr-12 py-2.5 text-sm outline-none font-bold text-slate-700 dark:text-white focus:border-indigo-400 dark:focus:border-indigo-500 transition shadow-sm placeholder:dark:text-slate-500" placeholder="Nhập Mã đơn hàng (DH...)..." data-i18n-placeholder="search_placeholder"> <button type="button" onclick="login()" id="loginSearchBtn" title="Tìm kiếm" aria-label="Tìm kiếm đơn hàng" class="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 min-h-[32px] max-h-[32px] shrink-0 aspect-square bg-indigo-600 dark:bg-indigo-500 rounded-full text-white hover:bg-indigo-700 dark:hover:bg-indigo-600 flex items-center justify-center transition shadow-sm"><i class="fas fa-search text-xs" aria-hidden="true"></i></button></div>
+            <form id="loginSearchForm" onsubmit="event.preventDefault(); login();" class="w-full relative min-w-0"><input type="text" id="loginInput" name="vpn_no_autofill_order_search" aria-label="Nhập mã đơn hàng" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" data-lpignore="true" class="w-full min-w-0 bg-white dark:bg-[#0a0a0a] border-2 border-indigo-100 dark:border-white/10 rounded-full pl-5 pr-12 py-2.5 text-sm outline-none font-bold text-slate-700 dark:text-white focus:border-indigo-400 dark:focus:border-indigo-500 transition shadow-sm placeholder:dark:text-slate-500" placeholder="Nhập Mã đơn hàng (DH...)..." data-i18n-placeholder="search_placeholder"> <button type="submit" id="loginSearchBtn" title="Tìm kiếm" aria-label="Tìm kiếm đơn hàng" class="absolute right-1 top-1/2 -translate-y-1/2 z-10 w-9 h-9 min-h-[36px] max-h-[36px] shrink-0 aspect-square bg-indigo-600 dark:bg-indigo-500 rounded-full text-white hover:bg-indigo-700 dark:hover:bg-indigo-600 flex items-center justify-center transition shadow-sm cursor-pointer"><i id="loginSearchIcon" class="fas fa-search text-xs" aria-hidden="true"></i></button></form>
           </div>
           <div class="hidden md:flex items-center justify-end w-auto gap-1.5 lg:gap-2 xl:gap-3 shrink-0 min-w-0">
             <div id="desktopPortalNav" class="hidden flex items-center gap-1 lg:gap-1.5 xl:gap-2 shrink-0 whitespace-nowrap transition-all duration-300"><button onclick="switchPortalTab('p-home')" class="btn-nav-p-home desktop-tab-btn px-2 lg:px-3 xl:px-4 py-2 rounded-xl text-xs xl:text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition flex items-center whitespace-nowrap"><i class="fas fa-tv mr-1.5 xl:mr-2"></i><span data-i18n="tab_p_home">Bảng điều khiển</span></button> <button onclick="switchPortalTab('p-store')" class="btn-nav-p-store desktop-tab-btn px-2 lg:px-3 xl:px-4 py-2 rounded-xl text-xs xl:text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition flex items-center whitespace-nowrap"><i class="fas fa-shopping-cart mr-1.5 xl:mr-2"></i><span data-i18n="tab_p_store">Cửa hàng</span></button> <button onclick="switchPortalTab('p-guide')" class="btn-nav-p-guide desktop-tab-btn px-2 lg:px-3 xl:px-4 py-2 rounded-xl text-xs xl:text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition flex items-center whitespace-nowrap"><i class="fas fa-book mr-1.5 xl:mr-2"></i><span data-i18n="tab_p_guide">Hướng dẫn</span></button></div>
@@ -289,6 +301,12 @@
               <h4 id="portalLoadErrorTitle" class="font-extrabold text-slate-800 dark:text-white text-base md:text-lg">Không thể tải thông tin đơn hàng</h4>
               <p id="portalLoadErrorDesc" class="text-xs md:text-sm text-slate-500 dark:text-slate-400 mt-1 mb-4 max-w-md">Kết nối mạng bị gián đoạn hoặc máy chủ đang bận. Đường dẫn đơn hàng của bạn vẫn được giữ nguyên.</p>
               <button type="button" onclick="retryPortalOrderLoad()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-6 py-2.5 rounded-xl text-xs md:text-sm shadow-sm transition flex items-center gap-2"> <i class="fas fa-rotate-right"></i><span>Thử lại ngay</span> </button>
+            </div>
+            <!-- TRẠNG THÁI ĐANG TẢI ĐƠN HÀNG (HIỆN TỨC THÌ KHI F5 PORTAL HOẶC CHUYỂN ĐƠN) -->
+            <div id="portalContentLoading" class="hidden py-10 px-4 flex-col items-center justify-center text-center gap-3">
+              <div class="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-100 dark:border-indigo-500/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400 text-xl"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i></div>
+              <div class="text-sm font-extrabold text-slate-700 dark:text-slate-200">Đang tải thông tin đơn hàng...</div>
+              <div class="text-xs font-medium text-slate-400 dark:text-slate-500">Vui lòng đợi trong giây lát</div>
             </div>
             <div id="portalContentSuccess" class="hidden w-full">
               <!-- KHỐI CÀI ĐẶT ỨNG DỤNG PWA TRONG PORTAL (NẰM NGAY TRÊN BẢNG CẢNH BÁO BẢO MẬT) -->
