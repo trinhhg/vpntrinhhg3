@@ -10,7 +10,8 @@ import {
   setSourceCommissionRemaining,
   computeCommissionStats,
   calcCashCostSummary,
-  buildCostReportCsv
+  buildCostReportCsv,
+  buildCostReportXlsx
 } from '../src/cost-helpers.js';
 
 describe('cost-helpers: Nguồn mặc định & Cấu hình nút nhanh', () => {
@@ -173,5 +174,29 @@ describe('cost-helpers: Hoa hồng & Tính toán Chi phí thực chi', () => {
     expect(novReport.summary.cashCount).toBe(1);
     expect(novReport.summary.totalCostCny).toBe(50);
     expect(novReport.summary.commRemainingCny).toBe(92.5);
+  });
+
+  it('buildCostReportXlsx xuất file .xlsx ZIP chuẩn với font size 12, căn lề trái và độ rộng cột tự fit nội dung', () => {
+    const report = buildCostReportXlsx({
+      costs: [
+        { id: 'c1', ts: Date.UTC(2026, 10, 15, 3, 0, 0), src: 'Liangxin', cap: '1000GB', cur: 'CNY', total: 50, payType: 'cash', note: 'Ghi chú dài để kiểm tra tự động fit độ rộng cột Excel' }
+      ],
+      costMeta: { commissions: { Kitty: { remainingCny: 25 } } },
+      rates: { vndCny: 3600, vndUsd: 26100 },
+      nowMsVal: Date.UTC(2026, 10, 29, 13, 0, 0),
+      tzName: 'Asia/Ho_Chi_Minh'
+    });
+
+    expect(report.filename).toMatch(/^Bao_Cao_Chi_Phi_Von_TatCa_\d{8}_\d{4}\.xlsx$/);
+    expect(report.xlsxBytes).toBeInstanceOf(Uint8Array);
+    expect(report.xlsxBytes[0]).toBe(0x50);
+    expect(report.xlsxBytes[1]).toBe(0x4b);
+    expect(report.xlsxBase64.length).toBeGreaterThan(200);
+
+    const decoded = new TextDecoder('utf-8').decode(report.xlsxBytes);
+    expect(decoded).toContain('<sz val="12"/>');
+    expect(decoded).toContain('horizontal="left"');
+    expect(decoded).toContain('customWidth="1"');
+    expect(decoded).toContain('Ghi chú dài để kiểm tra tự động fit độ rộng cột Excel');
   });
 });

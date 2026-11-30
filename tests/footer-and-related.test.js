@@ -66,9 +66,9 @@ describe('Phần 1.1: Admin & Index Footer Toggle', () => {
     expect(document.getElementById('footerDynCols').textContent).toContain('Hướng dẫn');
   });
 
-  it('admin.html đặt block Bật/Tắt Footer ngay bên phải Cấu hình Làm mờ / Khóa / Kiểm tra và gắn saveFooterDisplayToggle', () => {
+  it('admin.html đặt block Bật/Tắt Footer trong lưới sau Cấu hình Làm mờ / Bảo trì và gắn saveFooterDisplayToggle', () => {
     const adminHtml = readSrc('admin.html');
-    const blurIdx = adminHtml.indexOf('Cấu hình Làm mờ / Khóa / Kiểm tra (Web này)');
+    const blurIdx = adminHtml.indexOf('Cấu hình Làm mờ / Bảo trì (Web này)');
     const toggleIdx = adminHtml.indexOf('id="toggleShowFullFooter"');
     const saveIdx = adminHtml.indexOf('saveFooterDisplayToggle()');
     expect(blurIdx).toBeGreaterThan(-1);

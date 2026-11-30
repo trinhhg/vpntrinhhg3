@@ -825,21 +825,22 @@ html.dark .pay-btn.active {
 
 /* Tab lọc gói cước: Có block background chung, tab active có background riêng phân biệt rõ ràng, không card lồng card */
 .pkg-filters-wrap {
-  background: rgba(241, 245, 249, 0.9);
-  border: 1px solid rgba(226, 232, 240, 0.8);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
 }
 
 html.dark .pkg-filters-wrap {
-  background: rgba(18, 19, 24, 0.85) !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4) !important;
+  background: rgba(10, 10, 10, 0.92) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55) !important;
 }
 
 .pkg-filters .tab-btn {
   transition: all .2s ease;
-  border-radius: 0.625rem;
+  border-radius: 9999px;
   border: 1px solid transparent;
+  line-height: 1.25;
 }
 
 .pkg-filters .tab-btn.active {
@@ -1225,6 +1226,9 @@ html.dark .guide-content hr {
 }
 
 .dark #view-store::before {
-  background: radial-gradient(ellipse 70% 60% at 50% 10%, rgba(129, 140, 248, 0.22) 0%, rgba(192, 132, 252, 0.15) 45%, rgba(56, 189, 248, 0.08) 75%, transparent 100%);
-  filter: blur(60px);
+  top: -48px;
+  width: min(100%, 920px);
+  height: 440px;
+  background: radial-gradient(ellipse 62% 52% at 50% 4%, rgba(255, 255, 255, 0.30) 0%, rgba(248, 250, 252, 0.16) 36%, rgba(226, 232, 240, 0.05) 68%, transparent 100%);
+  filter: blur(40px);
 }

@@ -638,78 +638,30 @@
           </div>
           <!-- PANE 1: GIAO DIỆN & TIỆN ÍCH -->
           <div id="wpane-ui" class="space-y-4">
-            <!-- 1. Thanh Thông Báo Đầu Trang (Top Notice Bar - Thiết kế mới đồng nhất giao diện Index) -->
-            <div class="bg-white border border-indigo-200/80 rounded-2xl p-4 md:p-5 shadow-sm space-y-4">
-              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-100 pb-3">
-                <div class="font-extrabold text-sm md:text-base text-slate-800 flex items-center gap-2"><span class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 inline-flex items-center justify-center shrink-0"><i class="fas fa-bullhorn text-sm"></i></span><span>Thanh Thông Báo Đầu Trang</span></div>
-                <div class="flex items-center justify-between sm:justify-end gap-2.5">
-                  <div class="flex items-center gap-2">
-                    <span class="text-xs font-bold text-slate-600">Hiển thị:</span>
-                    <div class="toggle-wrap"><input type="checkbox" id="topNoticeOn" onchange="onTopNoticeToggle(this.checked)"><span class="toggle-slider"></span></div>
-                  </div>
-                  <button type="button" onclick="saveTopNotice()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow-sm inline-flex items-center gap-1.5 whitespace-nowrap transition active:scale-95"><i class="fas fa-save"></i><span>Lưu thông báo</span></button>
-                </div>
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                <div>
-                  <label class="block font-bold text-slate-700 mb-1">Giao diện / Chủ đề:</label>
-                  <select id="topNoticeType" onchange="renderTopNoticeAdminPreview()" class="w-full p-2 border border-slate-200 rounded-xl bg-white font-bold text-slate-800 outline-none focus:border-indigo-500">
-                    <option value="promo">⚡ Ưu đãi (Indigo – Purple Brand)</option>
-                    <option value="info">ℹ️ Thông báo (Glass Indigo)</option>
-                    <option value="warning">⚠️ Lưu ý / Bảo trì (Amber Glass)</option>
-                  </select>
-                </div>
-                <div><label class="block font-bold text-slate-700 mb-1">Tiêu đề chính (hiện trên thanh):</label><input type="text" id="topNoticeTitle" oninput="renderTopNoticeAdminPreview()" placeholder="VD: Tặng +3 ngày cho gói 1 tháng" class="w-full p-2 border border-slate-200 rounded-xl bg-white font-bold text-slate-800 outline-none focus:border-indigo-500"></div>
-                <div>
-                  <div class="flex items-center justify-between mb-1"><label class="block font-bold text-slate-700">Chữ nút CTA:</label><label class="inline-flex items-center gap-1 cursor-pointer text-[11px] font-bold text-indigo-700"><input type="checkbox" id="topNoticeShowCta" onchange="renderTopNoticeAdminPreview()" checked class="rounded accent-indigo-600"><span>Bật nút</span></label></div>
-                  <input type="text" id="topNoticeBtnText" oninput="renderTopNoticeAdminPreview()" placeholder="Xem ngay" class="w-full p-2 border border-slate-200 rounded-xl bg-white font-bold text-slate-800 outline-none focus:border-indigo-500">
-                </div>
-                <div><label class="block font-bold text-slate-700 mb-1">Đường dẫn CTA:</label><input type="text" id="topNoticeLink" oninput="renderTopNoticeAdminPreview()" placeholder="#packages hoặc /portal/..." class="w-full p-2 border border-slate-200 rounded-xl bg-white font-mono font-bold text-indigo-700 outline-none focus:border-indigo-500"></div>
-                <div class="sm:col-span-2 lg:col-span-3"><label class="block font-bold text-slate-700 mb-1">Nội dung chi tiết (hiện khi bấm "Chi tiết", hoặc làm dòng chính nếu bỏ trống tiêu đề):</label><input type="text" id="topNoticeText" oninput="renderTopNoticeAdminPreview()" placeholder="VD: Áp dụng tự động cho toàn bộ đơn hàng đăng ký mới trong tuần này." class="w-full p-2 border border-slate-200 rounded-xl bg-white font-medium text-slate-800 outline-none focus:border-indigo-500"></div>
-                <div><label class="block font-bold text-slate-700 mb-1">Tự ẩn sau (Hết hạn):</label><input type="datetime-local" id="topNoticeEndTime" onchange="renderTopNoticeAdminPreview()" class="w-full p-2 border border-slate-200 rounded-xl bg-white font-medium text-slate-800 outline-none focus:border-indigo-500 text-xs"></div>
-              </div>
-              <div class="flex items-center gap-2 pt-0.5"><label class="inline-flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700"><input type="checkbox" id="topNoticeCloseable" onchange="renderTopNoticeAdminPreview()" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 w-4 h-4"><span>Cho phép khách bấm nút đóng [ × ] trên thanh thông báo</span></label></div>
-              <div class="pt-1">
-                <div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap"><span class="text-[11px] font-black uppercase text-indigo-900 flex items-center gap-1.5"><i class="fas fa-eye text-indigo-600"></i><span>Xem trước trực tiếp</span></span><span class="text-[10px] text-slate-400">Hiển thị liền trên header trang chủ</span></div>
-                <div id="topNoticePreviewBox" class="border border-slate-200 rounded-xl overflow-hidden bg-slate-50 p-2"></div>
-              </div>
-            </div>
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-              <!-- CỘT TRÁI: ĐỊNH TUYẾN GỐC, BẢO VỆ LINK SUB & THỜI GIAN QR (XẾP SÁT NHAU) -->
+              <!-- CỘT TRÁI: CẤU HÌNH QUAN TRỌNG (LÀM MỜ / BẢO TRÌ, KIỂM TRA EMAIL & THỜI GIAN) -->
               <div class="space-y-4">
-                <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 md:p-5 space-y-2.5">
-                  <div class="font-bold text-sm text-slate-800 flex items-center justify-between gap-2">
-                    <span><i class="fas fa-route text-indigo-500 mr-1.5"></i>Định tuyến Gốc (Gán ô Link 1/2/3)</span>
-                    <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">Toàn hệ thống</span>
-                  </div>
-                  <p class="text-[11px] text-slate-500 leading-relaxed">Nhập từ khóa domain của từng web (VD: <code>doicucden</code>, <code>onepiece</code>, <code>lucastanora</code>) để Worker tự động gán đúng Link Sub vào 3 ô #1, #2, #3.</p>
-                  <div id="routeRows" class="space-y-2"></div>
-                  <button onclick="saveRouting()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-md transition active:scale-95">LƯU ĐỊNH TUYẾN GỐC</button>
-                </div>
-
                 <div class="bg-white border border-purple-200 rounded-2xl shadow-sm p-4 md:p-5 space-y-3">
                   <div class="font-bold text-sm text-purple-800 flex items-center justify-between gap-2">
-                    <span><i class="fas fa-shield-halved text-purple-500 mr-1.5"></i>Cấu hình Làm mờ / Khóa / Kiểm tra (Web này)</span>
+                    <span><i class="fas fa-shield-halved text-purple-500 mr-1.5"></i>Cấu hình Làm mờ / Bảo trì (Web này)</span>
                     <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 shrink-0">Chỉ web này</span>
                   </div>
-                  <p class="text-[11px] text-slate-600 leading-relaxed">Nhập đúng từ khóa domain của từng ô để mở quyền cấu hình 3 công tắc độc lập (chỉ áp dụng cho chính website này):</p>
+                  <p class="text-[11px] text-slate-600 leading-relaxed">Nhập đúng từ khóa domain của từng ô để mở quyền bật <b>Làm mờ</b> và <b>Bảo trì</b> (chỉ áp dụng cho chính website này):</p>
                   <ul class="text-[11px] text-slate-600 space-y-1 bg-purple-50/40 border border-purple-100 rounded-xl p-2.5 leading-relaxed">
                     <li><b class="text-indigo-700">• Làm mờ:</b> Chỉ làm mờ chữ trong ô text Link Sub khi bật <i>"Hiển thị ô text Link Sub"</i>. Nếu ô text đang TẮT, các nút thao tác vẫn rõ bình thường.</li>
-                    <li><b class="text-rose-700">• Khóa:</b> Hiện thông báo bảo trì và vô hiệu hóa toàn bộ nút <b>Copy / Lấy QR / Nhập 1 chạm</b> của ô này (ưu tiên cao nhất).</li>
-                    <li><b class="text-amber-700">• Kiểm tra:</b> Yêu cầu khách xác minh đúng <b>Email mua hàng</b> trước khi Copy / Lấy QR / Nhập 1 chạm (và che dấu chấm <code>••••</code> nếu ô text đang bật).</li>
+                    <li><b class="text-rose-700">• Bảo trì:</b> Hiện thông báo bảo trì và khóa toàn bộ nút <b>Copy / Lấy QR / Nhập 1 chạm</b> của ô này (ưu tiên cao nhất, bỏ qua Kiểm tra Email).</li>
                   </ul>
                   <div id="blurHiddenInputHint" class="text-[11px] font-medium px-3 py-2 rounded-xl border bg-slate-50 border-slate-200 text-slate-600 leading-snug">Đang kiểm tra trạng thái ô text Link Sub...</div>
                   <div id="blurRows" class="space-y-2"></div>
-                  <button onclick="saveBlur()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-md transition active:scale-95">LƯU CẤU HÌNH LÀM MỜ / KHÓA / KIỂM TRA</button>
+                  <button onclick="saveBlur()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-md transition active:scale-95">LƯU CẤU HÌNH LÀM MỜ / BẢO TRÌ</button>
                   <details class="pt-2 border-t border-purple-100 text-xs text-slate-600">
-                    <summary class="font-bold text-purple-700 cursor-pointer hover:underline select-none flex items-center gap-1.5 py-1"><i class="fas fa-table-list"></i> <span>Xem bảng tóm tắt 8 tổ hợp (Làm mờ / Khóa / Kiểm tra)</span></summary>
+                    <summary class="font-bold text-purple-700 cursor-pointer hover:underline select-none flex items-center gap-1.5 py-1"><i class="fas fa-table-list"></i> <span>Xem bảng tóm tắt 4 tổ hợp (Làm mờ / Bảo trì)</span></summary>
                     <div class="overflow-x-auto mt-2">
                       <table class="w-full text-[11px] border border-slate-200 rounded-lg overflow-hidden text-left">
                         <thead class="bg-slate-100 text-slate-700 font-extrabold">
                           <tr>
                             <th class="p-1.5 border-b">Làm mờ</th>
-                            <th class="p-1.5 border-b">Khóa</th>
-                            <th class="p-1.5 border-b">Kiểm tra</th>
+                            <th class="p-1.5 border-b">Bảo trì</th>
                             <th class="p-1.5 border-b">Hành vi trên Portal khách hàng</th>
                           </tr>
                         </thead>
@@ -717,50 +669,22 @@
                           <tr>
                             <td class="p-1.5 text-slate-400">OFF</td>
                             <td class="p-1.5 text-slate-400">OFF</td>
-                            <td class="p-1.5 text-slate-400">OFF</td>
-                            <td class="p-1.5">Mở tự do: Copy, Lấy QR, Nhập 1 chạm không cần xác minh (ô text rõ nếu đang bật).</td>
+                            <td class="p-1.5">Bình thường: không làm mờ, không khóa bảo trì (tuân theo card Kiểm tra Email nếu bật).</td>
                           </tr>
                           <tr class="bg-purple-50/30">
                             <td class="p-1.5 text-indigo-600 font-bold">ON</td>
                             <td class="p-1.5 text-slate-400">OFF</td>
-                            <td class="p-1.5 text-slate-400">OFF</td>
-                            <td class="p-1.5">Làm mờ chữ ô text (nếu ô text đang bật); các nút Copy / QR / Nhập 1 chạm dùng tự do.</td>
+                            <td class="p-1.5">Làm mờ chữ ô text (nếu ô text đang bật); các nút Copy / QR / Nhập 1 chạm dùng bình thường.</td>
                           </tr>
                           <tr>
                             <td class="p-1.5 text-slate-400">OFF</td>
                             <td class="p-1.5 text-rose-600 font-bold">ON</td>
-                            <td class="p-1.5 text-slate-400">OFF</td>
-                            <td class="p-1.5">Thông báo bảo trì, khóa toàn bộ nút Copy / QR / Nhập 1 chạm.</td>
+                            <td class="p-1.5 text-rose-700 font-bold">Thông báo bảo trì, khóa toàn bộ nút Copy / QR / Nhập 1 chạm.</td>
                           </tr>
                           <tr class="bg-purple-50/30">
                             <td class="p-1.5 text-indigo-600 font-bold">ON</td>
                             <td class="p-1.5 text-rose-600 font-bold">ON</td>
-                            <td class="p-1.5 text-slate-400">OFF</td>
-                            <td class="p-1.5">Mờ ô text (nếu bật) + thông báo bảo trì + khóa toàn bộ thao tác.</td>
-                          </tr>
-                          <tr>
-                            <td class="p-1.5 text-slate-400">OFF</td>
-                            <td class="p-1.5 text-slate-400">OFF</td>
-                            <td class="p-1.5 text-amber-600 font-bold">ON</td>
-                            <td class="p-1.5">Bắt buộc xác minh email trước khi Copy / QR / Nhập 1 chạm (ô text không blur CSS nhưng vẫn che <code>••••</code>).</td>
-                          </tr>
-                          <tr class="bg-purple-50/30">
-                            <td class="p-1.5 text-indigo-600 font-bold">ON</td>
-                            <td class="p-1.5 text-slate-400">OFF</td>
-                            <td class="p-1.5 text-amber-600 font-bold">ON</td>
-                            <td class="p-1.5">Bắt buộc xác minh email trước khi Copy / QR / Nhập 1 chạm (+ làm mờ nếu ô text đang bật).</td>
-                          </tr>
-                          <tr>
-                            <td class="p-1.5 text-slate-400">OFF</td>
-                            <td class="p-1.5 text-rose-600 font-bold">ON</td>
-                            <td class="p-1.5 text-amber-600 font-bold">ON</td>
-                            <td class="p-1.5 text-rose-700 font-bold">Khóa hoàn toàn + thông báo bảo trì (bỏ qua Kiểm tra).</td>
-                          </tr>
-                          <tr class="bg-purple-50/30">
-                            <td class="p-1.5 text-indigo-600 font-bold">ON</td>
-                            <td class="p-1.5 text-rose-600 font-bold">ON</td>
-                            <td class="p-1.5 text-amber-600 font-bold">ON</td>
-                            <td class="p-1.5 text-rose-700 font-bold">Khóa hoàn toàn + làm mờ (nếu ô text bật), bỏ qua Kiểm tra.</td>
+                            <td class="p-1.5 text-rose-700 font-bold">Làm mờ ô text (nếu bật) + thông báo bảo trì + khóa toàn bộ thao tác.</td>
                           </tr>
                         </tbody>
                       </table>
@@ -768,31 +692,41 @@
                   </details>
                 </div>
 
-                <div class="bg-white border border-indigo-200 rounded-2xl shadow-sm p-4 md:p-5 space-y-2.5">
-                  <div class="font-bold text-sm text-indigo-900 flex items-center justify-between"><span><i class="fas fa-qrcode text-indigo-600 mr-1.5"></i>Thời gian tự hủy mã QR</span> <span class="text-[10px] font-black px-2 py-0.5 rounded bg-indigo-100 text-indigo-700">Đơn vị: Giây</span></div>
-                  <p class="text-[11px] text-slate-500 leading-relaxed">Số giây mã QR Link Sub hiển thị cho phép quét trước khi tự đóng (mặc định: <b>30</b> giây).</p>
-                  <div class="flex items-center gap-2">
-                    <div class="relative flex-1"><input id="qrExpireSecondsInp" type="number" min="5" max="3600" placeholder="30" class="w-full p-2 pr-14 border border-slate-200 rounded-xl outline-none font-bold text-sm text-indigo-700 bg-slate-50 focus:bg-white focus:border-indigo-500"> <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">giây</span></div>
-                    <button type="button" onclick="saveQrExpireSeconds()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2.5 rounded-xl text-xs shadow-md shrink-0 transition active:scale-95"> <i class="fas fa-save mr-1"></i>LƯU THỜI GIAN QR </button>
+                <div class="bg-white border border-amber-200 rounded-2xl shadow-sm p-4 md:p-5 space-y-3">
+                  <div class="font-bold text-sm text-amber-900 flex items-center justify-between gap-2">
+                    <span><i class="fas fa-envelope-circle-check text-amber-500 mr-1.5"></i>Cấu hình Kiểm tra Email (Web này)</span>
+                    <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 shrink-0">Chỉ web này</span>
+                  </div>
+                  <p class="text-[11px] text-slate-600 leading-relaxed">Bật xác minh đúng <b>Email mua hàng</b> trước khi khách Copy / Lấy QR / Nhập 1 chạm ở từng ô (dùng từ khóa domain đã nhập ở card Làm mờ / Bảo trì).</p>
+                  <div id="verifyRows" class="space-y-2"></div>
+                  <button type="button" onclick="saveVerifyConfig()" class="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-md transition active:scale-95">LƯU CẤU HÌNH KIỂM TRA EMAIL</button>
+                </div>
+
+                <div class="bg-white border border-indigo-200 rounded-2xl shadow-sm p-4 md:p-5 space-y-4">
+                  <div class="space-y-2">
+                    <div class="font-bold text-sm text-indigo-900 flex items-center justify-between"><span><i class="fas fa-qrcode text-indigo-600 mr-1.5"></i>Thời gian tự hủy mã QR</span> <span class="text-[10px] font-black px-2 py-0.5 rounded bg-indigo-100 text-indigo-700">Mặc định: 30s</span></div>
+                    <p class="text-[11px] text-slate-500 leading-relaxed">Số giây mã QR Link Sub hiển thị cho phép quét trước khi tự đóng.</p>
+                    <div class="flex items-center gap-2">
+                      <div class="relative flex-1"><input id="qrExpireSecondsInp" type="number" min="5" max="3600" placeholder="30" class="w-full p-2 pr-14 border border-slate-200 rounded-xl outline-none font-bold text-sm text-indigo-700 bg-slate-50 focus:bg-white focus:border-indigo-500"> <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">giây</span></div>
+                      <button type="button" onclick="saveQrExpireSeconds()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2.5 rounded-xl text-xs shadow-md shrink-0 transition active:scale-95"> <i class="fas fa-save mr-1"></i>LƯU THỜI GIAN QR </button>
+                    </div>
+                  </div>
+                  <div class="border-t border-slate-100 pt-4 space-y-2">
+                    <div class="font-bold text-sm text-slate-800 flex items-center justify-between gap-2">
+                      <span><i class="fas fa-user-shield text-indigo-500 mr-1.5"></i>Thời gian hiệu lực xác minh email</span>
+                      <span class="text-[10px] font-black px-2 py-0.5 rounded bg-slate-100 text-slate-600">Mặc định: 72h</span>
+                    </div>
+                    <p class="text-[11px] text-slate-500 leading-relaxed">Thời gian khách được phép Copy / Lấy QR / Nhập 1 chạm sau khi xác minh email (tính theo giây, mặc định: <b>259200</b> giây).</p>
+                    <div class="flex items-center gap-2">
+                      <div class="relative flex-1"><input id="emailVerifyTtlSecondsInp" type="number" min="1" max="31536000" placeholder="259200" class="w-full p-2 pr-14 border border-slate-200 rounded-xl outline-none font-bold text-sm text-indigo-700 bg-slate-50 focus:bg-white focus:border-indigo-500"> <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">giây</span></div>
+                      <button type="button" onclick="saveEmailVerifyTtl()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2.5 rounded-xl text-xs shadow-md shrink-0 transition active:scale-95"> <i class="fas fa-save mr-1"></i>LƯU THỜI GIAN XÁC MINH </button>
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <!-- CỘT PHẢI: CẤU HÌNH HIỂN THỊ PORTAL, FOOTER & TTL XÁC MINH EMAIL (CÂN ĐỐI ĐỘ DÀI 2 CỘT) -->
+              <!-- CỘT PHẢI: HIỂN THỊ PORTAL, FOOTER & ĐỊNH TUYẾN GỐC -->
               <div class="space-y-4">
-                <div class="bg-white border border-indigo-200 rounded-2xl shadow-sm p-4 md:p-5 space-y-2.5">
-                  <div class="font-bold text-sm text-slate-800 flex items-center justify-between gap-2">
-                    <span><i class="fas fa-shoe-prints text-indigo-500 mr-1.5"></i>Hiển thị Footer ở Trang chủ (Index)</span>
-                    <span id="footerDisplayStatusBadge" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">BẬT</span>
-                  </div>
-                  <p class="text-[11px] text-slate-500 leading-relaxed"><b>BẬT:</b> Hiện đầy đủ các cột liên kết dịch vụ, hướng dẫn, pháp lý và web dự phòng. <b>TẮT:</b> Thu gọn còn 1 hàng gồm 4 nút hỗ trợ nhanh và dòng bản quyền.</p>
-                  <label for="toggleShowFullFooter" class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer select-none">
-                    <span class="text-xs font-bold text-slate-700">Hiển thị Footer đầy đủ</span>
-                    <div class="toggle-wrap"><input type="checkbox" id="toggleShowFullFooter" checked onchange="updateFooterDisplayBadge(this.checked)"><span class="toggle-slider"></span></div>
-                  </label>
-                  <button type="button" onclick="saveFooterDisplayToggle()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-md transition active:scale-95 flex items-center justify-center gap-1.5"><i class="fas fa-save"></i><span>Lưu chế độ Footer</span></button>
-                </div>
-
                 <div class="bg-white border border-indigo-200 rounded-2xl shadow-sm p-4 md:p-5 space-y-2.5">
                   <div class="font-bold text-sm text-slate-800 flex items-center justify-between gap-2">
                     <span><i class="fas fa-eye text-indigo-500 mr-1.5"></i>Hiển thị ô text Link Sub ở Portal (Index)</span>
@@ -837,16 +771,27 @@
                   <button type="button" id="btnSaveCollapseSubSlots" onclick="saveCollapseSubSlotsSetting()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-md transition active:scale-95 flex items-center justify-center gap-1.5"><i class="fas fa-save"></i><span>Lưu chế độ thu gọn slot</span></button>
                 </div>
 
+                <div class="bg-white border border-indigo-200 rounded-2xl shadow-sm p-4 md:p-5 space-y-2.5">
+                  <div class="font-bold text-sm text-slate-800 flex items-center justify-between gap-2">
+                    <span><i class="fas fa-shoe-prints text-indigo-500 mr-1.5"></i>Hiển thị Footer ở Trang chủ (Index)</span>
+                    <span id="footerDisplayStatusBadge" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">BẬT</span>
+                  </div>
+                  <p class="text-[11px] text-slate-500 leading-relaxed"><b>BẬT:</b> Hiện đầy đủ các cột liên kết dịch vụ, hướng dẫn, pháp lý và web dự phòng. <b>TẮT:</b> Thu gọn còn 1 hàng gồm 4 nút hỗ trợ nhanh và dòng bản quyền.</p>
+                  <label for="toggleShowFullFooter" class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer select-none">
+                    <span class="text-xs font-bold text-slate-700">Hiển thị Footer đầy đủ</span>
+                    <div class="toggle-wrap"><input type="checkbox" id="toggleShowFullFooter" checked onchange="updateFooterDisplayBadge(this.checked)"><span class="toggle-slider"></span></div>
+                  </label>
+                  <button type="button" onclick="saveFooterDisplayToggle()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-md transition active:scale-95 flex items-center justify-center gap-1.5"><i class="fas fa-save"></i><span>Lưu chế độ Footer</span></button>
+                </div>
+
                 <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 md:p-5 space-y-2.5">
                   <div class="font-bold text-sm text-slate-800 flex items-center justify-between gap-2">
-                    <span><i class="fas fa-user-shield text-indigo-500 mr-1.5"></i>Thời gian hiệu lực xác minh email</span>
-                    <span class="text-[10px] font-black px-2 py-0.5 rounded bg-slate-100 text-slate-600">Mặc định: 72h</span>
+                    <span><i class="fas fa-route text-indigo-500 mr-1.5"></i>Định tuyến Gốc (Gán ô Link 1/2/3)</span>
+                    <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">Toàn hệ thống</span>
                   </div>
-                  <p class="text-[11px] text-slate-500 leading-relaxed">Thời gian khách được phép Copy / Lấy QR / Nhập 1 chạm sau khi xác minh email ở công tắc <b>Kiểm tra</b> (tính theo giây, mặc định: <b>259200</b> giây).</p>
-                  <div class="flex items-center gap-2">
-                    <div class="relative flex-1"><input id="emailVerifyTtlSecondsInp" type="number" min="1" max="31536000" placeholder="259200" class="w-full p-2 pr-14 border border-slate-200 rounded-xl outline-none font-bold text-sm text-indigo-700 bg-slate-50 focus:bg-white focus:border-indigo-500"> <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">giây</span></div>
-                    <button type="button" onclick="saveEmailVerifyTtl()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2.5 rounded-xl text-xs shadow-md shrink-0 transition active:scale-95"> <i class="fas fa-save mr-1"></i>LƯU THỜI GIAN XÁC MINH </button>
-                  </div>
+                  <p class="text-[11px] text-slate-500 leading-relaxed">Nhập từ khóa domain của từng web (VD: <code>doicucden</code>, <code>onepiece</code>, <code>lucastanora</code>) để Worker tự động gán đúng Link Sub vào 3 ô #1, #2, #3.</p>
+                  <div id="routeRows" class="space-y-2"></div>
+                  <button onclick="saveRouting()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-md transition active:scale-95">LƯU ĐỊNH TUYẾN GỐC</button>
                 </div>
               </div>
             </div>
@@ -859,6 +804,42 @@
               <p class="text-[10px] text-slate-500 mb-2">Icon tùy chỉnh dùng trực tiếp <b>URL ảnh</b> (xem trước ngay bên cạnh). Khi lưu, Trang chủ nhận đúng URL ảnh đó.</p>
               <div id="dockRows" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
               <button onclick="saveDock()" class="w-full mt-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-md">LƯU ICON DOCK</button>
+            </div>
+            <!-- Thanh Thông Báo Đầu Trang (xếp cuối vì ít dùng) -->
+            <div class="bg-white border border-indigo-200/80 rounded-2xl p-4 md:p-5 shadow-sm space-y-4">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-100 pb-3">
+                <div class="font-extrabold text-sm md:text-base text-slate-800 flex items-center gap-2"><span class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 inline-flex items-center justify-center shrink-0"><i class="fas fa-bullhorn text-sm"></i></span><span>Thanh Thông Báo Đầu Trang</span></div>
+                <div class="flex items-center justify-between sm:justify-end gap-2.5">
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs font-bold text-slate-600">Hiển thị:</span>
+                    <div class="toggle-wrap"><input type="checkbox" id="topNoticeOn" onchange="onTopNoticeToggle(this.checked)"><span class="toggle-slider"></span></div>
+                  </div>
+                  <button type="button" onclick="saveTopNotice()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow-sm inline-flex items-center gap-1.5 whitespace-nowrap transition active:scale-95"><i class="fas fa-save"></i><span>Lưu thông báo</span></button>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div>
+                  <label class="block font-bold text-slate-700 mb-1">Giao diện / Chủ đề:</label>
+                  <select id="topNoticeType" onchange="renderTopNoticeAdminPreview()" class="w-full p-2 border border-slate-200 rounded-xl bg-white font-bold text-slate-800 outline-none focus:border-indigo-500">
+                    <option value="promo">⚡ Ưu đãi (Indigo – Purple Brand)</option>
+                    <option value="info">ℹ️ Thông báo (Glass Indigo)</option>
+                    <option value="warning">⚠️ Lưu ý / Bảo trì (Amber Glass)</option>
+                  </select>
+                </div>
+                <div><label class="block font-bold text-slate-700 mb-1">Tiêu đề chính (hiện trên thanh):</label><input type="text" id="topNoticeTitle" oninput="renderTopNoticeAdminPreview()" placeholder="VD: Tặng +3 ngày cho gói 1 tháng" class="w-full p-2 border border-slate-200 rounded-xl bg-white font-bold text-slate-800 outline-none focus:border-indigo-500"></div>
+                <div>
+                  <div class="flex items-center justify-between mb-1"><label class="block font-bold text-slate-700">Chữ nút CTA:</label><label class="inline-flex items-center gap-1 cursor-pointer text-[11px] font-bold text-indigo-700"><input type="checkbox" id="topNoticeShowCta" onchange="renderTopNoticeAdminPreview()" checked class="rounded accent-indigo-600"><span>Bật nút</span></label></div>
+                  <input type="text" id="topNoticeBtnText" oninput="renderTopNoticeAdminPreview()" placeholder="Xem ngay" class="w-full p-2 border border-slate-200 rounded-xl bg-white font-bold text-slate-800 outline-none focus:border-indigo-500">
+                </div>
+                <div><label class="block font-bold text-slate-700 mb-1">Đường dẫn CTA:</label><input type="text" id="topNoticeLink" oninput="renderTopNoticeAdminPreview()" placeholder="#packages hoặc /portal/..." class="w-full p-2 border border-slate-200 rounded-xl bg-white font-mono font-bold text-indigo-700 outline-none focus:border-indigo-500"></div>
+                <div class="sm:col-span-2 lg:col-span-3"><label class="block font-bold text-slate-700 mb-1">Nội dung chi tiết (hiện khi bấm "Chi tiết", hoặc làm dòng chính nếu bỏ trống tiêu đề):</label><input type="text" id="topNoticeText" oninput="renderTopNoticeAdminPreview()" placeholder="VD: Áp dụng tự động cho toàn bộ đơn hàng đăng ký mới trong tuần này." class="w-full p-2 border border-slate-200 rounded-xl bg-white font-medium text-slate-800 outline-none focus:border-indigo-500"></div>
+                <div><label class="block font-bold text-slate-700 mb-1">Tự ẩn sau (Hết hạn):</label><input type="datetime-local" id="topNoticeEndTime" onchange="renderTopNoticeAdminPreview()" class="w-full p-2 border border-slate-200 rounded-xl bg-white font-medium text-slate-800 outline-none focus:border-indigo-500 text-xs"></div>
+              </div>
+              <div class="flex items-center gap-2 pt-0.5"><label class="inline-flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700"><input type="checkbox" id="topNoticeCloseable" onchange="renderTopNoticeAdminPreview()" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 w-4 h-4"><span>Cho phép khách bấm nút đóng [ × ] trên thanh thông báo</span></label></div>
+              <div class="pt-1">
+                <div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap"><span class="text-[11px] font-black uppercase text-indigo-900 flex items-center gap-1.5"><i class="fas fa-eye text-indigo-600"></i><span>Xem trước trực tiếp</span></span><span class="text-[10px] text-slate-400">Hiển thị liền trên header trang chủ</span></div>
+                <div id="topNoticePreviewBox" class="border border-slate-200 rounded-xl overflow-hidden bg-slate-50 p-2"></div>
+              </div>
             </div>
           </div>
           <!-- PANE 2: FAQ & FOOTER PHÁP LÝ -->

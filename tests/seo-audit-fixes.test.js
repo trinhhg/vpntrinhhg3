@@ -48,8 +48,28 @@ describe('SEO Audit Fixes (P0–P2) & Edge Worker (Step 3)', () => {
     expect(types).toEqual(expect.arrayContaining(['Organization', 'WebSite', 'Product', 'FAQPage']));
 
     expect(document.querySelectorAll('h1').length).toBe(1);
+    expect(document.getElementById('storeHeroTitle')?.textContent).toContain('Dịch Vụ VPN Tốc Độ Cao iOS, Android, PC – Kích Hoạt Tự Động');
+    expect(document.getElementById('storeHeroSlogan')?.textContent).toContain('Chặn thì vượt. Lướt mượt như gió.');
     expect(document.querySelectorAll('#view-store h2').length).toBeGreaterThanOrEqual(4);
-    expect(document.getElementById('seoStoreInfoSection')?.textContent?.length).toBeGreaterThan(300);
+    expect(document.querySelectorAll('#faqStoreContainer details').length).toBeGreaterThanOrEqual(4);
+
+    expect(html).not.toContain('404 Không tìm thấy trang');
+    expect(html).not.toContain('Giao dịch bị từ chối');
+    expect(html).not.toContain('Chưa nhận được thanh toán');
+    expect(html).not.toContain('vpntrinhhg.pages.dev');
+    expect(fs.existsSync(path.resolve(process.cwd(), 'public/404.html'))).toBe(true);
+    const notFoundHtml = readSrc('public/404.html');
+    expect(notFoundHtml).toContain('noindex, nofollow');
+
+    const seoInfo = document.getElementById('seoStoreInfoSection');
+    expect(seoInfo?.textContent).toContain('VLESS');
+    expect(seoInfo?.textContent).toContain('Hysteria2');
+    expect(seoInfo?.textContent).toContain('tại Trung Quốc');
+    expect(seoInfo?.textContent).toContain('Alipay và Weixin linh hoạt');
+    const guideLinksRow = document.getElementById('seoDeviceGuideLinks');
+    expect(guideLinksRow?.className).toContain('md:flex-nowrap');
+    const rowLinks = Array.from(guideLinksRow?.querySelectorAll('a') || []).map(a => a.textContent.trim());
+    expect(rowLinks).toEqual(['Hướng dẫn Android', 'Hướng dẫn iOS', 'Hướng dẫn Windows', 'Hướng dẫn macOS']);
 
     const imgs = Array.from(document.querySelectorAll('img'));
     imgs.forEach(img => {
@@ -151,6 +171,14 @@ describe('SEO Audit Fixes (P0–P2) & Edge Worker (Step 3)', () => {
     expect(guideHtml).toContain('https://vpntrinhhg3.pages.dev/portal/guide/android/cai-dat-hiddify');
     expect(guideHtml).toContain('<h1 id="guideDetailTitle"');
     expect(guideHtml).toContain('Tải Hiddify và dán link sub.');
+    expect(guideHtml).not.toContain('id="view-store"');
+
+    const resPolicy = await worker.fetch(new Request('https://vpntrinhhg3.pages.dev/policy/terms'), env);
+    expect(resPolicy.status).toBe(200);
+    const policyHtml = await resPolicy.text();
+    expect(policyHtml).toContain('<h1 id="policyPageTitle"');
+    expect(policyHtml).not.toContain('id="view-store"');
+    expect(policyHtml).toContain('Điều khoản sử dụng');
 
     const resPortal = await worker.fetch(new Request('https://vpntrinhhg3.pages.dev/portal/order/DH47H06DUHTI'), env);
     expect(resPortal.status).toBe(200);
@@ -159,21 +187,50 @@ describe('SEO Audit Fixes (P0–P2) & Edge Worker (Step 3)', () => {
     expect(portalHtml).toContain('content="noindex, nofollow"');
   });
 
-  it('admin.html Quản trị Web sắp xếp thành 1 lưới 2 cột cân bằng & có banner giải thích rõ trạng thái ẩn ô text Link Sub', () => {
+  it('admin.html Quản trị Web tách Kiểm tra Email riêng, đổi Khóa -> Bảo trì, nhóm Thời gian QR + Xác minh và đẩy Thanh Thông Báo xuống cuối', () => {
     const adminHtml = readSrc('admin.html');
+    const adminJs = readSrc('src/admin.js');
     const wpaneStart = adminHtml.indexOf('<div id="wpane-ui"');
-    const wpaneEnd = adminHtml.indexOf('<!-- Icon dock trải rộng -->');
+    const wpaneEnd = adminHtml.indexOf('<!-- PANE 2: FAQ & FOOTER PHÁP LÝ -->');
     const wpane = adminHtml.slice(wpaneStart, wpaneEnd);
 
     expect(wpane).toContain('id="blurHiddenInputHint"');
-    expect(wpane).toContain('Cấu hình Làm mờ / Khóa / Kiểm tra (Web này)');
+    expect(wpane).toContain('Cấu hình Làm mờ / Bảo trì (Web này)');
+    expect(wpane).toContain('Cấu hình Kiểm tra Email (Web này)');
+    expect(wpane).toContain('id="verifyRows"');
+    expect(wpane).toContain('onclick="saveVerifyConfig()"');
     expect(wpane).toContain('id="toggleShowFullFooter"');
     expect(wpane).toContain('id="toggleShowSubLinkInput"');
     expect(wpane).toContain('id="toggleOneClickImport"');
     expect(wpane).toContain('id="toggleCollapseSubSlots"');
 
-    // Chỉ còn 1 grid lg:grid-cols-2 thay vì 2 grid tách hàng tạo khoảng trống
+    // Chỉ còn 1 grid lg:grid-cols-2 cân bằng 2 cột
     const twoColMatches = wpane.match(/grid grid-cols-1 lg:grid-cols-2 gap-4 items-start/g) || [];
     expect(twoColMatches.length).toBe(1);
+
+    // Ưu tiên: Làm mờ / Bảo trì & Kiểm tra Email ở trên, Icon Dock & Thanh Thông Báo Đầu Trang ở cuối
+    const idxBlur = wpane.indexOf('Cấu hình Làm mờ / Bảo trì (Web này)');
+    const idxVerify = wpane.indexOf('Cấu hình Kiểm tra Email (Web này)');
+    const idxQr = wpane.indexOf('id="qrExpireSecondsInp"');
+    const idxEmailTtl = wpane.indexOf('id="emailVerifyTtlSecondsInp"');
+    const idxDock = wpane.indexOf('Icon Dock Trang chủ');
+    const idxNotice = wpane.indexOf('Thanh Thông Báo Đầu Trang');
+    expect(idxBlur).toBeGreaterThan(-1);
+    expect(idxVerify).toBeGreaterThan(idxBlur);
+    expect(idxEmailTtl - idxQr).toBeLessThan(1800);
+    expect(idxDock).toBeGreaterThan(idxVerify);
+    expect(idxNotice).toBeGreaterThan(idxDock);
+
+    // saveBlur chỉ lưu blur/lock, không ghi đè verifyOn; saveVerifyConfig lưu verifyOn riêng
+    const saveBlurBlock = adminJs.slice(adminJs.indexOf('async function saveBlur()'), adminJs.indexOf('async function saveVerifyConfig()'));
+    expect(saveBlurBlock).not.toContain('verifyOn');
+    expect(adminJs).toContain('<span>Bảo trì</span>');
+    expect(adminJs).toContain('async function saveVerifyConfig()');
+    expect(adminJs).toContain('function renderVerifyRows()');
+
+    // Nhật ký: cột Mức không bị xuống dòng
+    const renderLogsBlock = adminJs.slice(adminJs.indexOf('function renderLogs()'), adminJs.indexOf('function renderDev()'));
+    expect(renderLogsBlock).toContain('data-label="Mức" class="whitespace-nowrap"');
+    expect(renderLogsBlock).toContain('whitespace-nowrap inline-flex items-center');
   });
 });

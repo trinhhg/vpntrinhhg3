@@ -706,6 +706,8 @@ async function runTelegramBackup(env, actionReason = "Admin gửi thủ công", 
   };
 }
 
+const KV_BACKUP_CORE_KEYS = ["ALL_LINKS", "LINK_POOL", "ALL_CMS", "GLOBAL_ROUTER", "GLOBAL_SUBS", "ALL_PACKAGES", "FULFILLMENT_CONFIG", "GUIDES"];
+
 async function runTelegramKvBackup(env) {
   const KV = getKV(env);
   if (!KV) return { ok: false, error: "Không có KV" };
@@ -717,16 +719,17 @@ async function runTelegramKvBackup(env) {
   const dayKey = `${d}_${m}_${y}`;
   const keyTitle = `#KV_BACKUP_${dayKey}`;
 
-  // Tách riêng từng file theo từng key quan trọng trong KV
-  const keyNames = ["ALL_LINKS", "LINK_POOL", "ALL_CMS", "DEAD_LINKS", "GLOBAL_ROUTER", "ADMIN_DEVICES", "ALL_PACKAGES", "FULFILLMENT_CONFIG"];
+  // Tách riêng từng file theo 8 key cốt lõi (bỏ nhật ký, thiết bị, last backup và danh sách đã xóa)
   const mediaFiles = [];
-  for (const kn of keyNames) {
+  const backedKeys = [];
+  for (const kn of KV_BACKUP_CORE_KEYS) {
     const val = await KV.get(kn);
     if (val !== null) {
       let pretty = val;
       try {
         pretty = JSON.stringify(JSON.parse(val), null, 2);
       } catch {}
+      backedKeys.push(kn);
       mediaFiles.push({
         filename: `${kn}_${dateStr}.json`,
         content: pretty,
@@ -735,10 +738,10 @@ async function runTelegramKvBackup(env) {
     }
   }
 
-  const caption = [`<b>${keyTitle}</b>`, `📦 <b>Loại:</b> Sao lưu từng Key riêng biệt của KV Space`, `📊 <b>Gồm các file:</b> ${keyNames.join(", ")}`, `⏰ <b>Thời gian:</b> ${fmtBank(Date.now())} (UTC+7)`].join("\n");
+  const caption = [`<b>${keyTitle}</b>`, `📦 <b>Loại:</b> Sao lưu ${backedKeys.length} Key cốt lõi của KV Space`, `📊 <b>Gồm các file:</b> ${backedKeys.join(", ")}`, `⏰ <b>Thời gian:</b> ${fmtBank(Date.now())} (UTC+7)`].join("\n");
 
   if (mediaFiles.length > 0) {
-    mediaFiles[0].caption = caption;
+    mediaFiles[mediaFiles.length - 1].caption = caption;
   }
 
   const res = await sendTelegramMediaGroup(env, mediaFiles);
@@ -4654,12 +4657,13 @@ export default {
           await flushLog(KV, log);
           return J(res, res.ok ? 200 : 502);
         }
-        // Xuất báo cáo Chi phí Vốn & Hoa hồng (CSV UTF-8 BOM) sang Telegram Channel
+        // Xuất báo cáo Chi phí Vốn & Hoa hồng (.xlsx chuẩn Excel hoặc fallback .csv) sang Telegram Channel
         if (p === "/api/admin/telegram/cost_report" && m === "POST") {
           const b = await body();
+          const xlsxBase64 = typeof b.xlsxBase64 === "string" ? b.xlsxBase64.trim() : "";
           const csvContent = typeof b.csvContent === "string" ? b.csvContent : "";
-          if (!csvContent.trim() || csvContent.length > 5 * 1024 * 1024) {
-            return J({ ok: false, error: "Nội dung CSV báo cáo chi phí không hợp lệ" }, 400);
+          if ((!xlsxBase64 && !csvContent.trim()) || xlsxBase64.length > 7 * 1024 * 1024 || csvContent.length > 5 * 1024 * 1024) {
+            return J({ ok: false, error: "Nội dung báo cáo chi phí không hợp lệ" }, 400);
           }
           const botToken = String(env.TELEGRAM_BOT_TOKEN || env.TG_BOT_TOKEN || "").trim();
           const chatId = String(env.TELEGRAM_CHAT_ID || env.TG_CHAT_ID || "").trim();
@@ -4669,25 +4673,37 @@ export default {
               error: "Chưa cấu hình TELEGRAM_BOT_TOKEN hoặc TELEGRAM_CHAT_ID"
             }, 400);
           }
-          const rawName = String(b.filename || "Bao_Cao_Chi_Phi_Von.csv").replace(/[^a-zA-Z0-9._-]/g, "_");
-          const filename = rawName.toLowerCase().endsWith(".csv") ? rawName : `${rawName}.csv`;
+          const isXlsx = Boolean(xlsxBase64);
+          const rawName = String(b.filename || (isXlsx ? "Bao_Cao_Chi_Phi_Von.xlsx" : "Bao_Cao_Chi_Phi_Von.csv")).replace(/[^a-zA-Z0-9._-]/g, "_");
+          const filename = isXlsx
+            ? (rawName.toLowerCase().endsWith(".xlsx") ? rawName : `${rawName}.xlsx`)
+            : (rawName.toLowerCase().endsWith(".csv") ? rawName : `${rawName}.csv`);
+          let fileBlob;
+          if (isXlsx) {
+            const bin = atob(xlsxBase64);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            fileBlob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+          } else {
+            fileBlob = new Blob([csvContent], { type: "text/csv;charset=utf-8" });
+          }
           const sm = b.summary && typeof b.summary === "object" ? b.summary : {};
           const captionLines = ["📊 <b>BÁO CÁO CHI PHÍ VỐN & HOA HỒNG</b>", `📅 <b>Phạm vi:</b> ${htmlEscape(String(sm.scopeLabel || "Tất cả thời gian"))}`, `💰 <b>Tổng chi phí vốn (tiền thật):</b> <b>¥${htmlEscape(String(sm.totalCostCny ?? 0))} CNY</b> (${Number(sm.cashVnd || 0).toLocaleString("en-US")} đ · ${Number(sm.cashCount || 0)} gói)`, `🎁 <b>Gói mua bằng hoa hồng (0 CNY):</b> ¥${htmlEscape(String(sm.commUsedCny ?? 0))} CNY (${Number(sm.commCount || 0)} gói)`, `🪙 <b>Hoa hồng còn dư hiện tại:</b> ¥${htmlEscape(String(sm.commRemainingCny ?? 0))} CNY`, `⏰ <b>Xuất lúc:</b> ${htmlEscape(String(sm.exportedAt || fmtBank(Date.now())))} (UTC+7)`];
           const formData = new FormData();
           formData.append("chat_id", chatId);
           formData.append("caption", captionLines.join("\n"));
           formData.append("parse_mode", "HTML");
-          formData.append("document", new Blob([csvContent], { type: "text/csv;charset=utf-8" }), filename);
+          formData.append("document", fileBlob, filename);
           try {
             const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendDocument`, { method: "POST", body: formData });
             const tgData = await tgRes.json().catch(() => ({ ok: false, description: `HTTP ${tgRes.status}` }));
             if (!tgRes.ok || !tgData || !tgData.ok) {
               const errMsg = (tgData && (tgData.description || tgData.error)) || `HTTP ${tgRes.status}`;
-              log("warn", "admin", "Xuất CSV báo cáo Vốn Telegram lỗi", errMsg);
+              log("warn", "admin", "Xuất Excel báo cáo Vốn Telegram lỗi", errMsg);
               await flushLog(KV, log);
               return J({ ok: false, error: errMsg }, 502);
             }
-            log("ok", "admin", "Xuất CSV báo cáo Vốn Telegram", `${filename} · ¥${sm.totalCostCny ?? 0} CNY`);
+            log("ok", "admin", "Xuất Excel báo cáo Vốn Telegram", `${filename} · ¥${sm.totalCostCny ?? 0} CNY`);
             await flushLog(KV, log);
             return J({
               ok: true,
@@ -6281,16 +6297,41 @@ async function sendMailBrevo(env, to, subject, html) {
   });
   if (!r.ok) throw new Error("Brevo HTTP " + r.status + " " + (await r.text().catch(() => "")));
 }
+const SENDPULSE_HOUR_SAFE_LIMIT = 48;
+
+// Đọc & lọc bộ đếm 1 giờ SendPulse trong KV SP_HOUR_TRACKER
+async function getSendPulseRecentTimestamps(KV) {
+  if (!KV) return [];
+  try {
+    const now = Date.now();
+    const tracker = arr(safeJson(await KV.get("SP_HOUR_TRACKER"), []));
+    return tracker.filter(ts => typeof ts === "number" && now - ts < 3600000);
+  } catch {
+    return [];
+  }
+}
+
 // Ghi nhận mốc thời gian gửi mail của SendPulse vào KV SP_HOUR_TRACKER và tự dọn dẹp các mốc quá 60 phút
 async function recordSendPulseSent(KV) {
   if (!KV) return;
   try {
-    const now = Date.now();
-    let tracker = arr(safeJson(await KV.get("SP_HOUR_TRACKER"), []));
-    tracker = tracker.filter(ts => typeof ts === "number" && now - ts < 3600000);
-    tracker.push(now);
+    const tracker = await getSendPulseRecentTimestamps(KV);
+    tracker.push(Date.now());
     await KV.put("SP_HOUR_TRACKER", JSON.stringify(tracker), { expirationTtl: 3600 });
   } catch {}
+}
+
+async function sendMailFallback(env, to, subject, html) {
+  if (env && env.BREVO_API_KEY) {
+    try {
+      await sendMailBrevo(env, to, subject, html);
+      return { ok: true, provider: "brevo", fallback: true };
+    } catch (e) {
+      console.error("Mail fallback (brevo -> google)", e && e.message || e);
+    }
+  }
+  await sendMailGoogle(to, subject, html);
+  return { ok: true, provider: "google", fallback: true };
 }
 
 async function sendMailSendpulse(env, to, subject, html, KV) {
@@ -6317,14 +6358,36 @@ async function sendMailSendpulse(env, to, subject, html, KV) {
   if (!r.ok) throw new Error("SendPulse HTTP " + r.status + " " + (await r.text().catch(() => "")));
   if (KV) await recordSendPulseSent(KV);
 }
+
 async function sendMail(to, subject, html, env, cms, KV) {
   const prov = (cms && cms.settings && cms.settings.mailProvider) || "google";
   try {
-    if (prov === "brevo" && env.BREVO_API_KEY) await sendMailBrevo(env, to, subject, html);
-    else if (prov === "sendpulse" && env.SENDPULSE_API_ID && env.SENDPULSE_API_SECRET) await sendMailSendpulse(env, to, subject, html, KV);
-    else await sendMailGoogle(to, subject, html);
+    if (prov === "brevo" && env.BREVO_API_KEY) {
+      await sendMailBrevo(env, to, subject, html);
+      return { ok: true, provider: "brevo", fallback: false };
+    }
+    if (prov === "sendpulse") {
+      if (!env.SENDPULSE_API_ID || !env.SENDPULSE_API_SECRET) {
+        return await sendMailFallback(env, to, subject, html);
+      }
+      const recent = await getSendPulseRecentTimestamps(KV);
+      if (recent.length >= SENDPULSE_HOUR_SAFE_LIMIT) {
+        console.warn(`SendPulse 1h quota reached (${recent.length}/50), switching immediately to fallback`);
+        return await sendMailFallback(env, to, subject, html);
+      }
+      try {
+        await sendMailSendpulse(env, to, subject, html, KV);
+        return { ok: true, provider: "sendpulse", fallback: false };
+      } catch (spErr) {
+        console.error("Mail error (sendpulse -> fallback)", spErr && spErr.message || spErr);
+        return await sendMailFallback(env, to, subject, html);
+      }
+    }
+    await sendMailGoogle(to, subject, html);
+    return { ok: true, provider: "google", fallback: false };
   } catch (e) {
     console.error("Mail error (" + prov + ")", e && e.message || e);
+    return { ok: false, provider: prov, error: e && e.message || String(e) };
   }
 }
 
@@ -8666,5 +8729,9 @@ export {
   buildGlobalRouter,
   cleanLiangxinNode,
   cleanDjjcNode,
-  cleanKittyNode
+  cleanKittyNode,
+  KV_BACKUP_CORE_KEYS,
+  runTelegramKvBackup,
+  SENDPULSE_HOUR_SAFE_LIMIT,
+  sendMail
 };

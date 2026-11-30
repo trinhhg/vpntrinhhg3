@@ -153,6 +153,28 @@ function replaceSeoMetaTags(html, { title, description, canonicalUrl, robots = "
   return out;
 }
 
+function stripElementById(html, id) {
+  const openRe = new RegExp(`<div\\b[^>]*id=["']${id}["'][^>]*>`, "i");
+  const m = openRe.exec(html);
+  if (!m) return html;
+  const start = m.index;
+  const tagRe = /<\/?div\b[^>]*>/gi;
+  tagRe.lastIndex = start;
+  let depth = 0;
+  let end = -1;
+  let tok;
+  while ((tok = tagRe.exec(html)) !== null) {
+    if (tok[0].startsWith("</")) depth--;
+    else depth++;
+    if (depth === 0) {
+      end = tok.index + tok[0].length;
+      break;
+    }
+  }
+  if (end === -1) return html;
+  return html.slice(0, start) + html.slice(end);
+}
+
 function demoteStoreHeroH1(html) {
   return html.replace(/<h1([^>]*id=["']storeHeroTitle["'][^>]*)>([\s\S]*?)<\/h1>/i, `<h2$1>$2</h2>`);
 }
@@ -191,11 +213,11 @@ function injectRouteHtml(html, pathname, cfg) {
       refund: "Quy định hoàn tiền – Chính sách VPNTrinhHg"
     };
     const ft = (cfg && cfg.footer) || {};
-    let out = activateOnlyView(demoteStoreHeroH1(html), "view-policy");
+    let out = stripElementById(stripElementById(activateOnlyView(demoteStoreHeroH1(html), "view-policy"), "view-store"), "view-portal");
     out = out.replace(/<h2([^>]*id=["']policyPageTitle["'][^>]*)>([\s\S]*?)<\/h2>/i, `<h1$1>$2</h1>`);
-    if (ft.terms) out = out.replace(/(<div[^>]+id=["']policyBodyTerms["'][^>]*>)<\/div>/i, `$1<p class="whitespace-pre-line leading-relaxed">${escHtml(ft.terms)}</p></div>`);
-    if (ft.disclaimer) out = out.replace(/(<div[^>]+id=["']policyBodyDisclaimer["'][^>]*>)<\/div>/i, `$1<p class="whitespace-pre-line leading-relaxed">${escHtml(ft.disclaimer)}</p></div>`);
-    if (ft.refund) out = out.replace(/(<div[^>]+id=["']policyBodyRefund["'][^>]*>)<\/div>/i, `$1<p class="whitespace-pre-line leading-relaxed">${escHtml(ft.refund)}</p></div>`);
+    if (ft.terms) out = out.replace(/(<div[^>]+id=["']policyBodyTerms["'][^>]*>)[\s\S]*?<\/div>/i, `$1<p class="whitespace-pre-line leading-relaxed">${escHtml(ft.terms)}</p></div>`);
+    if (ft.disclaimer) out = out.replace(/(<div[^>]+id=["']policyBodyDisclaimer["'][^>]*>)[\s\S]*?<\/div>/i, `$1<p class="whitespace-pre-line leading-relaxed">${escHtml(ft.disclaimer)}</p></div>`);
+    if (ft.refund) out = out.replace(/(<div[^>]+id=["']policyBodyRefund["'][^>]*>)[\s\S]*?<\/div>/i, `$1<p class="whitespace-pre-line leading-relaxed">${escHtml(ft.refund)}</p></div>`);
     return replaceSeoMetaTags(out, {
       title: titles[sec] || "Chính Sách & Pháp Lý – VPNTrinhHg",
       description: "Điều khoản sử dụng, miễn trừ trách nhiệm và quy định hoàn tiền chính thức của dịch vụ VPNTrinhHg.",
@@ -209,7 +231,7 @@ function injectRouteHtml(html, pathname, cfg) {
     const cat = guideMatch[1] ? decodeURIComponent(guideMatch[1]) : "";
     const slug = guideMatch[2] ? decodeURIComponent(guideMatch[2]) : "";
     const tabs = collectGuideTabs(cfg);
-    let out = activateOnlyView(demoteStoreHeroH1(html), "view-portal");
+    let out = stripElementById(stripElementById(activateOnlyView(demoteStoreHeroH1(html), "view-portal"), "view-store"), "view-policy");
     out = out.replace(/(<div[^>]+id=["']p-home["'][^>]+class=["'])([^"']*)(["'])/i, (_, p1, cls, p3) => p1 + cls.replace(/\bactive\b/g, "").trim() + p3);
     out = out.replace(/(<div[^>]+id=["']p-guide["'][^>]+class=["'])([^"']*)(["'])/i, (_, p1, cls, p3) => p1 + cls.replace(/\bactive\b/g, "").trim() + " active" + p3);
 
@@ -498,6 +520,16 @@ export default {
             status: 404,
             headers: { "Content-Type": "text/markdown; charset=utf-8", "Vary": "Accept" }
           });
+        }
+        const nfAsset = await env.ASSETS.fetch(new Request(new URL("/404.html", url.origin))).catch(() => null);
+        if (nfAsset && nfAsset.ok && (nfAsset.headers.get("content-type") || "").includes("text/html")) {
+          const nfText = await nfAsset.text();
+          if (!nfText.includes('id="view-store"')) {
+            return new Response(nfText, {
+              status: 404,
+              headers: { "Content-Type": "text/html; charset=utf-8", "X-Robots-Tag": "noindex, nofollow" }
+            });
+          }
         }
         return new Response(NOT_FOUND_HTML, {
           status: 404,

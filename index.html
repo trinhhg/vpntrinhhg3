@@ -246,7 +246,7 @@
         <div class="mb-4">
           <h3 id="qrSubModalTitle" class="text-2xl font-black text-slate-800 dark:text-white tracking-tight mb-1">Mã QR Link Sub #1</h3>
           <p class="text-xs md:text-sm font-bold text-slate-500 dark:text-slate-400 mb-1">Dùng app VPN đã cài để quét mã</p>
-          <p class="text-xs md:text-sm font-bold text-indigo-600 dark:text-indigo-400">Mua VPN tại vpntrinhhg.pages.dev</p>
+          <p class="text-xs md:text-sm font-bold text-indigo-600 dark:text-indigo-400">Mua VPN tại vpntrinhhg3.pages.dev</p>
           <p class="text-xs md:text-sm font-bold text-emerald-600 dark:text-emerald-400">Zalo: 0917678211</p>
         </div>
         <!-- Khung QR trắng sắc nét bo viền nhẹ -->
@@ -343,73 +343,8 @@
       <div id="view-portal" class="view-section mb-20 w-full">
         <div id="p-home" class="portal-tab-content active w-full space-y-6">
           <div class="bg-white dark:bg-[#1E293B] p-4 md:p-6 rounded-3xl shadow-sm border border-slate-200/80 dark:border-slate-700/50 w-full overflow-hidden">
-            <!-- TRẠNG THÁI 1: PENDING -->
-            <div id="portalContentPending" class="hidden bg-gradient-to-br from-indigo-50 via-white to-purple-50 dark:from-[#1E293B] dark:via-[#1E293B] dark:to-[#1E293B] border border-indigo-200 dark:border-indigo-500/50 p-5 md:p-7 rounded-2xl flex flex-col items-center text-center mb-5 shadow-sm dark:shadow-[0_0_15px_rgba(99,102,241,0.15)]">
-              <div id="pendingActiveState" class="w-full">
-                <div class="loader-ring"><i class="fas fa-shield-halved"></i></div>
-                <h4 id="pendingTitleUI" class="font-extrabold text-indigo-800 dark:text-indigo-400 text-sm md:text-lg uppercase">Đang kiểm tra giao dịch...</h4>
-                <div class="countdown-wrap my-4">
-                  <span id="countdownTimer" class="font-mono text-4xl md:text-6xl font-black text-indigo-600 dark:text-indigo-400 bg-white dark:bg-slate-900 px-6 py-2 md:py-3 rounded-2xl shadow-inner border-2 border-indigo-100 dark:border-slate-700">05:00</span>
-                  <div class="w-full max-w-xs mx-auto h-2 bg-indigo-100 dark:bg-slate-700 rounded-full overflow-hidden mt-3 mb-3">
-                    <div id="pendingBar" class="h-full bg-gradient-to-r from-indigo-500 to-purple-500 rounded-full transition-all duration-1000" style="width:100%"></div>
-                  </div>
-                </div>
-                <p id="pendingWaitText" class="text-indigo-700 dark:text-indigo-300 text-sm md:text-base font-bold mb-1">Hệ thống xử lý tự động, vui lòng đợi trong ít phút.</p>
-                <div class="dots text-indigo-400 dark:text-indigo-500 text-xl leading-none"><span>•</span><span>•</span><span>•</span></div>
-              </div>
-              <!-- Trạng thái Timeout -->
-              <div id="pendingTimeoutState" class="hidden w-full mb-2">
-                <div class="flex flex-col items-center">
-                  <div class="relative w-16 h-16 flex items-center justify-center rounded-full bg-orange-100 dark:bg-orange-900/30 border-4 border-white dark:border-slate-800 shadow-sm mb-4 mx-auto"><i class="fas fa-clock-rotate-left text-3xl text-orange-500 dark:text-orange-400"></i> <span class="absolute -top-1 -right-1 flex h-4 w-4"> <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75"></span> <span class="relative inline-flex rounded-full h-4 w-4 bg-orange-500 border-2 border-white dark:border-slate-800"></span> </span></div>
-                  <h4 id="pendingTimeoutTitle" class="font-extrabold text-orange-700 dark:text-orange-400 text-sm md:text-lg uppercase">Chưa nhận được thanh toán</h4>
-                  <p id="pendingTimeoutDesc" class="text-orange-600 dark:text-orange-300 text-sm md:text-base font-bold mt-1 mb-4">Đã quá thời gian tự động duyệt. Bạn đã chuyển khoản chưa?</p>
-                  <div class="w-full max-w-md mx-auto bg-white/80 dark:bg-black border border-orange-200 dark:border-orange-500/50 rounded-2xl px-4 py-3 shadow-sm text-left">
-                    <div class="flex items-start gap-3">
-                      <i class="fas fa-circle-info text-orange-400 mt-0.5"></i>
-                      <p class="text-orange-800 dark:text-orange-300 text-xs md:text-sm font-medium">Nếu bạn đã chuyển khoản, hệ thống có thể đang xử lý chậm. Vui lòng gửi biên lai cho Admin để được duyệt tay nhanh chóng.</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div class="w-full flex flex-col items-center mt-3 border-t border-indigo-100 dark:border-slate-700 pt-4">
-                <p id="pendingSupportText" class="text-slate-500 dark:text-slate-400 text-[11px] md:text-sm mb-3 font-medium px-4">Cần hỗ trợ? Hãy nhắn cho Admin.</p>
-                <a href="https://zalo.me/0917678211" target="_blank" id="pendingZaloBtn" class="mx-auto bg-[#0068ff]/85 dark:bg-[#0068ff]/30 text-white dark:text-[#66a3ff] font-bold py-3 px-8 rounded-xl flex items-center justify-center gap-2 text-sm w-fit hover:scale-105 transition shadow-md"> <i class="fas fa-comment-dots text-lg"></i><span id="pendingZaloBtnTxt">Nhắn Zalo Admin</span> </a>
-              </div>
-            </div>
-            <!-- TRẠNG THÁI 2: ĐỢI ADMIN DUYỆT -->
-            <div id="portalContentManual" class="hidden bg-gradient-to-br from-amber-50 via-white to-orange-50 dark:from-black dark:via-black dark:to-black border border-amber-200 dark:border-amber-500/80 p-6 md:p-8 rounded-3xl flex flex-col items-center text-center mb-6 shadow-sm dark:shadow-[0_0_15px_rgba(245,158,11,0.2)]">
-              <div class="loader-ring amber"><i class="fas fa-hourglass-half"></i></div>
-              <h4 class="font-extrabold text-amber-800 dark:text-amber-400 text-sm md:text-lg uppercase" data-i18n="pending_manual_title">Đơn hàng đang chờ Admin duyệt</h4>
-              <p class="text-amber-700 dark:text-amber-300 text-xs md:text-sm font-bold mt-1 mb-4 max-w-md" data-i18n="pending_manual_desc">Vui lòng nhắn tin cho Admin cùng với biên lai để được kích hoạt sớm nhất.</p>
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full max-w-2xl mb-5">
-                <div class="flex items-center gap-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-amber-800 dark:text-amber-400 text-left"><b class="bg-amber-500 text-white w-[22px] h-[22px] rounded-full flex items-center justify-center shrink-0">1</b><span>Gửi biên lai cho Admin</span></div>
-                <div class="flex items-center gap-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-amber-800 dark:text-amber-400 text-left"><b class="bg-amber-500 text-white w-[22px] h-[22px] rounded-full flex items-center justify-center shrink-0">2</b><span>Admin kiểm tra & duyệt</span></div>
-                <div class="flex items-center gap-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-amber-800 dark:text-amber-400 text-left"><b class="bg-amber-500 text-white w-[22px] h-[22px] rounded-full flex items-center justify-center shrink-0">3</b><span>Nhận link, tự cập nhật</span></div>
-              </div>
-              <div class="flex gap-3 flex-wrap justify-center"><a href="https://zalo.me/0917678211" target="_blank" class="bg-[#0068ff]/85 dark:bg-[#0068ff]/30 text-white dark:text-[#66a3ff] font-bold py-2.5 px-6 rounded-xl flex items-center gap-2 text-sm shadow-md hover:scale-105 transition"><i class="fas fa-comment-dots"></i> Zalo Admin</a> <button type="button" onclick="openWechatModal()" class="bg-[#07C160]/85 dark:bg-[#07C160]/30 text-white dark:text-[#20d877] font-bold py-2.5 px-6 rounded-xl flex items-center gap-2 text-sm shadow-md hover:scale-105 transition"><i class="fab fa-weixin"></i> WeChat</button></div>
-            </div>
-            <!-- TRẠNG THÁI 3: TỪ CHỐI -->
-            <div id="portalContentFailed" class="hidden relative overflow-hidden bg-gradient-to-br from-red-100 via-rose-50 to-red-100 dark:from-red-900/60 dark:via-red-800/40 dark:to-rose-900/60 border border-red-200 dark:border-red-500 p-6 md:p-8 rounded-3xl flex flex-col items-center text-center mb-6 shadow-lg dark:shadow-[0_0_20px_rgba(239,68,68,0.3)]">
-              <div class="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-red-500 to-rose-500"></div>
-              <div class="relative w-20 h-20 flex items-center justify-center rounded-2xl bg-white dark:bg-slate-800 border border-red-200 dark:border-red-900/50 shadow-md mb-5 mx-auto transform rotate-3 hover:rotate-0 transition-transform duration-300"><i class="fas fa-file-circle-xmark text-4xl text-red-500"></i> <span class="absolute -top-2 -right-2 flex h-5 w-5"> <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span> <span class="relative inline-flex rounded-full h-5 w-5 bg-red-500 border-2 border-white dark:border-slate-800 items-center justify-center shadow-sm"> <i class="fas fa-exclamation text-[10px] text-white"></i> </span> </span></div>
-              <h4 class="font-black text-red-800 dark:text-red-400 text-base md:text-xl uppercase tracking-wide" data-i18n="failed_title">Giao dịch bị từ chối</h4>
-              <p class="text-red-600 dark:text-red-400 text-sm md:text-base font-semibold mt-1 mb-5">Hệ thống không thể xác minh thanh toán của bạn.</p>
-              <div class="w-full max-w-sm mx-auto bg-white dark:bg-slate-900 border-2 border-red-100 dark:border-red-900/50 rounded-2xl p-5 shadow-inner mb-6 text-left relative mt-2">
-                <div class="absolute -top-3.5 left-4 bg-gradient-to-r from-red-500 to-rose-500 text-white text-[11px] font-black uppercase px-3 py-1 rounded-lg shadow-sm tracking-wider flex items-center gap-1.5 border border-white dark:border-slate-900"><i class="fas fa-triangle-exclamation"></i> Lý do</div>
-                <span id="failReasonText" class="font-mono text-slate-700 dark:text-slate-300 font-bold text-sm md:text-base block mt-2 whitespace-normal break-words">Chưa nhận được thanh toán</span>
-              </div>
-              <div class="w-full flex flex-col items-center mt-2 pt-5 border-t border-red-200/60 dark:border-red-900/30">
-                <p class="text-slate-600 dark:text-slate-400 text-xs md:text-sm mb-4 font-medium px-4">Đừng lo lắng! Hãy nhắn cho Admin kèm ảnh chụp giao dịch để được hỗ trợ kiểm tra tay.</p>
-                <a href="https://zalo.me/0917678211" target="_blank" class="mx-auto bg-gradient-to-r from-[#0068ff] to-[#0055d4] dark:from-[#0068ff]/30 dark:to-[#0055d4]/30 text-white dark:text-[#66a3ff] font-bold py-3.5 px-8 rounded-xl flex items-center justify-center gap-2 text-sm w-fit hover:scale-105 transition-all shadow-lg shadow-blue-500/30 dark:shadow-none"> <i class="fas fa-comment-dots text-lg"></i> Nhắn Zalo Admin ngay </a>
-              </div>
-            </div>
-            <!-- TRẠNG THÁI LỖI MẠNG KHI MỞ /portal/order/DH... (GIỮ NGUYÊN URL & CHO PHÉP THỬ LẠI) -->
-            <div id="portalContentLoadError" class="hidden bg-slate-50 dark:bg-[#0a0a0a] border border-slate-200 dark:border-white/10 p-6 md:p-8 rounded-3xl flex flex-col items-center text-center mb-5 shadow-sm">
-              <div class="w-14 h-14 rounded-2xl bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 flex items-center justify-center text-2xl mb-3"><i class="fas fa-wifi"></i></div>
-              <h4 id="portalLoadErrorTitle" class="font-extrabold text-slate-800 dark:text-white text-base md:text-lg">Không thể tải thông tin đơn hàng</h4>
-              <p id="portalLoadErrorDesc" class="text-xs md:text-sm text-slate-500 dark:text-slate-400 mt-1 mb-4 max-w-md">Kết nối mạng bị gián đoạn hoặc máy chủ đang bận. Đường dẫn đơn hàng của bạn vẫn được giữ nguyên.</p>
-              <button type="button" onclick="retryPortalOrderLoad()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-6 py-2.5 rounded-xl text-xs md:text-sm shadow-sm transition flex items-center gap-2"> <i class="fas fa-rotate-right"></i><span>Thử lại ngay</span> </button>
-            </div>
+            <!-- Các khối trạng thái đơn hàng (Pending/Manual/Failed/LoadError) được render động bởi JS để HTML gốc trang chủ luôn sạch SEO -->
+            <div id="portalStatusMount"></div>
             <!-- TRẠNG THÁI ĐANG TẢI ĐƠN HÀNG (HIỆN TỨC THÌ KHI F5 PORTAL HOẶC CHUYỂN ĐƠN) -->
             <div id="portalContentLoading" class="hidden py-10 px-4 flex-col items-center justify-center text-center gap-3">
               <div class="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-100 dark:border-indigo-500/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400 text-xl"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i></div>
@@ -471,7 +406,7 @@
             </div>
             <i class="fas fa-rocket text-6xl opacity-80 hidden md:block"></i>
           </div>
-          <div class="flex justify-center gap-1 sm:gap-1.5 mb-6 pkg-filters-wrap p-1.5 rounded-2xl w-fit max-w-full mx-auto overflow-x-auto flex-nowrap pkg-filters backdrop-blur-md"><button onclick="renderPackages('all')" id="ptab-all" class="tab-btn active px-3 sm:px-4 py-2 rounded-xl font-bold text-xs md:text-sm shrink-0 whitespace-nowrap" data-i18n="tab_all">Tất cả</button> <button onclick="renderPackages('travel')" id="ptab-travel" class="tab-btn px-3 sm:px-4 py-2 rounded-xl font-bold text-xs md:text-sm shrink-0 whitespace-nowrap" data-i18n="tab_travel">Du lịch</button> <button onclick="renderPackages('cycle')" id="ptab-cycle" class="tab-btn px-3 sm:px-4 py-2 rounded-xl font-bold text-xs md:text-sm shrink-0 whitespace-nowrap" data-i18n="tab_cycle">Chu kỳ</button> <button onclick="renderPackages('usage')" id="ptab-usage" class="tab-btn px-3 sm:px-4 py-2 rounded-xl font-bold text-xs md:text-sm shrink-0 whitespace-nowrap" data-i18n="tab_usage">Dung lượng</button></div>
+          <div class="flex justify-center gap-1 mb-6 pkg-filters-wrap p-1 rounded-full w-fit max-w-full mx-auto overflow-x-auto flex-nowrap pkg-filters backdrop-blur-md"><button onclick="renderPackages('all')" id="ptab-all" class="tab-btn active px-3 sm:px-3.5 py-1.5 rounded-full font-bold text-xs leading-none shrink-0 whitespace-nowrap" data-i18n="tab_all">Tất cả</button> <button onclick="renderPackages('travel')" id="ptab-travel" class="tab-btn px-3 sm:px-3.5 py-1.5 rounded-full font-bold text-xs leading-none shrink-0 whitespace-nowrap" data-i18n="tab_travel">Du lịch</button> <button onclick="renderPackages('cycle')" id="ptab-cycle" class="tab-btn px-3 sm:px-3.5 py-1.5 rounded-full font-bold text-xs leading-none shrink-0 whitespace-nowrap" data-i18n="tab_cycle">Chu kỳ</button> <button onclick="renderPackages('usage')" id="ptab-usage" class="tab-btn px-3 sm:px-3.5 py-1.5 rounded-full font-bold text-xs leading-none shrink-0 whitespace-nowrap" data-i18n="tab_usage">Dung lượng</button></div>
           <div id="packagesContainerPortal" class="grid md:grid-cols-3 gap-4 md:gap-6 mb-10 w-full"></div>
         </div>
         <div id="p-guide" class="portal-tab-content w-full">
@@ -494,7 +429,8 @@
       </div>
       <div id="view-store" class="view-section active mb-24 md:mb-20 w-full">
         <div class="text-center mb-4 mt-2 md:mt-3 px-2 w-full">
-          <h1 id="storeHeroTitle" class="text-3xl md:text-5xl font-extrabold mb-2.5 text-slate-800 dark:text-slate-100 leading-tight" data-i18n="hero_title">Chặn thì vượt. <span class="text-indigo-600 dark:text-indigo-400">Lướt mượt như gió.</span></h1>
+          <h1 id="storeHeroTitle" class="text-2xl sm:text-3xl md:text-5xl font-extrabold mb-2 text-slate-800 dark:text-slate-100 leading-tight" data-i18n="hero_title">Dịch Vụ VPN Tốc Độ Cao iOS, Android, PC – Kích Hoạt Tự Động</h1>
+          <p id="storeHeroSlogan" class="text-sm sm:text-base md:text-xl font-extrabold text-indigo-600 dark:text-indigo-400 mb-1.5" data-i18n="hero_slogan">Chặn thì vượt. Lướt mượt như gió.</p>
           <p class="text-xs md:text-base text-slate-600 dark:text-slate-400 font-medium mb-3" data-i18n="hero_desc">Hệ thống VPN tự động hóa 100%. Nhận Link VPN chỉ trong <b class="text-indigo-600 dark:text-indigo-400 font-black">5 phút</b> không cần đợi Admin duyệt.</p>
           <div class="dock-wrapper" id="dockWrapper">
             <div class="dock-marquee" id="dockMarquee"></div>
@@ -527,7 +463,7 @@
           </div>
         </div>
         <h2 id="storePackagesHeading" class="text-xl md:text-2xl font-extrabold text-center mb-4 text-slate-800 dark:text-slate-100">Bảng giá gói VPN tốc độ cao</h2>
-        <div class="flex justify-center gap-1 sm:gap-1.5 mb-6 pkg-filters-wrap p-1.5 rounded-2xl w-fit max-w-full mx-auto overflow-x-auto flex-nowrap pkg-filters backdrop-blur-md"><button onclick="renderPackages('all')" id="htab-all" class="tab-btn active px-3 sm:px-4 py-2 rounded-xl font-bold text-xs md:text-sm shrink-0 whitespace-nowrap" data-i18n="tab_all">Tất cả</button> <button onclick="renderPackages('travel')" id="htab-travel" class="tab-btn px-3 sm:px-4 py-2 rounded-xl font-bold text-xs md:text-sm shrink-0 whitespace-nowrap" data-i18n="tab_travel">Du lịch</button> <button onclick="renderPackages('cycle')" id="htab-cycle" class="tab-btn px-3 sm:px-4 py-2 rounded-xl font-bold text-xs md:text-sm shrink-0 whitespace-nowrap" data-i18n="tab_cycle">Chu kỳ</button> <button onclick="renderPackages('usage')" id="htab-usage" class="tab-btn px-3 sm:px-4 py-2 rounded-xl font-bold text-xs md:text-sm shrink-0 whitespace-nowrap" data-i18n="tab_usage">Dung lượng</button></div>
+        <div class="flex justify-center gap-1 mb-6 pkg-filters-wrap p-1 rounded-full w-fit max-w-full mx-auto overflow-x-auto flex-nowrap pkg-filters backdrop-blur-md"><button onclick="renderPackages('all')" id="htab-all" class="tab-btn active px-3 sm:px-3.5 py-1.5 rounded-full font-bold text-xs leading-none shrink-0 whitespace-nowrap" data-i18n="tab_all">Tất cả</button> <button onclick="renderPackages('travel')" id="htab-travel" class="tab-btn px-3 sm:px-3.5 py-1.5 rounded-full font-bold text-xs leading-none shrink-0 whitespace-nowrap" data-i18n="tab_travel">Du lịch</button> <button onclick="renderPackages('cycle')" id="htab-cycle" class="tab-btn px-3 sm:px-3.5 py-1.5 rounded-full font-bold text-xs leading-none shrink-0 whitespace-nowrap" data-i18n="tab_cycle">Chu kỳ</button> <button onclick="renderPackages('usage')" id="htab-usage" class="tab-btn px-3 sm:px-3.5 py-1.5 rounded-full font-bold text-xs leading-none shrink-0 whitespace-nowrap" data-i18n="tab_usage">Dung lượng</button></div>
         <div id="packagesContainerHome" class="grid md:grid-cols-3 gap-4 md:gap-6 mb-10 w-full"></div>
         <div id="checkoutSection" class="hidden mt-6 scroll-mt-24 w-full">
           <div class="text-center mb-6">
@@ -599,7 +535,7 @@
           <div class="max-w-4xl mx-auto space-y-5">
             <div class="text-center space-y-2">
               <h2 id="seoGuideHeading" class="text-lg md:text-2xl font-extrabold text-slate-800 dark:text-slate-100">VPN tốc độ cao cho iOS, Android, Windows &amp; macOS – Kích hoạt tự động</h2>
-              <p class="text-xs md:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">Hạ tầng <strong>VPNTrinhHg</strong> sử dụng các giao thức hiện đại (VLESS, Trojan, Shadowsocks, VMess) tối ưu độ trễ thấp và băng thông lên tới 3Gbps cho mạng 4G/5G và Wi-Fi tại Việt Nam, Trung Quốc và quốc tế. Phù hợp nhu cầu xem TikTok mượt, dùng Facebook, YouTube 4K, làm việc từ xa và công tác nước ngoài ổn định.</p>
+              <p class="text-xs md:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">Hạ tầng <strong>VPNTrinhHg</strong> sử dụng các giao thức VLESS, Hysteria2,… dễ tương thích với các app VPN và ổn định, tối ưu độ trễ thấp với băng thông lên tới 3Gbps cho mạng 4G/5G và Wi-Fi tại Trung Quốc.</p>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-left">
               <div class="p-4 rounded-2xl bg-slate-50 dark:bg-[#121318] border border-slate-200/80 dark:border-white/10">
@@ -608,24 +544,41 @@
               </div>
               <div class="p-4 rounded-2xl bg-slate-50 dark:bg-[#121318] border border-slate-200/80 dark:border-white/10">
                 <h3 class="font-extrabold text-sm text-indigo-700 dark:text-indigo-400 mb-1">2. Thanh toán VietQR tự động</h3>
-                <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">Quét mã QR ngân hàng Việt Nam duyệt tự động 24/24 trong vài giây, hỗ trợ Alipay và WeChat Pay cho khách quốc tế.</p>
+                <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">Quét mã QR ngân hàng Việt Nam duyệt tự động 24/24 trong vài giây, hỗ trợ thanh toán Alipay và Weixin linh hoạt theo nhu cầu cho khách.</p>
               </div>
               <div class="p-4 rounded-2xl bg-slate-50 dark:bg-[#121318] border border-slate-200/80 dark:border-white/10">
                 <h3 class="font-extrabold text-sm text-indigo-700 dark:text-indigo-400 mb-1">3. Nhập Link Sub 1 chạm</h3>
                 <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">Tải Shadowrocket, Hiddify, FlClash, Karing hoặc v2rayN rồi bấm nút nhập trực tiếp hoặc quét mã QR trên Portal đơn hàng.</p>
               </div>
             </div>
-            <div class="flex flex-wrap items-center justify-center gap-2 pt-1 text-xs font-bold">
-              <span class="text-slate-500 dark:text-slate-400">Xem hướng dẫn theo thiết bị:</span>
-              <a href="/portal/guide/ios" onclick="if(window.router){event.preventDefault();window.router.navigate('/portal/guide/ios');}" class="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition">Hướng dẫn iOS (Shadowrocket)</a>
-              <a href="/portal/guide/android" onclick="if(window.router){event.preventDefault();window.router.navigate('/portal/guide/android');}" class="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition">Hướng dẫn Android (Hiddify)</a>
-              <a href="/portal/guide/windows" onclick="if(window.router){event.preventDefault();window.router.navigate('/portal/guide/windows');}" class="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition">Hướng dẫn Windows (v2rayN)</a>
-              <a href="/portal/guide/macos" onclick="if(window.router){event.preventDefault();window.router.navigate('/portal/guide/macos');}" class="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition">Hướng dẫn macOS (FlClash)</a>
+            <div id="seoDeviceGuideLinks" class="flex flex-wrap md:flex-nowrap items-center justify-center gap-2 pt-1 text-xs font-bold overflow-x-auto">
+              <span class="text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">Xem hướng dẫn theo thiết bị:</span>
+              <a href="/portal/guide/android" onclick="if(window.router){event.preventDefault();window.router.navigate('/portal/guide/android');}" class="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition whitespace-nowrap shrink-0">Hướng dẫn Android</a>
+              <a href="/portal/guide/ios" onclick="if(window.router){event.preventDefault();window.router.navigate('/portal/guide/ios');}" class="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition whitespace-nowrap shrink-0">Hướng dẫn iOS</a>
+              <a href="/portal/guide/windows" onclick="if(window.router){event.preventDefault();window.router.navigate('/portal/guide/windows');}" class="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition whitespace-nowrap shrink-0">Hướng dẫn Windows</a>
+              <a href="/portal/guide/macos" onclick="if(window.router){event.preventDefault();window.router.navigate('/portal/guide/macos');}" class="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition whitespace-nowrap shrink-0">Hướng dẫn macOS</a>
             </div>
           </div>
         </section>
         <h2 class="text-xl font-extrabold text-center mt-12 mb-6 text-slate-800 dark:text-slate-200" data-i18n="faq_title">Câu hỏi thường gặp (FAQ)</h2>
-        <div id="faqStoreContainer" class="space-y-3"></div>
+        <div id="faqStoreContainer" class="space-y-3">
+          <details class="bg-white dark:bg-[#0a0a0a] rounded-2xl shadow-sm border border-slate-100 dark:border-white/10 group w-full transition-all">
+            <summary class="font-bold text-indigo-700 dark:text-indigo-300 text-sm flex justify-between items-center outline-none p-4 md:p-5 select-none cursor-pointer"><span>Làm sao lấy Link cài đặt sau khi mua?</span><span class="transition group-open:rotate-180 text-slate-400 dark:text-slate-500"><i class="fas fa-chevron-down"></i></span></summary>
+            <div class="px-4 pb-4 md:px-5 md:pb-5"><p class="text-slate-600 dark:text-slate-200 text-xs font-medium leading-relaxed">Nhập Mã đơn hàng (DH...) vào thanh tìm kiếm trên cùng hoặc mở trực tiếp đường dẫn Cổng Đơn Hàng trong email kích hoạt được gửi sau khoảng 5 phút.</p></div>
+          </details>
+          <details class="bg-white dark:bg-[#0a0a0a] rounded-2xl shadow-sm border border-slate-100 dark:border-white/10 group w-full transition-all">
+            <summary class="font-bold text-indigo-700 dark:text-indigo-300 text-sm flex justify-between items-center outline-none p-4 md:p-5 select-none cursor-pointer"><span>VPN này có dùng được ổn định ở Trung Quốc không?</span><span class="transition group-open:rotate-180 text-slate-400 dark:text-slate-500"><i class="fas fa-chevron-down"></i></span></summary>
+            <div class="px-4 pb-4 md:px-5 md:pb-5"><p class="text-slate-600 dark:text-slate-200 text-xs font-medium leading-relaxed">Có. Hệ thống dùng giao thức VLESS, Hysteria2 tối ưu riêng cho mạng 4G/5G và Wi-Fi tại Trung Quốc để truy cập TikTok, Facebook, Messenger, Instagram, Telegram, Zalo, YouTube mượt mà.</p></div>
+          </details>
+          <details class="bg-white dark:bg-[#0a0a0a] rounded-2xl shadow-sm border border-slate-100 dark:border-white/10 group w-full transition-all">
+            <summary class="font-bold text-indigo-700 dark:text-indigo-300 text-sm flex justify-between items-center outline-none p-4 md:p-5 select-none cursor-pointer"><span>Có những phương thức thanh toán nào?</span><span class="transition group-open:rotate-180 text-slate-400 dark:text-slate-500"><i class="fas fa-chevron-down"></i></span></summary>
+            <div class="px-4 pb-4 md:px-5 md:pb-5"><p class="text-slate-600 dark:text-slate-200 text-xs font-medium leading-relaxed">Hỗ trợ chuyển khoản ngân hàng Việt Nam (VietQR tự động 24/24), Alipay và Weixin.</p></div>
+          </details>
+          <details class="bg-white dark:bg-[#0a0a0a] rounded-2xl shadow-sm border border-slate-100 dark:border-white/10 group w-full transition-all">
+            <summary class="font-bold text-indigo-700 dark:text-indigo-300 text-sm flex justify-between items-center outline-none p-4 md:p-5 select-none cursor-pointer"><span>Đổi điện thoại hoặc máy tính mới có dùng tiếp được không?</span><span class="transition group-open:rotate-180 text-slate-400 dark:text-slate-500"><i class="fas fa-chevron-down"></i></span></summary>
+            <div class="px-4 pb-4 md:px-5 md:pb-5"><p class="text-slate-600 dark:text-slate-200 text-xs font-medium leading-relaxed">Có. Bạn chỉ cần tra cứu lại Mã đơn hàng trên website để lấy link hoặc quét mã QR cài đặt lại trên máy mới.</p></div>
+          </details>
+        </div>
       </div>
       <div id="view-policy" class="view-section mb-24 md:mb-20 w-full">
         <div class="bg-white dark:bg-[#0a0a0a] p-5 md:p-8 rounded-3xl border border-slate-200 dark:border-white/10 shadow-sm w-full">
@@ -643,27 +596,16 @@
           <div class="max-w-4xl space-y-8">
             <section id="policy-terms" class="scroll-mt-24 pt-2">
               <h2 class="text-lg md:text-xl font-extrabold text-indigo-700 dark:text-indigo-400 mb-3 pb-2 border-b border-slate-100 dark:border-white/10 flex items-center gap-2"><i class="fas fa-shield-halved text-indigo-500"></i>1. Chính sách sử dụng dịch vụ</h2>
-              <div id="policyBodyTerms" class="text-xs md:text-sm text-slate-600 dark:text-slate-300 leading-relaxed font-medium space-y-2.5"></div>
+              <div id="policyBodyTerms" class="text-xs md:text-sm text-slate-600 dark:text-slate-300 leading-relaxed font-medium space-y-2.5"><p>Quý khách sử dụng dịch vụ VPN vui lòng tuân thủ quy định pháp luật nước sở tại, không sử dụng dịch vụ vào các mục đích vi phạm pháp luật.</p></div>
             </section>
             <section id="policy-disclaimer" class="scroll-mt-24 pt-2">
               <h2 class="text-lg md:text-xl font-extrabold text-indigo-700 dark:text-indigo-400 mb-3 pb-2 border-b border-slate-100 dark:border-white/10 flex items-center gap-2"><i class="fas fa-scale-balanced text-indigo-500"></i>2. Miễn trừ trách nhiệm pháp lý</h2>
-              <div id="policyBodyDisclaimer" class="text-xs md:text-sm text-slate-600 dark:text-slate-300 leading-relaxed font-medium space-y-2.5"></div>
+              <div id="policyBodyDisclaimer" class="text-xs md:text-sm text-slate-600 dark:text-slate-300 leading-relaxed font-medium space-y-2.5"><p>Chúng tôi chỉ cung cấp giải pháp mạng kỹ thuật. Khách hàng chịu toàn bộ trách nhiệm về các hoạt động và nội dung truy cập cá nhân.</p></div>
             </section>
             <section id="policy-refund" class="scroll-mt-24 pt-2">
               <h2 class="text-lg md:text-xl font-extrabold text-indigo-700 dark:text-indigo-400 mb-3 pb-2 border-b border-slate-100 dark:border-white/10 flex items-center gap-2"><i class="fas fa-hand-holding-dollar text-indigo-500"></i>3. Quy định hoàn tiền</h2>
-              <div id="policyBodyRefund" class="text-xs md:text-sm text-slate-600 dark:text-slate-300 leading-relaxed font-medium space-y-2.5"></div>
+              <div id="policyBodyRefund" class="text-xs md:text-sm text-slate-600 dark:text-slate-300 leading-relaxed font-medium space-y-2.5"><p>Website không áp dụng chính sách hoàn tiền cho các đơn hàng đã thanh toán và kích hoạt thành công. Quý khách vui lòng lưu ý và cân nhắc trước khi thanh toán.</p></div>
             </section>
-          </div>
-        </div>
-      </div>
-      <div id="view-notfound" class="view-section mb-24 md:mb-20 w-full">
-        <div class="max-w-xl mx-auto bg-white dark:bg-[#0a0a0a] p-6 md:p-10 rounded-3xl border border-slate-200 dark:border-white/10 shadow-sm text-center space-y-4">
-          <div class="w-16 h-16 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto text-3xl font-black">404</div>
-          <h2 id="notFoundHeading" class="text-2xl md:text-3xl font-extrabold text-slate-800 dark:text-white">Không tìm thấy trang</h2>
-          <p class="text-xs md:text-sm text-slate-500 dark:text-slate-400 leading-relaxed">Đường dẫn bạn truy cập không tồn tại hoặc đã được di chuyển. Vui lòng quay lại trang chủ để xem bảng giá gói VPN hoặc tra cứu đơn hàng.</p>
-          <div class="flex flex-wrap items-center justify-center gap-2.5 pt-2">
-            <a href="/" onclick="if(window.router){event.preventDefault();window.router.navigate('/');}" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-5 py-2.5 rounded-xl text-xs md:text-sm transition shadow-sm">Về trang chủ</a>
-            <a href="/portal/guide" onclick="if(window.router){event.preventDefault();window.router.navigate('/portal/guide');}" class="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold px-5 py-2.5 rounded-xl text-xs md:text-sm transition">Xem hướng dẫn</a>
           </div>
         </div>
       </div>

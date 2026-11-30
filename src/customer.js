@@ -157,7 +157,8 @@ const i18n = {
     tab_p_store: "Cửa hàng",
     tab_p_guide: "Hướng dẫn",
     btn_install_app: "Cài App",
-    hero_title: "Chặn thì vượt. <span class='text-indigo-600 dark:text-indigo-400'>Lướt mượt như gió.</span>",
+    hero_title: "Dịch Vụ VPN Tốc Độ Cao iOS, Android, PC – Kích Hoạt Tự Động",
+    hero_slogan: "Chặn thì vượt. Lướt mượt như gió.",
     hero_desc: "Hệ thống VPN tự động hóa 100%. Nhận Link VPN chỉ trong <b class='text-indigo-600 dark:text-indigo-400 font-black'>5 phút</b> không cần đợi Admin duyệt.",
     feat_1: "Mở khóa mọi nền tảng",
     feat_1_desc: "Truy cập mượt mà Facebook, TikTok, Netflix xuyên quốc gia mà không gặp rào cản địa lý.",
@@ -2193,13 +2194,13 @@ async function changeLanguage(val) {
     renderCheckoutPackageSummary(rawPkg, currentPackage);
     calculateTotal();
   }
-  $('pendingWaitText').innerText = i18n[lang].pending_wait;
-  $('pendingTimeoutTitle').innerText = i18n[lang].pending_timeout;
-  $('pendingTimeoutDesc').innerText = i18n[lang].pending_timeout_desc;
-  $('pendingSupportText').innerText = i18n[lang].pending_support_text;
-  $('pendingZaloBtnTxt').innerText = i18n[lang].pending_zalo_btn;
-  $('securityAlertTitle').innerText = i18n[lang].security_alert;
-  $('securityAlertDesc').innerHTML = i18n[lang].security_desc;
+  if ($('pendingWaitText')) $('pendingWaitText').innerText = i18n[lang].pending_wait;
+  if ($('pendingTimeoutTitle')) $('pendingTimeoutTitle').innerText = i18n[lang].pending_timeout;
+  if ($('pendingTimeoutDesc')) $('pendingTimeoutDesc').innerText = i18n[lang].pending_timeout_desc;
+  if ($('pendingSupportText')) $('pendingSupportText').innerText = i18n[lang].pending_support_text;
+  if ($('pendingZaloBtnTxt')) $('pendingZaloBtnTxt').innerText = i18n[lang].pending_zalo_btn;
+  if ($('securityAlertTitle')) $('securityAlertTitle').innerText = i18n[lang].security_alert;
+  if ($('securityAlertDesc')) $('securityAlertDesc').innerHTML = i18n[lang].security_desc;
   if (oCache) updatePortalInfo(oCache);
   window.scrollTo(0, cy);
   await applyLangSafe(nextLang);
@@ -2224,17 +2225,17 @@ async function changeLanguage(val) {
 }
 
 const DEFAULT_FAQS_STATIC = [{
-  q: "Làm sao lấy Link cài đặt?",
-  a: "Nhập Mã Đơn hoặc Email vào thanh tìm kiếm trên cùng."
+  q: "Làm sao lấy Link cài đặt sau khi mua?",
+  a: "Nhập Mã đơn hàng (DH...) vào thanh tìm kiếm trên cùng hoặc mở trực tiếp đường dẫn Cổng Đơn Hàng trong email kích hoạt được gửi sau khoảng 5 phút."
 }, {
-  q: "VPN hỗ trợ những app nào?",
-  a: "TikTok, Facebook, Messenger, Instagram, Telegram, Zalo, YouTube... Nhắn Admin để test."
+  q: "VPN này có dùng được ổn định ở Trung Quốc không?",
+  a: "Có. Hệ thống dùng giao thức VLESS, Hysteria2 tối ưu riêng cho mạng 4G/5G và Wi-Fi tại Trung Quốc để truy cập TikTok, Facebook, Messenger, Instagram, Telegram, Zalo, YouTube mượt mà."
 }, {
   q: "Có những phương thức thanh toán nào?",
-  a: "Ngân hàng VN (VietQR), Alipay, Weixin."
+  a: "Hỗ trợ chuyển khoản ngân hàng Việt Nam (VietQR tự động 24/24), Alipay và Weixin."
 }, {
-  q: "Đổi máy có dùng tiếp được không?",
-  a: "Có. Tra cứu lại Mã Đơn trên web."
+  q: "Đổi điện thoại hoặc máy tính mới có dùng tiếp được không?",
+  a: "Có. Bạn chỉ cần tra cứu lại Mã đơn hàng trên website để lấy link hoặc quét mã QR cài đặt lại trên máy mới."
 }, {
   q: "Hoàn tiền",
   a: "Website không áp dụng hoàn tiền cho đơn hàng đã mua, khách hàng vui lòng chú ý và cân nhắc khi thanh toán."
@@ -4422,7 +4423,101 @@ function maskLink(v) {
   return v;
 }
 
+function ensurePortalStatusDom() {
+  if (typeof document === 'undefined') return;
+  const mount = $('portalStatusMount');
+  if (!mount || $('portalContentPending')) return;
+  mount.innerHTML = `
+    <div id="portalContentPending" class="hidden bg-gradient-to-br from-indigo-50 via-white to-purple-50 dark:from-[#1E293B] dark:via-[#1E293B] dark:to-[#1E293B] border border-indigo-200 dark:border-indigo-500/50 p-5 md:p-7 rounded-2xl flex flex-col items-center text-center mb-5 shadow-sm dark:shadow-[0_0_15px_rgba(99,102,241,0.15)]">
+      <div id="pendingActiveState" class="w-full">
+        <div class="loader-ring"><i class="fas fa-shield-halved"></i></div>
+        <h4 id="pendingTitleUI" class="font-extrabold text-indigo-800 dark:text-indigo-400 text-sm md:text-lg uppercase">Đang kiểm tra giao dịch...</h4>
+        <div class="countdown-wrap my-4">
+          <span id="countdownTimer" class="font-mono text-4xl md:text-6xl font-black text-indigo-600 dark:text-indigo-400 bg-white dark:bg-slate-900 px-6 py-2 md:py-3 rounded-2xl shadow-inner border-2 border-indigo-100 dark:border-slate-700">05:00</span>
+          <div class="w-full max-w-xs mx-auto h-2 bg-indigo-100 dark:bg-slate-700 rounded-full overflow-hidden mt-3 mb-3">
+            <div id="pendingBar" class="h-full bg-gradient-to-r from-indigo-500 to-purple-500 rounded-full transition-all duration-1000" style="width:100%"></div>
+          </div>
+        </div>
+        <p id="pendingWaitText" class="text-indigo-700 dark:text-indigo-300 text-sm md:text-base font-bold mb-1">Hệ thống xử lý tự động, vui lòng đợi trong ít phút.</p>
+        <div class="dots text-indigo-400 dark:text-indigo-500 text-xl leading-none"><span>•</span><span>•</span><span>•</span></div>
+      </div>
+      <div id="pendingTimeoutState" class="hidden w-full mb-2">
+        <div class="flex flex-col items-center">
+          <div class="relative w-16 h-16 flex items-center justify-center rounded-full bg-orange-100 dark:bg-orange-900/30 border-4 border-white dark:border-slate-800 shadow-sm mb-4 mx-auto"><i class="fas fa-clock-rotate-left text-3xl text-orange-500 dark:text-orange-400"></i> <span class="absolute -top-1 -right-1 flex h-4 w-4"> <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75"></span> <span class="relative inline-flex rounded-full h-4 w-4 bg-orange-500 border-2 border-white dark:border-slate-800"></span> </span></div>
+          <h4 id="pendingTimeoutTitle" class="font-extrabold text-orange-700 dark:text-orange-400 text-sm md:text-lg uppercase">Chưa nhận được thanh toán</h4>
+          <p id="pendingTimeoutDesc" class="text-orange-600 dark:text-orange-300 text-sm md:text-base font-bold mt-1 mb-4">Đã quá thời gian tự động duyệt. Bạn đã chuyển khoản chưa?</p>
+          <div class="w-full max-w-md mx-auto bg-white/80 dark:bg-black border border-orange-200 dark:border-orange-500/50 rounded-2xl px-4 py-3 shadow-sm text-left">
+            <div class="flex items-start gap-3">
+              <i class="fas fa-circle-info text-orange-400 mt-0.5"></i>
+              <p class="text-orange-800 dark:text-orange-300 text-xs md:text-sm font-medium">Nếu bạn đã chuyển khoản, hệ thống có thể đang xử lý chậm. Vui lòng gửi biên lai cho Admin để được duyệt tay nhanh chóng.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="w-full flex flex-col items-center mt-3 border-t border-indigo-100 dark:border-slate-700 pt-4">
+        <p id="pendingSupportText" class="text-slate-500 dark:text-slate-400 text-[11px] md:text-sm mb-3 font-medium px-4">Cần hỗ trợ? Hãy nhắn cho Admin.</p>
+        <a href="https://zalo.me/0917678211" target="_blank" id="pendingZaloBtn" class="mx-auto bg-[#0068ff]/85 dark:bg-[#0068ff]/30 text-white dark:text-[#66a3ff] font-bold py-3 px-8 rounded-xl flex items-center justify-center gap-2 text-sm w-fit hover:scale-105 transition shadow-md"> <i class="fas fa-comment-dots text-lg"></i><span id="pendingZaloBtnTxt">Nhắn Zalo Admin</span> </a>
+      </div>
+    </div>
+    <div id="portalContentManual" class="hidden bg-gradient-to-br from-amber-50 via-white to-orange-50 dark:from-black dark:via-black dark:to-black border border-amber-200 dark:border-amber-500/80 p-6 md:p-8 rounded-3xl flex flex-col items-center text-center mb-6 shadow-sm dark:shadow-[0_0_15px_rgba(245,158,11,0.2)]">
+      <div class="loader-ring amber"><i class="fas fa-hourglass-half"></i></div>
+      <h4 class="font-extrabold text-amber-800 dark:text-amber-400 text-sm md:text-lg uppercase" data-i18n="pending_manual_title">Đơn hàng đang chờ Admin duyệt</h4>
+      <p class="text-amber-700 dark:text-amber-300 text-xs md:text-sm font-bold mt-1 mb-4 max-w-md" data-i18n="pending_manual_desc">Vui lòng nhắn tin cho Admin cùng với biên lai để được kích hoạt sớm nhất.</p>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full max-w-2xl mb-5">
+        <div class="flex items-center gap-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-amber-800 dark:text-amber-400 text-left"><b class="bg-amber-500 text-white w-[22px] h-[22px] rounded-full flex items-center justify-center shrink-0">1</b><span>Gửi biên lai cho Admin</span></div>
+        <div class="flex items-center gap-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-amber-800 dark:text-amber-400 text-left"><b class="bg-amber-500 text-white w-[22px] h-[22px] rounded-full flex items-center justify-center shrink-0">2</b><span>Admin kiểm tra & duyệt</span></div>
+        <div class="flex items-center gap-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-amber-800 dark:text-amber-400 text-left"><b class="bg-amber-500 text-white w-[22px] h-[22px] rounded-full flex items-center justify-center shrink-0">3</b><span>Nhận link, tự cập nhật</span></div>
+      </div>
+      <div class="flex gap-3 flex-wrap justify-center"><a href="https://zalo.me/0917678211" target="_blank" class="bg-[#0068ff]/85 dark:bg-[#0068ff]/30 text-white dark:text-[#66a3ff] font-bold py-2.5 px-6 rounded-xl flex items-center gap-2 text-sm shadow-md hover:scale-105 transition"><i class="fas fa-comment-dots"></i> Zalo Admin</a> <button type="button" onclick="openWechatModal()" class="bg-[#07C160]/85 dark:bg-[#07C160]/30 text-white dark:text-[#20d877] font-bold py-2.5 px-6 rounded-xl flex items-center gap-2 text-sm shadow-md hover:scale-105 transition"><i class="fab fa-weixin"></i> WeChat</button></div>
+    </div>
+    <div id="portalContentFailed" class="hidden relative overflow-hidden bg-gradient-to-br from-red-100 via-rose-50 to-red-100 dark:from-red-900/60 dark:via-red-800/40 dark:to-rose-900/60 border border-red-200 dark:border-red-500 p-6 md:p-8 rounded-3xl flex flex-col items-center text-center mb-6 shadow-lg dark:shadow-[0_0_20px_rgba(239,68,68,0.3)]">
+      <div class="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-red-500 to-rose-500"></div>
+      <div class="relative w-20 h-20 flex items-center justify-center rounded-2xl bg-white dark:bg-slate-800 border border-red-200 dark:border-red-900/50 shadow-md mb-5 mx-auto transform rotate-3 hover:rotate-0 transition-transform duration-300"><i class="fas fa-file-circle-xmark text-4xl text-red-500"></i> <span class="absolute -top-2 -right-2 flex h-5 w-5"> <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span> <span class="relative inline-flex rounded-full h-5 w-5 bg-red-500 border-2 border-white dark:border-slate-800 items-center justify-center shadow-sm"> <i class="fas fa-exclamation text-[10px] text-white"></i> </span> </span></div>
+      <h4 class="font-black text-red-800 dark:text-red-400 text-base md:text-xl uppercase tracking-wide" data-i18n="failed_title">Giao dịch bị từ chối</h4>
+      <p class="text-red-600 dark:text-red-400 text-sm md:text-base font-semibold mt-1 mb-5">Hệ thống không thể xác minh thanh toán của bạn.</p>
+      <div class="w-full max-w-sm mx-auto bg-white dark:bg-slate-900 border-2 border-red-100 dark:border-red-900/50 rounded-2xl p-5 shadow-inner mb-6 text-left relative mt-2">
+        <div class="absolute -top-3.5 left-4 bg-gradient-to-r from-red-500 to-rose-500 text-white text-[11px] font-black uppercase px-3 py-1 rounded-lg shadow-sm tracking-wider flex items-center gap-1.5 border border-white dark:border-slate-900"><i class="fas fa-triangle-exclamation"></i> Lý do</div>
+        <span id="failReasonText" class="font-mono text-slate-700 dark:text-slate-300 font-bold text-sm md:text-base block mt-2 whitespace-normal break-words">Chưa nhận được thanh toán</span>
+      </div>
+      <div class="w-full flex flex-col items-center mt-2 pt-5 border-t border-red-200/60 dark:border-red-900/30">
+        <p class="text-slate-600 dark:text-slate-400 text-xs md:text-sm mb-4 font-medium px-4">Đừng lo lắng! Hãy nhắn cho Admin kèm ảnh chụp giao dịch để được hỗ trợ kiểm tra tay.</p>
+        <a href="https://zalo.me/0917678211" target="_blank" class="mx-auto bg-gradient-to-r from-[#0068ff] to-[#0055d4] dark:from-[#0068ff]/30 dark:to-[#0055d4]/30 text-white dark:text-[#66a3ff] font-bold py-3.5 px-8 rounded-xl flex items-center justify-center gap-2 text-sm w-fit hover:scale-105 transition-all shadow-lg shadow-blue-500/30 dark:shadow-none"> <i class="fas fa-comment-dots text-lg"></i> Nhắn Zalo Admin ngay </a>
+      </div>
+    </div>
+    <div id="portalContentLoadError" class="hidden bg-slate-50 dark:bg-[#0a0a0a] border border-slate-200 dark:border-white/10 p-6 md:p-8 rounded-3xl flex flex-col items-center text-center mb-5 shadow-sm">
+      <div class="w-14 h-14 rounded-2xl bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 flex items-center justify-center text-2xl mb-3"><i class="fas fa-wifi"></i></div>
+      <h4 id="portalLoadErrorTitle" class="font-extrabold text-slate-800 dark:text-white text-base md:text-lg">Không thể tải thông tin đơn hàng</h4>
+      <p id="portalLoadErrorDesc" class="text-xs md:text-sm text-slate-500 dark:text-slate-400 mt-1 mb-4 max-w-md">Kết nối mạng bị gián đoạn hoặc máy chủ đang bận. Đường dẫn đơn hàng của bạn vẫn được giữ nguyên.</p>
+      <button type="button" onclick="retryPortalOrderLoad()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-6 py-2.5 rounded-xl text-xs md:text-sm shadow-sm transition flex items-center gap-2"> <i class="fas fa-rotate-right"></i><span>Thử lại ngay</span> </button>
+    </div>
+  `;
+}
+
+function ensureNotFoundView() {
+  if (typeof document === 'undefined') return null;
+  let nf = $('view-notfound');
+  if (nf) return nf;
+  const main = $('mainContent');
+  if (!main) return null;
+  nf = document.createElement('div');
+  nf.id = 'view-notfound';
+  nf.className = 'view-section mb-24 md:mb-20 w-full';
+  nf.innerHTML = `
+    <div class="max-w-xl mx-auto bg-white dark:bg-[#0a0a0a] p-6 md:p-10 rounded-3xl border border-slate-200 dark:border-white/10 shadow-sm text-center space-y-4">
+      <div class="w-16 h-16 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto text-3xl font-black">404</div>
+      <h2 id="notFoundHeading" class="text-2xl md:text-3xl font-extrabold text-slate-800 dark:text-white">Không tìm thấy trang</h2>
+      <p class="text-xs md:text-sm text-slate-500 dark:text-slate-400 leading-relaxed">Đường dẫn bạn truy cập không tồn tại hoặc đã được di chuyển. Vui lòng quay lại trang chủ để xem bảng giá gói VPN hoặc tra cứu đơn hàng.</p>
+      <div class="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+        <a href="/" onclick="if(window.router){event.preventDefault();window.router.navigate('/');}" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-5 py-2.5 rounded-xl text-xs md:text-sm transition shadow-sm">Về trang chủ</a>
+        <a href="/portal/guide" onclick="if(window.router){event.preventDefault();window.router.navigate('/portal/guide');}" class="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold px-5 py-2.5 rounded-xl text-xs md:text-sm transition">Xem hướng dẫn</a>
+      </div>
+    </div>`;
+  main.appendChild(nf);
+  return nf;
+}
+
 function updatePortalInfo(o) {
+  ensurePortalStatusDom();
   oCache = o;
   skew = (o.serverTime || Date.now()) - Date.now();
   const L = i18n[lang];
@@ -4593,16 +4688,21 @@ function getEffectiveSubLink(o, optIndex) {
   };
 }
 
+function isPortalOrderExpired(o) {
+  if (!o) return false;
+  if (/vĩnh viễn|lifetime|永久/i.test(o.expDate || '')) return false;
+  const mm = String(o.expDate || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (!mm) return false;
+  return Date.now() + skew >= Date.UTC(+mm[3], mm[2] - 1, +mm[1]) - 7 * 36e5;
+}
+
 function fillDashboard(o) {
   const L = i18n[lang];
   $('displayOrderId').innerText = o.id;
   $('displayEmail').innerText = o.email || '—';
   $('displayPkg').innerText = pkgLine(o);
   $('displayExp').innerText = o.expDate || L.unknown;
-  const life = /vĩnh viễn|lifetime|永久/i.test(o.expDate || '');
-  let exp = false;
-  const mm = String(o.expDate || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-  if (!life && mm) exp = Date.now() + skew >= Date.UTC(+mm[3], mm[2] - 1, +mm[1]) - 7 * 36e5;
+  const exp = isPortalOrderExpired(o);
   $('displayStatus').innerText = exp ? L.expired_lbl : L.active;
   $('displayStatus').className = 'text-[9px] md:text-[10px] font-black px-2 py-0.5 rounded uppercase whitespace-nowrap ' + (exp ? 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400' : 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400');
   let ut = L.upg_none, uc = 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400';
@@ -4754,14 +4854,21 @@ function fillDashboard(o) {
     }
   });
   const cd = localStorage.getItem('data_req_' + o.id), btn = $('btnRequestData');
-  if (cd && Date.now() - parseInt(cd) < 300000) {
+  if (exp) {
+    btn.innerHTML = `<i class="fas fa-chart-pie mr-1.5"></i><span>${L.btn_check_data}</span>`;
+    btn.disabled = true;
+    btn.title = L.expired_lbl || 'Hết hạn';
+    btn.classList.add('opacity-50', 'grayscale', 'cursor-not-allowed', 'btn-heartbeat');
+  } else if (cd && Date.now() - parseInt(cd) < 300000) {
     btn.innerHTML = `<i class="fas fa-check-circle mr-1.5"></i> ${L.req_sent_btn}`;
     btn.disabled = true;
-    btn.classList.remove('btn-heartbeat');
-  }
-  else {
+    btn.title = '';
+    btn.classList.remove('btn-heartbeat', 'opacity-50', 'grayscale', 'cursor-not-allowed');
+  } else {
     btn.innerHTML = `<i class="fas fa-chart-pie mr-1.5"></i><span>${L.btn_check_data}</span>`;
     btn.disabled = false;
+    btn.title = '';
+    btn.classList.remove('opacity-50', 'grayscale', 'cursor-not-allowed');
     btn.classList.add('btn-heartbeat');
   }
 }
@@ -4945,6 +5052,7 @@ function enterPortal(o, auto) {
 }
 
 async function openPortalByOrderId(rawId, pushUrl = false) {
+  ensurePortalStatusDom();
   const cleanId = normOrderIdClean(rawId);
   if (!cleanId || String(rawId || '').includes('@') || !/^DH[A-Z0-9]{6,20}$/i.test(cleanId)) {
     document.documentElement.classList.remove('portal-boot-route');
@@ -5655,10 +5763,11 @@ function setupAppRoutes(onlyCustom = false) {
   router.notFound(() => {
     document.documentElement.classList.remove('portal-boot-route');
     setPortalLoadingVisible(false);
+    const nf = ensureNotFoundView();
     $('view-store')?.classList.remove('active');
     $('view-portal')?.classList.remove('active');
     $('view-policy')?.classList.remove('active');
-    $('view-notfound')?.classList.add('active');
+    nf?.classList.add('active');
     $('desktopPortalNav')?.classList.add('hidden');
     $('mobileNavWrapper')?.classList.add('hidden');
     syncActivePageH1('notFoundHeading');
@@ -5718,6 +5827,7 @@ let customerBootStarted = false;
 async function bootCustomerApp() {
   if (customerBootStarted) return;
   customerBootStarted = true;
+  ensurePortalStatusDom();
   bindCusEmailInputListener();
   let savedLang = 'vi';
   try {
@@ -5780,6 +5890,10 @@ if (!IS_TEST_RUNTIME && typeof document !== 'undefined') {
 
 async function requestDataCheck() {
   if (!oCache) return;
+  if (isPortalOrderExpired(oCache)) {
+    showToast('Đơn hàng đã hết hạn, không thể kiểm tra dung lượng!', 'info');
+    return;
+  }
   const L = i18n[lang], key = 'data_req_' + oCache.id, last = localStorage.getItem(key);
   if (last && Date.now() - parseInt(last) < 300000) {
     showToast(L.req_wait, 'info');
