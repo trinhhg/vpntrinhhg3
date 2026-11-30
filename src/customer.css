@@ -137,10 +137,28 @@ details > summary::-webkit-details-marker {
 }
 
 html.dark .highlight-copy {
-  border-color: rgba(255, 255, 255, .22);
-  animation: borderPulseDark 2s infinite;
-  background: rgba(255, 255, 255, .06);
-  color: #F5F5F5;
+  background: var(--dm-memo-bg) !important;
+  border: 1px solid var(--dm-memo-bd) !important;
+  box-shadow: none !important;
+  animation: none !important;
+  color: #f4f4f5 !important;
+}
+
+html.dark .highlight-copy > span {
+  color: #f4f4f5 !important;
+  text-shadow: none !important;
+}
+
+html.dark .highlight-copy > strong {
+  background: var(--dm-memo-code-bg) !important;
+  border: 1.5px solid var(--dm-memo-code-bd) !important;
+  color: #ffffff !important;
+  text-shadow: none !important;
+  box-shadow: none !important;
+}
+
+html.dark .highlight-copy > p {
+  color: #a1a1aa !important;
 }
 
 @keyframes btnHeartbeatPulse {
@@ -162,6 +180,27 @@ html.dark .highlight-copy {
 
 .btn-heartbeat {
   animation: btnHeartbeatPulse 1.5s infinite;
+}
+
+@keyframes fabHeartbeatPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(129, 140, 248, 0.72), 0 8px 20px rgba(79, 70, 229, 0.45);
+    transform: scale(1);
+  }
+
+  50% {
+    box-shadow: 0 0 0 12px rgba(129, 140, 248, 0), 0 10px 26px rgba(139, 92, 246, 0.55);
+    transform: scale(1.03);
+  }
+
+  100% {
+    box-shadow: 0 0 0 0 rgba(129, 140, 248, 0), 0 8px 20px rgba(79, 70, 229, 0.45);
+    transform: scale(1);
+  }
+}
+
+#mobileFabBtn.btn-heartbeat {
+  animation: fabHeartbeatPulse 1.6s infinite;
 }
 
 #paymentExportArea {
@@ -614,11 +653,10 @@ html.dark #guideText a.word-link {
 }
 
 /* Touch Targets >= 44px chuẩn M3/iOS (Loại trừ tuyệt đối nút Header, nút Footer, và các nút icon tròn/cố định w- h-) */
-button:not(.swal2-close):not(#mainNav button):not(#loginSearchBtn):not(#headerDrawerChevronBtn):not(#headerDrawerCloseBtn):not(#footerArea button):not(.p-0\.5):not(.p-1):not(.footer-social-btn):not([class*="w-"]):not([class*="h-"]),
+button:not(.swal2-close):not(#mainNav button):not(#loginSearchBtn):not(#headerDrawerChevronBtn):not(#headerDrawerCloseBtn):not(#footerArea button):not(.p-0\.5):not(.p-1):not(.footer-social-btn):not(.tab-btn):not([class*="w-"]):not([class*="h-"]),
 a[role="button"]:not(#footerArea a):not([class*="h-"]),
 .pay-btn,
 .dur-btn,
-.tab-btn,
 .guide-cta-btn {
   min-height: 44px;
   touch-action: manipulation;
@@ -651,179 +689,293 @@ a[role="button"]:active,
   --blur: blur(12px);
 }
 
+/* ==================== 3-LAYER DARK DESIGN SYSTEM (MONOCHROME ĐEN-TRẮNG + VIETQR TÍM ĐẦM) ==================== */
 html.dark {
   color-scheme: dark;
-  scrollbar-color: #3a3c42 #0d0e12;
-  --g-card: rgba(16, 17, 22, 0.82);
-  --g-sub: rgba(0, 0, 0, 0.45);
-  --bd: rgba(255, 255, 255, 0.08);
-  --bd2: rgba(255, 255, 255, 0.18);
-  --t1: #F8FAFC;
-  --t2: #CBD5E1;
-  --t3: #94A3B8;
-  --t4: #64748B;
-  --blur: blur(16px) saturate(150%);
-  --shadow: 0 16px 36px -10px rgba(0,0,0,0.65), inset 0 1px 1px 0 rgba(255,255,255,0.12);
+  scrollbar-color: #27272a #000000;
+  /* Layer 1: Primitive Neutral Zinc + Accent Muted Indigo (100% không xám xanh slate) */
+  --dm-bg-page: #000000;
+  --dm-bg-card: rgba(10, 10, 12, 0.90);
+  --dm-bg-elevated: #0a0a0c;
+  --dm-bg-sub: rgba(255, 255, 255, 0.045);
+  --dm-bd-subtle: rgba(255, 255, 255, 0.13);
+  --dm-bd-strong: rgba(255, 255, 255, 0.34);
+  --dm-t1: #ffffff;
+  --dm-t2: #d4d4d8;
+  --dm-t3: #a1a1aa;
+  --dm-t4: #71717a;
+  /* Layer 2: Semantic Tokens */
+  --dm-accent-bg: #ffffff;
+  --dm-accent-bg-hover: #e4e4e7;
+  --dm-accent-fg: #000000;
+  --dm-qr-bg: rgba(99, 102, 241, 0.16);
+  --dm-qr-bd: rgba(129, 140, 248, 0.26);
+  --dm-memo-bg: var(--dm-qr-bg);
+  --dm-memo-bd: var(--dm-qr-bd);
+  --dm-memo-code-bg: #09090c;
+  --dm-memo-code-bd: rgba(129, 140, 248, 0.34);
+  /* Layer 3: Legacy Aliases */
+  --g-card: var(--dm-bg-card);
+  --g-sub: var(--dm-bg-sub);
+  --bd: var(--dm-bd-subtle);
+  --bd2: var(--dm-bd-strong);
+  --t1: var(--dm-t1);
+  --t2: var(--dm-t2);
+  --t3: var(--dm-t3);
+  --t4: var(--dm-t4);
+  --blur: blur(16px) saturate(140%);
+  --shadow: 0 16px 36px -10px rgba(0, 0, 0, 0.72), inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
 }
 
-/* Nền đen thuần khiết chuẩn index cũ - Không ám tím/hồng */
+/* Nền trang đen thuần 100% */
 html.dark body {
-  background-color: #000000 !important;
+  background-color: var(--dm-bg-page) !important;
   background-image: none !important;
-  color: #E2E8F0 !important;
+  color: var(--dm-t2) !important;
   min-height: 100vh;
 }
 
-/* Chữ Dark Theme: Trắng sáng & phân cấp chuẩn index cũ */
+/* Chữ Dark Theme: Trắng sáng neon cho toàn bộ tiêu đề & nhãn (loại bỏ chữ tím/xám xanh) */
 html.dark :is([class*="dark:text-indigo"], [class*="dark:text-purple"], [class*="dark:text-white"], [class*="dark:text-slate-100"], [class*="dark:text-slate-200"]) {
-  color: var(--t1);
+  color: var(--dm-t1);
+}
+
+html.dark #storeHeroSlogan {
+  color: var(--dm-t1) !important;
+  text-shadow: 0 0 18px rgba(255, 255, 255, 0.34), 0 0 36px rgba(255, 255, 255, 0.10);
 }
 
 html.dark [class*="dark:text-slate-300"] {
-  color: #D7D8DC;
+  color: var(--dm-t2);
 }
 
-html.dark [class*="dark:text-slate-400"] {
-  color: var(--t2);
-}
-
-html.dark [class*="dark:text-slate-500"] {
-  color: var(--t3);
+html.dark :is([class*="dark:text-slate-400"], [class*="dark:text-slate-500"]) {
+  color: var(--dm-t3);
 }
 
 html.dark :is([class*="dark:text-amber-3"], [class*="dark:text-amber-4"]) {
-  color: #E6C078;
+  color: #fbbf24;
 }
 
 html.dark :is([class*="dark:text-red-3"], [class*="dark:text-red-4"]) {
-  color: #F19A9A;
+  color: #f87171;
 }
 
 html.dark .dots {
-  color: var(--t3);
+  color: var(--dm-t3);
 }
 
 html.dark .price-glow {
-  color: #ffffff !important;
-  text-shadow: 0 0 14px rgba(255, 255, 255, 0.32);
+  color: var(--dm-t1) !important;
+  text-shadow: 0 0 14px rgba(255, 255, 255, 0.45), 0 0 28px rgba(255, 255, 255, 0.18);
 }
 
-/* Tầng 1: Liquid Obsidian Glass Card */
-html.dark :is([class*="dark:bg-[#0a0a0a]"], [class*="dark:bg-black"], [class*="dark:bg-[#1a1d24]"], [class*="dark:bg-[#1E293B]"]):not(body):not(nav):not(#mainNav):not(#floatingSocials):not(input):not(select):not(textarea):not(button):not(.dock-icon) {
-  background: var(--g-card) !important;
-  border-color: var(--bd) !important;
+/* Tầng 1 Card chính: Đen kính trung tính (xóa 100% các nền slate/xám xanh) */
+html.dark :is([class*="dark:bg-[#0a0a0a]"], [class*="dark:bg-black"], [class*="dark:bg-[#1a1d24]"], [class*="dark:bg-[#1E293B]"], [class*="dark:bg-[#121318]"], [class*="dark:bg-[#14151a]"], [class*="dark:bg-[#14161c]"], [class*="dark:bg-[#111217]"], [class*="dark:from-[#1E293B]"]):not(body):not(nav):not(#mainNav):not(#floatingSocials):not(input):not(select):not(textarea):not(button):not(.dock-icon):not(.vietqr-frame):not(.highlight-copy) {
+  background: var(--dm-bg-card) !important;
   -webkit-backdrop-filter: var(--blur) !important;
   backdrop-filter: var(--blur) !important;
   box-shadow: var(--shadow) !important;
 }
 
-/* Tầng 2: Ô con, chip thông số, input */
-html.dark :is([class*="dark:bg-slate-"], [class*="dark:bg-[#111111]"], [class*="dark:bg-[#334155]"]):not(#floatingSocials) {
-  background: var(--g-sub) !important;
-  border-color: rgba(255, 255, 255, 0.06) !important;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3) !important;
+html.dark :is([class*="dark:border-white"], [class*="dark:border-slate"], [class*="dark:border-indigo"], [class*="dark:border-purple"]):not(.neon-animated-card):not(.vietqr-frame):not(.highlight-copy):not(.pay-btn.active):not(.dur-btn.active) {
+  border-color: var(--dm-bd-subtle) !important;
 }
 
-html.dark [class*="dark:bg-indigo"] {
-  background: rgba(255, 255, 255, 0.08) !important;
-  border-color: var(--bd2) !important;
+/* Tầng 2 Ô con & Nút phụ chưa chọn (bao gồm cả .dur-btn xám xanh slate-800 trước đây) */
+html.dark :is([class*="dark:bg-slate-"], [class*="dark:bg-[#111111]"], [class*="dark:bg-[#334155]"]):not(#floatingSocials):not(.vietqr-frame):not(.highlight-copy):not(.active):not(#btnConfirm):not(#loginSearchBtn):not(#mobileFabBtn):not(#btnPaidConfirm) {
+  background: var(--dm-bg-sub) !important;
+  border-color: var(--dm-bd-subtle) !important;
+  box-shadow: none !important;
 }
 
-html.dark :is([class*="dark:border-white"], [class*="dark:border-slate"], [class*="dark:border-indigo"], [class*="dark:border-amber-500/30"], [class*="dark:border-emerald-500/30"]) {
-  border-color: var(--bd) !important;
+html.dark button.dur-btn:not(.active),
+html.dark button.pay-btn:not(.active) {
+  background: var(--dm-bg-elevated) !important;
+  color: var(--dm-t2) !important;
+  border-color: var(--dm-bd-subtle) !important;
 }
 
+/* Khối thông tin từng phần Checkout/Portal vốn dùng nền indigo-900/950 -> chuyển sang Kính đen trung tính + chữ & viền trắng */
+html.dark :is([class*="dark:bg-indigo-"], [class*="dark:bg-purple-"]):not(.vietqr-frame):not(.highlight-copy):not(button):not(a.bg-indigo-600) {
+  background: var(--dm-bg-sub) !important;
+  border-color: var(--dm-bd-strong) !important;
+  color: var(--dm-t1) !important;
+  box-shadow: none !important;
+}
+
+html.dark #seoDeviceGuideLinks a {
+  background: var(--dm-bg-sub) !important;
+  border: 1px solid var(--dm-bd-subtle) !important;
+  color: var(--dm-t1) !important;
+}
+
+html.dark #seoDeviceGuideLinks a:hover {
+  background: rgba(255, 255, 255, 0.10) !important;
+  border-color: var(--dm-bd-strong) !important;
+}
+
+/* Feature card #1 "Mở khóa mọi nền tảng" trong Dark Theme -> Đen kính viền trắng nổi thay vì nền tím */
+html.dark #view-store .from-indigo-500.to-indigo-700 {
+  background: var(--dm-bg-card) !important;
+  background-image: none !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.36) !important;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.10) !important;
+}
+
+html.dark #view-store .from-indigo-500.to-indigo-700 p {
+  color: var(--dm-t2) !important;
+}
+
+html.dark #view-store .from-indigo-500.to-indigo-700 .text-indigo-400\/40 {
+  color: rgba(255, 255, 255, 0.14) !important;
+}
+
+/* Package Card Dark Mode: Viền mảnh kính obsidian bình thường đồng bộ các card khác */
+html.dark .neon-animated-card {
+  background: var(--dm-bg-card) !important;
+  border: 1px solid var(--dm-bd-subtle) !important;
+  box-shadow: var(--shadow) !important;
+}
+
+html.dark .neon-animated-card:hover {
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  box-shadow: var(--shadow) !important;
+}
+
+/* Sticky bottom & Nút CTA chính Dark Mode */
 html.dark .sticky.bottom-0 {
-  background: rgba(13, 14, 18, 0.85);
+  background: rgba(10, 10, 12, 0.90);
   backdrop-filter: var(--blur);
   -webkit-backdrop-filter: var(--blur);
 }
 
-/* Nút primary = ĐEN TUYỀN + viền kính tinh tế (Chuẩn index cũ) */
-html.dark :is(button, a).bg-indigo-600:not(#linkBoxes button):not(#btnRequestData):not(#loginSearchBtn):not(.guide-cta-btn),
-html.dark button[class*="dark:bg-indigo"]:not(#linkBoxes button):not(#btnRequestData):not(#loginSearchBtn) {
-  background: #000000 !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, 0.20) !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4) !important;
+html.dark :is(button, a).bg-indigo-600:not(#linkBoxes button):not(#btnRequestData):not(#btnConfirm):not(#mobileFabBtn):not(.guide-cta-btn):not(.guide-toc-toggle),
+html.dark #loginSearchBtn {
+  background: var(--dm-accent-bg) !important;
+  background-image: none !important;
+  color: var(--dm-accent-fg) !important;
+  border: 1px solid rgba(255, 255, 255, 0.92) !important;
+  box-shadow: 0 4px 16px rgba(255, 255, 255, 0.14) !important;
 }
 
-html.dark button:is(.bg-indigo-600, [class*="dark:bg-indigo"]):not(#linkBoxes button):not(#btnRequestData):not(#loginSearchBtn):not(.active):hover {
-  background: #18191e !important;
-  border-color: rgba(255, 255, 255, 0.35) !important;
+html.dark :is(button, a).bg-indigo-600:not(#linkBoxes button):not(#btnRequestData):not(#btnConfirm):not(#mobileFabBtn):not(.guide-cta-btn):not(.guide-toc-toggle):hover,
+html.dark #loginSearchBtn:hover {
+  background: var(--dm-accent-bg-hover) !important;
+  color: var(--dm-accent-fg) !important;
+}
+
+/* Nút Tạo mã QR chuyển khoản: Obsidian nổi khối tinh tế, hài hòa với nền đen (không chói trắng gắt) */
+html.dark #btnConfirm {
+  background: linear-gradient(180deg, #27272a 0%, #18181b 100%) !important;
+  background-image: linear-gradient(180deg, #27272a 0%, #18181b 100%) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.26) !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+}
+
+html.dark #btnConfirm:hover {
+  background: linear-gradient(180deg, #323236 0%, #222226 100%) !important;
+  background-image: linear-gradient(180deg, #323236 0%, #222226 100%) !important;
+  border-color: rgba(255, 255, 255, 0.42) !important;
+  color: #ffffff !important;
+}
+
+/* Nút Support Mobile FAB giữ nguyên sắc tím (kể cả Dark Theme) + hiệu ứng heartbeat tím nổi bật */
+html.dark #mobileFabBtn {
+  background-image: linear-gradient(to top right, #4f46e5, #9333ea) !important;
+  color: #ffffff !important;
+  border-color: rgba(196, 181, 253, 0.55) !important;
 }
 
 html.dark :is([class*="dark:hover:bg-slate"], [class*="dark:hover:bg-[#111111]"]):hover {
-  background: rgba(255, 255, 255, 0.06) !important;
+  background: rgba(255, 255, 255, 0.08) !important;
 }
 
-/* Nút đăng ký gói cước trên card (Chuẩn index cũ: Đen viền kính, hover sáng) */
+/* Nút đăng ký gói cước trên card trong Dark Mode: đen kính tối giản, chữ trắng sáng sắc nét */
 html.dark .neon-animated-card button[onclick*="openCheckout"] {
   background: #000000 !important;
   color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, 0.20) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
   border-radius: 0.75rem !important;
+  box-shadow: none !important;
 }
 
 html.dark .neon-animated-card button[onclick*="openCheckout"]:hover {
-  background: #18191e !important;
-  border-color: rgba(255, 255, 255, 0.35) !important;
-  box-shadow: 0 4px 15px rgba(255, 255, 255, 0.1) !important;
+  background: rgba(255, 255, 255, 0.12) !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.48) !important;
+  box-shadow: 0 4px 16px rgba(255, 255, 255, 0.12) !important;
 }
 
-/* Header & Modals Liquid Glass */
+/* VietQR Dark Theme: Viền bezel tím khói đầm cố định đồng điệu với khối Nội dung CK */
+html.dark .vietqr-frame {
+  background: var(--dm-qr-bg) !important;
+  border: 1px solid var(--dm-qr-bd) !important;
+  box-shadow: none !important;
+  padding: 10px !important;
+  border-radius: 22px !important;
+  animation: none !important;
+}
+
+/* Header & Modals Liquid Glass (100% neutral đen kính) */
 html.dark #mainNav {
-  background: rgba(10, 10, 12, 0.85) !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  background: rgba(8, 8, 10, 0.88) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09) !important;
   -webkit-backdrop-filter: var(--blur) !important;
   backdrop-filter: var(--blur) !important;
 }
 
 html.dark #footerArea {
   background: #000000 !important;
-  border-color: var(--bd) !important;
+  border-color: var(--dm-bd-subtle) !important;
 }
 
 html.dark #wechatModal {
-  background: rgba(0, 0, 0, 0.8);
+  background: rgba(0, 0, 0, 0.84);
 }
 
 html.dark #wechatModal > div {
-  background: rgba(20, 21, 26, 0.95);
-  border-color: var(--bd);
+  background: #0b0b0d;
+  border-color: var(--dm-bd-subtle);
 }
 
 /* Input Dark Theme */
 html.dark :is(input:not([type=checkbox]):not([type=hidden]), select, textarea) {
-  background: rgba(0, 0, 0, 0.4) !important;
-  border-color: var(--bd) !important;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3);
-  color: #F5F5F5 !important;
+  background: rgba(0, 0, 0, 0.55) !important;
+  border-color: var(--dm-bd-subtle) !important;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+  color: var(--dm-t1) !important;
 }
 
 html.dark :is(input, select):focus {
-  border-color: rgba(255, 255, 255, 0.25) !important;
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.06) !important;
+  border-color: rgba(255, 255, 255, 0.40) !important;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08) !important;
 }
 
 html.dark ::placeholder {
-  color: var(--t3) !important;
+  color: var(--dm-t3) !important;
 }
 
-/* Tab và nút chọn đang Active */
+/* Tab và nút chọn đang Active: Đen-Trắng sắc nét, bỏ hoàn toàn #0f172a & tím */
 html.dark :is(.desktop-tab-btn, .dur-btn).active {
-  background: rgba(255, 255, 255, 0.12) !important;
-  color: #fff !important;
-  border-color: #6366f1 !important;
-  box-shadow: 0 0 0 2px #0f172a, 0 0 0 4px #6366f1 !important;
+  background: var(--dm-accent-bg) !important;
+  color: var(--dm-accent-fg) !important;
+  border-color: var(--dm-accent-bg) !important;
+  box-shadow: 0 2px 10px rgba(255, 255, 255, 0.16) !important;
+}
+
+html.dark .dur-btn.active span {
+  color: var(--dm-accent-fg) !important;
 }
 
 html.dark .pay-btn.active {
-  background: rgba(99, 102, 241, 0.15) !important;
-  border-color: rgba(129, 140, 248, 0.35) !important;
+  background: rgba(255, 255, 255, 0.09) !important;
+  border-color: #ffffff !important;
+  color: #ffffff !important;
 }
 
-/* Tab lọc gói cước: Có block background chung, tab active có background riêng phân biệt rõ ràng, không card lồng card */
+/* Tab lọc gói cước: Có block background chung, tab active nổi bật sắc nét */
 .pkg-filters-wrap {
   background: rgba(255, 255, 255, 0.95);
   border: 1px solid rgba(226, 232, 240, 0.9);
@@ -831,16 +983,19 @@ html.dark .pay-btn.active {
 }
 
 html.dark .pkg-filters-wrap {
-  background: rgba(10, 10, 10, 0.92) !important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55) !important;
+  background: rgba(12, 12, 14, 0.94) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65) !important;
 }
 
 .pkg-filters .tab-btn {
+  min-height: 28px;
+  padding-top: 5px;
+  padding-bottom: 5px;
   transition: all .2s ease;
   border-radius: 9999px;
   border: 1px solid transparent;
-  line-height: 1.25;
+  line-height: 1.2;
 }
 
 .pkg-filters .tab-btn.active {
@@ -851,20 +1006,31 @@ html.dark .pkg-filters-wrap {
 }
 
 html.dark .pkg-filters .tab-btn.active {
-  background: rgba(255, 255, 255, 0.16) !important;
-  color: #ffffff !important;
+  background: var(--dm-accent-bg) !important;
+  color: var(--dm-accent-fg) !important;
   border: none !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+  box-shadow: 0 2px 10px rgba(255, 255, 255, 0.18) !important;
 }
 
 html.dark .pkg-filters .tab-btn:not(.active) {
-  color: #94a3b8 !important;
+  color: var(--dm-t3) !important;
   background: transparent !important;
 }
 
 html.dark .pkg-filters .tab-btn:not(.active):hover {
-  color: #f8fafc !important;
-  background: rgba(255, 255, 255, 0.06) !important;
+  color: var(--dm-t1) !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+
+/* Mục lục Xem nhanh trong Dark Mode */
+html.dark .guide-toc-box {
+  background: #0a0a0c !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+html.dark .guide-toc-box i,
+html.dark .guide-toc-box span {
+  color: #ffffff;
 }
 
 /* Căn chỉnh cụm Navigation Bar và Nút Hỗ trợ trên Mobile:
@@ -889,9 +1055,9 @@ body.has-user-session #mobileBottomGroup,
 }
 
 html.dark #mobileNavWrapper {
-  background: rgba(16, 17, 22, 0.85) !important;
-  border-color: rgba(255, 255, 255, 0.1) !important;
-  box-shadow: 0 12px 30px -5px rgba(0, 0, 0, 0.6), inset 0 1px 1px 0 rgba(255, 255, 255, 0.12) !important;
+  background: rgba(10, 10, 12, 0.90) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 12px 30px -5px rgba(0, 0, 0, 0.7), inset 0 1px 1px 0 rgba(255, 255, 255, 0.10) !important;
 }
 
 /* Ẩn hoàn toàn Footer trên mobile khi ở trong Portal */
@@ -1011,8 +1177,8 @@ html.dark .loader-ring.amber i {
 }
 
 html.dark .swal2-popup.swal2-toast {
-  background: #1e293b !important;
-  border-color: #334155 !important;
+  background: #0b0b0d !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
 }
 
 html.dark .swal2-popup.swal2-toast .swal2-title {
@@ -1141,7 +1307,7 @@ html.dark .swal2-popup.swal2-toast .swal2-title {
 }
 
 .guide-cta-btn.cta-dark {
-  background: #0f172a !important;
+  background: #09090c !important;
   color: #ffffff !important;
 }
 
@@ -1206,9 +1372,14 @@ html.dark .guide-content hr {
   }
 }
 
-/* ==================== HEADER SOFT AMBIENT LIGHT (ẢNH 3) ==================== */
+/* ==================== HEADER SOFT AMBIENT LIGHT ==================== */
 #view-store {
   position: relative;
+}
+
+#view-store > * {
+  position: relative;
+  z-index: 1;
 }
 
 #view-store::before {
@@ -1226,9 +1397,10 @@ html.dark .guide-content hr {
 }
 
 .dark #view-store::before {
-  top: -48px;
-  width: min(100%, 920px);
-  height: 440px;
-  background: radial-gradient(ellipse 62% 52% at 50% 4%, rgba(255, 255, 255, 0.30) 0%, rgba(248, 250, 252, 0.16) 36%, rgba(226, 232, 240, 0.05) 68%, transparent 100%);
-  filter: blur(40px);
+  top: -110px;
+  width: 100%;
+  max-width: 1320px;
+  height: 540px;
+  background: radial-gradient(ellipse 75% 65% at 50% 8%, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.10) 24%, rgba(255, 255, 255, 0.045) 48%, rgba(255, 255, 255, 0.015) 70%, transparent 90%);
+  filter: blur(80px);
 }

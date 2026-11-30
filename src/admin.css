@@ -1331,6 +1331,18 @@ hr.guide-hr,
     box-shadow: var(--adm-shadow-card);
   }
 
+  .log-table.log-table-cards tr[class*="border-l-"] {
+    border-left-width: 4px;
+    background: #ffffff;
+  }
+  .log-table.log-table-cards tr.border-l-indigo-500 { border-left-color: #6366f1; background: rgba(238, 242, 255, 0.45); }
+  .log-table.log-table-cards tr.border-l-emerald-500 { border-left-color: #10b981; background: rgba(236, 253, 245, 0.55); }
+  .log-table.log-table-cards tr.border-l-sky-500 { border-left-color: #0ea5e9; background: rgba(240, 249, 255, 0.55); }
+  .log-table.log-table-cards tr.border-l-amber-500 { border-left-color: #f59e0b; background: rgba(255, 251, 235, 0.60); }
+  .log-table.log-table-cards tr.border-l-purple-500 { border-left-color: #a855f7; background: rgba(250, 245, 255, 0.55); }
+  .log-table.log-table-cards tr.border-l-rose-500 { border-left-color: #f43f5e; background: rgba(255, 241, 242, 0.55); }
+  .log-table.log-table-cards tr.border-l-slate-300 { border-left-color: #cbd5e1; background: #f1f5f9; }
+
   .log-table.log-table-cards td {
     display: flex;
     align-items: flex-start;

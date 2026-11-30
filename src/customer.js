@@ -63,11 +63,23 @@ function closeImageLightbox() {
   if (t) t.src = '';
   document.body.style.overflow = '';
 }
-document.addEventListener('click', (e) => {
+const _handleGuideDocClick = (e) => {
   const actionEl = e.target.closest('#guideText [data-guide-action]');
   if (actionEl) {
     e.preventDefault();
     const act = actionEl.getAttribute('data-guide-action');
+    if (act === 'toggle-toc') {
+      const box = actionEl.closest('.guide-toc-box');
+      const body = box ? box.querySelector('.guide-toc-body') : null;
+      if (body) {
+        const willHide = !body.classList.contains('hidden');
+        body.classList.toggle('hidden', willHide);
+        actionEl.setAttribute('aria-expanded', willHide ? 'false' : 'true');
+        const chev = actionEl.querySelector('.guide-toc-chevron');
+        if (chev) chev.classList.toggle('rotate-180', willHide);
+      }
+      return;
+    }
     if (act === 'scroll') guideScroll(actionEl.getAttribute('data-guide-id') || '');
     else if (act === 'anchor') pubScrollToHeadingText(actionEl.getAttribute('data-guide-anchor') || '');
     else if (act === 'gototab') pubGoto(actionEl.getAttribute('data-guide-tab') || '', actionEl.getAttribute('data-guide-art') || '', actionEl.getAttribute('data-guide-target') || '');
@@ -80,8 +92,8 @@ document.addEventListener('click', (e) => {
     e.preventDefault();
     openImageLightbox(img.src);
   }
-});
-document.addEventListener('keydown', (e) => {
+};
+const _handleGuideDocKey = (e) => {
   if (e.key === 'Escape') closeImageLightbox();
   if ((e.key === 'Enter' || e.key === ' ') && e.target?.closest) {
     const actionEl = e.target.closest('#guideText [data-guide-action]');
@@ -90,7 +102,15 @@ document.addEventListener('keydown', (e) => {
       actionEl.click();
     }
   }
-});
+};
+if (typeof window !== 'undefined') {
+  if (window.__guideDocClickHandler) document.removeEventListener('click', window.__guideDocClickHandler);
+  if (window.__guideDocKeyHandler) document.removeEventListener('keydown', window.__guideDocKeyHandler);
+  window.__guideDocClickHandler = _handleGuideDocClick;
+  window.__guideDocKeyHandler = _handleGuideDocKey;
+}
+document.addEventListener('click', _handleGuideDocClick);
+document.addEventListener('keydown', _handleGuideDocKey);
 
 if (typeof window !== 'undefined') {
   window.openImageLightbox = openImageLightbox;
@@ -157,8 +177,8 @@ const i18n = {
     tab_p_store: "Cửa hàng",
     tab_p_guide: "Hướng dẫn",
     btn_install_app: "Cài App",
-    hero_title: "Chặn thì vượt. Lướt mượt như gió.",
-    hero_subtitle: "Dịch Vụ VPN Tốc Độ Cao iOS, Android, PC – Kích Hoạt Tự Động, Không Cần Đợi Admin Duyệt",
+    hero_slogan: "Chặn thì vượt. Lướt mượt như gió.",
+    hero_title: "<span class='text-indigo-600 dark:text-indigo-400'>Dịch Vụ VPN Tốc Độ Cao</span> iOS, Android, PC – <span class='text-indigo-600 dark:text-indigo-400'>Kích Hoạt Tự Động</span>, Không Cần Đợi Admin Duyệt",
     hero_desc: "Hệ thống VPN tự động hóa 100%. Nhận Link VPN chỉ trong <b class='text-indigo-600 dark:text-indigo-400 font-black'>5 phút</b> không cần đợi Admin duyệt.",
     feat_1: "Mở khóa mọi nền tảng",
     feat_1_desc: "Truy cập mượt mà Facebook, TikTok, Netflix xuyên quốc gia mà không gặp rào cản địa lý.",
@@ -1236,7 +1256,8 @@ function renderBlocks(bl, gid) {
     }
     else if (b.t === 'toc') {
       const items = bl.map((x, i) => ({ x, i })).filter(o => o.x.t === 'header' || o.x.t === 'sub');
-      h += `<div class="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 my-4 shadow-sm"><div class="font-extrabold text-indigo-600 dark:text-indigo-400 mb-2.5 text-base flex items-center gap-2"><i class="fas fa-list-ul"></i><span>${esc(b.x||'Xem nhanh')}</span></div><div class="space-y-1.5">${items.map(o=>`<a href="#g-${esc(g)}-${o.i}" data-guide-action="scroll" data-guide-id="g-${esc(g)}-${o.i}" class="block cursor-pointer py-1 text-sm hover:text-indigo-500 dark:hover:text-indigo-400 transition ${o.x.t==='sub'?'pl-4 text-slate-600 dark:text-slate-400 font-semibold':'text-indigo-800 dark:text-indigo-300 font-extrabold'}"><i class="fas fa-angle-right mr-1.5 text-indigo-400"></i>${esc(o.x.x)}</a>`).join('')||'<span class="text-xs text-slate-400">Chưa có mục nào</span>'}</div></div>`;
+      const listHtml = items.map(o => `<a href="#g-${esc(g)}-${o.i}" data-guide-action="scroll" data-guide-id="g-${esc(g)}-${o.i}" class="block cursor-pointer py-1 text-sm hover:text-indigo-500 dark:hover:text-white transition ${o.x.t === 'sub' ? 'pl-4 text-slate-600 dark:text-zinc-300 font-semibold' : 'text-indigo-800 dark:text-white font-extrabold'}"><i class="fas fa-angle-right mr-1.5 text-indigo-400"></i>${esc(o.x.x)}</a>`).join('') || '<span class="text-xs text-slate-400">Chưa có mục nào</span>';
+      h += buildQuickTocCard(b.x || 'Xem nhanh', listHtml);
     }
     else if (b.t === 'btn') {
       const mt = Number(b.mt ?? 12), mb = Number(b.mb ?? 12), ml = Number(b.ml ?? 0), mr = Number(b.mr ?? 0);
@@ -1507,6 +1528,10 @@ function pubScrollToHeadingText(txt) {
   }
 }
 
+function buildQuickTocCard(title, itemsHtml) {
+  return `<div class="guide-toc-box bg-[#f8faff] dark:bg-[#0a0a0c] border border-slate-200 dark:border-white/15 rounded-2xl p-4 md:p-5 mb-5 shadow-sm"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-2 min-w-0"><i class="fas fa-list-ul text-indigo-600 text-sm shrink-0"></i><span class="font-extrabold text-indigo-700 dark:text-white text-sm md:text-base truncate">${esc(title || 'Xem nhanh')}</span></div><button type="button" data-guide-action="toggle-toc" aria-expanded="true" aria-label="Thu gọn hoặc mở rộng mục lục" title="Thu gọn / Mở rộng mục lục" class="guide-toc-toggle w-7 h-7 min-h-[28px] rounded-lg flex items-center justify-center text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 dark:text-zinc-300 dark:hover:text-white dark:hover:bg-white/10 transition shrink-0"><i class="fas fa-chevron-up text-xs guide-toc-chevron transition-transform duration-200" aria-hidden="true"></i></button></div><div class="guide-toc-body flex flex-col gap-2 mt-3">${itemsHtml}</div></div>`;
+}
+
 const GUIDE_PURIFY_CONFIG = {
   ALLOWED_TAGS: ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'del', 'a', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'img', 'iframe', 'div', 'span', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'hr', 'details', 'summary'],
   ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'class', 'style', 'id', 'target', 'rel', 'width', 'height', 'allow', 'allowfullscreen', 'frameborder', 'referrerpolicy', 'data-cta', 'data-guide-action', 'data-guide-id', 'data-guide-anchor', 'data-guide-tab', 'data-guide-art', 'data-guide-target', 'data-guide-slug'],
@@ -1609,12 +1634,13 @@ function renderRichGuideHtml(rawHtml, showToc, gid) {
   });
   let tocHtml = '';
   if (showToc && headings.length > 0) {
-    tocHtml = `<div class="bg-[#f8faff] dark:bg-[#14151a] border border-slate-200 dark:border-white/10 rounded-2xl p-4 md:p-5 mb-5 shadow-sm"><div class="flex items-center gap-2 mb-3"><i class="fas fa-list-ul text-indigo-600 text-sm"></i><span class="font-extrabold text-indigo-700 dark:text-indigo-400 text-sm md:text-base">Xem nhanh</span></div><div class="flex flex-col gap-2">${headings.map(h=>{
-   if(h.tag==='h2'){
-     return `<a href="#${esc(h.id)}" data-guide-action="scroll" data-guide-id="${esc(h.id)}" class="cursor-pointer text-indigo-950 dark:text-slate-100 hover:text-indigo-600 dark:hover:text-indigo-400 font-black text-xs md:text-sm flex items-start gap-2 leading-relaxed"><span class="text-indigo-600 font-bold text-sm shrink-0">❯</span><span>${esc(h.label)}</span></a>`;
-   }
-   return `<a href="#${esc(h.id)}" data-guide-action="scroll" data-guide-id="${esc(h.id)}" class="cursor-pointer text-slate-700 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 font-semibold text-xs md:text-[13px] pl-5 flex items-start gap-2 leading-relaxed"><span class="text-indigo-500 font-bold text-xs shrink-0">❯</span><span>${esc(h.label)}</span></a>`;
-  }).join('')}</div></div>`;
+    const itemsHtml = headings.map(h => {
+      if (h.tag === 'h2') {
+        return `<a href="#${esc(h.id)}" data-guide-action="scroll" data-guide-id="${esc(h.id)}" class="cursor-pointer text-indigo-950 dark:text-white hover:text-indigo-600 dark:hover:text-zinc-300 font-black text-xs md:text-sm flex items-start gap-2 leading-relaxed"><span class="text-indigo-600 font-bold text-sm shrink-0">❯</span><span>${esc(h.label)}</span></a>`;
+      }
+      return `<a href="#${esc(h.id)}" data-guide-action="scroll" data-guide-id="${esc(h.id)}" class="cursor-pointer text-slate-700 dark:text-zinc-300 hover:text-indigo-600 dark:hover:text-white font-semibold text-xs md:text-[13px] pl-5 flex items-start gap-2 leading-relaxed"><span class="text-indigo-500 font-bold text-xs shrink-0">❯</span><span>${esc(h.label)}</span></a>`;
+    }).join('');
+    tocHtml = buildQuickTocCard('Xem nhanh', itemsHtml);
   }
   return tocHtml + temp.innerHTML;
 }
@@ -2108,32 +2134,39 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 });
 
-window.addEventListener('scroll', () => {
-  if (isRestoringScroll) return;
-  const nav = $('mainNav'), sc = window.scrollY;
-  const co = $('checkoutSection'), fs = $('floatingSocials'), mbg = $('mobileBottomGroup'), mnw = $('mobileNavWrapper');
+function updateFloatingSupportVisibility() {
+  const co = $('checkoutSection');
+  const fs = $('floatingSocials');
+  const mbg = $('mobileBottomGroup');
+  const mfw = $('mobileFabWrapper');
+  const mnw = $('mobileNavWrapper');
+  const footer = $('footerArea');
 
-  // Header & Bottom Navigation CỐ ĐỊNH khi cuộn trang thông thường; CHỈ ẩn khi cuộn tới khu vực Thanh toán (#checkoutSection)
   let inCheckout = false;
   if (co && !co.classList.contains('hidden')) {
     const r = co.getBoundingClientRect();
     if (r.top < window.innerHeight - 60 && r.bottom > 100) inCheckout = true;
   }
+
+  let inFooterVisible = false;
+  if (footer && !footer.classList.contains('hidden') && !$('view-portal')?.classList.contains('active')) {
+    const fr = footer.getBoundingClientRect();
+    if (fr.top < window.innerHeight - 40 && fr.bottom > 0) inFooterVisible = true;
+  }
+
   const hdr = $('siteTopHeader') || $('mainNav');
   if (hdr) {
     if (inCheckout) hdr.classList.add('nav-hidden');
     else hdr.classList.remove('nav-hidden');
   }
-  lastScrollY = sc;
 
-  clearTimeout(indexScrollTimer);
-  indexScrollTimer = setTimeout(() => {
-    if (!isRestoringScroll) {
-      recordRouteScroll(curActiveRouteKey);
-    }
-  }, 120);
-
+  const hideSupport = inCheckout || inFooterVisible;
   if (window.innerWidth < 768) {
+    if (mfw) {
+      mfw.style.opacity = hideSupport ? '0' : '1';
+      mfw.style.pointerEvents = hideSupport ? 'none' : 'auto';
+      mfw.style.transform = hideSupport ? 'translateY(24px)' : 'translateY(0)';
+    }
     if (mbg) {
       if (inCheckout) {
         mbg.style.opacity = '0';
@@ -2157,16 +2190,24 @@ window.addEventListener('scroll', () => {
     }
   }
   if (fs) {
-    if (inCheckout) {
-      fs.style.opacity = '0';
-      fs.style.pointerEvents = 'none';
-      fs.style.transform = 'translateY(20px)';
-    } else {
-      fs.style.opacity = '1';
-      fs.style.pointerEvents = 'auto';
-      fs.style.transform = 'translateY(0)';
-    }
+    fs.style.opacity = hideSupport ? '0' : '1';
+    fs.style.pointerEvents = hideSupport ? 'none' : 'auto';
+    fs.style.transform = hideSupport ? 'translateY(20px)' : 'translateY(0)';
   }
+}
+
+window.addEventListener('scroll', () => {
+  if (isRestoringScroll) return;
+  const sc = window.scrollY;
+  updateFloatingSupportVisibility();
+  lastScrollY = sc;
+
+  clearTimeout(indexScrollTimer);
+  indexScrollTimer = setTimeout(() => {
+    if (!isRestoringScroll) {
+      recordRouteScroll(curActiveRouteKey);
+    }
+  }, 120);
 });
 
 function saveAndSwitchTabScroll(newTabId) {
@@ -2551,7 +2592,7 @@ function genHTML(rawPkg) {
  `).join('');
 
   return `
- <div class="bg-white dark:bg-[#0a0a0a] p-5 md:p-6 rounded-3xl border border-slate-100 dark:border-indigo-500/50 shadow-sm relative flex flex-col justify-between transition-all duration-300 transform hover:-translate-y-2 hover:scale-[1.02] neon-animated-card mt-4 md:mt-0 ${isDisabled ? 'pkg-disabled' : ''}">
+ <div class="bg-white dark:bg-[#0a0a0a] p-5 md:p-6 rounded-3xl border border-slate-100 dark:border-white/10 shadow-sm relative flex flex-col justify-between transition-all duration-300 transform hover:-translate-y-2 hover:scale-[1.02] neon-animated-card mt-4 md:mt-0 ${isDisabled ? 'pkg-disabled' : ''}">
    ${leftBadges ? `<div class="absolute -top-3 left-4 flex items-center gap-1.5 z-10">${leftBadges}</div>` : ''}
    ${rightBadges ? `<div class="absolute -top-3 right-4 flex items-center gap-1.5 z-10">${rightBadges}</div>` : ''}
    <div class="${hasCornerBadges ? 'pt-2' : ''}">
@@ -2700,9 +2741,9 @@ function openCheckout(id, overridePkgs) {
   selectDuration(1);
   if (!hideEmail) selectPayMethod('bank');
   toggleZalo();
-  if (!hideEmail && $('view-portal')?.classList.contains('active') && oCache && oCache.email && $('cusEmail')) {
-    $('cusEmail').value = oCache.email;
-    checkEmailExistingLinks(oCache.email);
+  if (!hideEmail && $('cusEmail')) {
+    // Luôn để trống ô email khi mua mới trong Portal (tránh dính email che dun***)
+    $('cusEmail').value = '';
   }
   document.body.classList.add('checkout-active');
   renderPaymentBox();
@@ -2747,11 +2788,11 @@ function renderDurationSelector(pkg) {
     block.innerHTML = `
    <label class="block font-bold text-xs text-slate-700 dark:text-slate-200 mb-2">Chọn chu kỳ thanh toán:</label>
    <div class="grid grid-cols-5 gap-1 sm:gap-2 text-center">
-    <button type="button" onclick="selectDuration(1)" id="dur-btn-1" class="dur-btn min-w-0 px-0.5 active !bg-indigo-600 !text-white font-bold py-2 rounded-lg text-xs md:text-sm">3T <span class="text-[9px] font-normal block sm:inline leading-tight">(x1)</span></button>
-    <button type="button" onclick="selectDuration(2)" id="dur-btn-2" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-black border border-slate-200 dark:border-white/20 text-slate-600 dark:text-slate-300 font-bold py-2 rounded-lg text-xs md:text-sm">6T <span class="text-[9px] font-normal block sm:inline leading-tight">(x2)</span></button>
-    <button type="button" onclick="selectDuration(3)" id="dur-btn-3" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-black border border-slate-200 dark:border-white/20 text-slate-600 dark:text-slate-300 font-bold py-2 rounded-lg text-xs md:text-sm">9T <span class="text-[9px] font-normal block sm:inline leading-tight">(x3)</span></button>
-    <button type="button" onclick="selectDuration(4)" id="dur-btn-4" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-black border border-slate-200 dark:border-white/20 text-slate-600 dark:text-slate-300 font-bold py-2 rounded-lg text-xs md:text-sm">12T <span class="text-[9px] font-normal block sm:inline leading-tight">(x4)</span></button>
-    <button type="button" onclick="selectDuration('custom')" id="dur-btn-custom" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-black border border-slate-200 dark:border-white/20 text-slate-600 dark:text-slate-300 font-bold py-2 rounded-lg text-xs md:text-sm">XT <span class="text-[9px] font-normal block sm:inline leading-tight">(Tùy chọn)</span></button>
+    <button type="button" onclick="selectDuration(1)" id="dur-btn-1" class="dur-btn min-w-0 px-0.5 active bg-indigo-600 text-white border border-indigo-600 font-bold py-2 rounded-lg text-xs md:text-sm">3T <span class="text-[9px] font-normal block sm:inline leading-tight">(x1)</span></button>
+    <button type="button" onclick="selectDuration(2)" id="dur-btn-2" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-[#0a0a0c] border border-slate-200 dark:border-white/15 text-slate-600 dark:text-zinc-300 font-bold py-2 rounded-lg text-xs md:text-sm">6T <span class="text-[9px] font-normal block sm:inline leading-tight">(x2)</span></button>
+    <button type="button" onclick="selectDuration(3)" id="dur-btn-3" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-[#0a0a0c] border border-slate-200 dark:border-white/15 text-slate-600 dark:text-zinc-300 font-bold py-2 rounded-lg text-xs md:text-sm">9T <span class="text-[9px] font-normal block sm:inline leading-tight">(x3)</span></button>
+    <button type="button" onclick="selectDuration(4)" id="dur-btn-4" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-[#0a0a0c] border border-slate-200 dark:border-white/15 text-slate-600 dark:text-zinc-300 font-bold py-2 rounded-lg text-xs md:text-sm">12T <span class="text-[9px] font-normal block sm:inline leading-tight">(x4)</span></button>
+    <button type="button" onclick="selectDuration('custom')" id="dur-btn-custom" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-[#0a0a0c] border border-slate-200 dark:border-white/15 text-slate-600 dark:text-zinc-300 font-bold py-2 rounded-lg text-xs md:text-sm">XT <span class="text-[9px] font-normal block sm:inline leading-tight">(Tùy chọn)</span></button>
    </div>
    <div id="customDurWrap" class="hidden mt-3"><div class="flex items-center gap-2 bg-indigo-50 dark:bg-indigo-900/30 p-2 rounded-lg border border-indigo-100 dark:border-indigo-500/30"><label class="text-xs font-bold text-indigo-800 dark:text-indigo-300 whitespace-nowrap pl-1">Nhập số chu kỳ (mỗi chu kỳ 3 tháng):</label><input type="number" id="customDurInput" min="1" max="40" value="2" oninput="calculateTotal()" class="w-full p-2 text-sm border border-slate-300 dark:border-white/20 rounded outline-none font-bold bg-white dark:bg-black text-center text-slate-800 dark:text-white"></div></div>
    <div id="priceCalculation" class="mt-3 text-sm font-black text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-100 dark:border-indigo-500/30 p-2.5 rounded-lg text-center"></div>
@@ -2764,11 +2805,11 @@ function renderDurationSelector(pkg) {
   block.innerHTML = `
   <label class="block font-bold text-xs text-slate-700 dark:text-slate-200 mb-2" data-i18n="choose_dur">Chọn thời gian:</label>
   <div class="grid grid-cols-5 gap-1.5 sm:gap-2 text-center">
-    <button type="button" onclick="selectDuration(1)" id="dur-btn-1" class="dur-btn min-w-0 px-0.5 active !bg-indigo-600 !text-white font-bold py-2 rounded-lg text-xs sm:text-sm">1 <span class="block sm:inline text-[9px] font-normal leading-tight" data-i18n="month_lbl">Tháng</span></button>
-    <button type="button" onclick="selectDuration(3)" id="dur-btn-3" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-black border border-slate-200 dark:border-white/20 text-slate-600 dark:text-slate-300 font-bold py-2 rounded-lg text-xs sm:text-sm hover:bg-slate-50 dark:hover:bg-slate-900">3 <span class="block sm:inline text-[9px] font-normal leading-tight" data-i18n="month_lbl">Tháng</span></button>
-    <button type="button" onclick="selectDuration(6)" id="dur-btn-6" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-black border border-slate-200 dark:border-white/20 text-slate-600 dark:text-slate-300 font-bold py-2 rounded-lg text-xs sm:text-sm hover:bg-slate-50 dark:hover:bg-slate-900">6 <span class="block sm:inline text-[9px] font-normal leading-tight" data-i18n="month_lbl">Tháng</span></button>
-    <button type="button" onclick="selectDuration(12)" id="dur-btn-12" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-black border border-slate-200 dark:border-white/20 text-slate-600 dark:text-slate-300 font-bold py-2 rounded-lg text-xs sm:text-sm hover:bg-slate-50 dark:hover:bg-slate-900">12 <span class="block sm:inline text-[9px] font-normal leading-tight" data-i18n="month_lbl">Tháng</span></button>
-    <button type="button" onclick="selectDuration('custom')" id="dur-btn-custom" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-black border border-slate-200 dark:border-white/20 text-slate-600 dark:text-slate-300 font-bold py-2 rounded-lg text-xs sm:text-sm hover:bg-slate-50 dark:hover:bg-slate-900">X <span class="block sm:inline text-[9px] font-normal leading-tight" data-i18n="month_lbl">Tháng</span></button>
+    <button type="button" onclick="selectDuration(1)" id="dur-btn-1" class="dur-btn min-w-0 px-0.5 active bg-indigo-600 text-white border border-indigo-600 font-bold py-2 rounded-lg text-xs sm:text-sm">1 <span class="block sm:inline text-[9px] font-normal leading-tight" data-i18n="month_lbl">Tháng</span></button>
+    <button type="button" onclick="selectDuration(3)" id="dur-btn-3" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-[#0a0a0c] border border-slate-200 dark:border-white/15 text-slate-600 dark:text-zinc-300 font-bold py-2 rounded-lg text-xs sm:text-sm hover:bg-slate-50 dark:hover:bg-white/10">3 <span class="block sm:inline text-[9px] font-normal leading-tight" data-i18n="month_lbl">Tháng</span></button>
+    <button type="button" onclick="selectDuration(6)" id="dur-btn-6" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-[#0a0a0c] border border-slate-200 dark:border-white/15 text-slate-600 dark:text-zinc-300 font-bold py-2 rounded-lg text-xs sm:text-sm hover:bg-slate-50 dark:hover:bg-white/10">6 <span class="block sm:inline text-[9px] font-normal leading-tight" data-i18n="month_lbl">Tháng</span></button>
+    <button type="button" onclick="selectDuration(12)" id="dur-btn-12" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-[#0a0a0c] border border-slate-200 dark:border-white/15 text-slate-600 dark:text-zinc-300 font-bold py-2 rounded-lg text-xs sm:text-sm hover:bg-slate-50 dark:hover:bg-white/10">12 <span class="block sm:inline text-[9px] font-normal leading-tight" data-i18n="month_lbl">Tháng</span></button>
+    <button type="button" onclick="selectDuration('custom')" id="dur-btn-custom" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-[#0a0a0c] border border-slate-200 dark:border-white/15 text-slate-600 dark:text-zinc-300 font-bold py-2 rounded-lg text-xs sm:text-sm hover:bg-slate-50 dark:hover:bg-white/10">X <span class="block sm:inline text-[9px] font-normal leading-tight" data-i18n="month_lbl">Tháng</span></button>
   </div>
   <div id="customDurWrap" class="hidden mt-3"><div class="flex items-center gap-2 bg-indigo-50 dark:bg-indigo-900/30 p-2 rounded-lg border border-indigo-100 dark:border-indigo-500/30"><label class="text-xs font-bold text-indigo-800 dark:text-indigo-300 whitespace-nowrap pl-1" data-i18n="input_months">Nhập số tháng:</label><input type="number" id="customDurInput" min="1" max="120" value="2" oninput="calculateTotal()" class="w-full p-2 text-sm border border-slate-300 dark:border-white/20 rounded outline-none focus:border-indigo-500 font-bold bg-white dark:bg-black text-center text-slate-800 dark:text-white"></div></div>
   <div id="priceCalculation" class="mt-3 text-sm font-black text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-100 dark:border-indigo-500/30 p-2.5 rounded-lg text-center"></div>
@@ -2779,13 +2820,13 @@ function renderDurationSelector(pkg) {
 function selectDuration(m) {
   currentDurationMode = m;
   document.querySelectorAll('.dur-btn').forEach(b => {
-    b.classList.remove('!bg-indigo-600', '!text-white', 'border-transparent', 'active');
-    b.classList.add('bg-white', 'dark:bg-slate-800', 'text-slate-600', 'dark:text-slate-300', 'border-slate-200', 'dark:border-slate-700');
+    b.classList.remove('bg-indigo-600', 'border-indigo-600', 'text-white', 'active');
+    b.classList.add('bg-white', 'dark:bg-[#0a0a0c]', 'text-slate-600', 'dark:text-zinc-300', 'border-slate-200', 'dark:border-white/15');
   });
   const ab = $('dur-btn-' + m);
   if (ab) {
-    ab.classList.remove('bg-white', 'dark:bg-slate-800', 'text-slate-600', 'dark:text-slate-300', 'border-slate-200', 'dark:border-slate-700');
-    ab.classList.add('!bg-indigo-600', '!text-white', 'border-transparent', 'active');
+    ab.classList.remove('bg-white', 'dark:bg-[#0a0a0c]', 'text-slate-600', 'dark:text-zinc-300', 'border-slate-200', 'dark:border-white/15');
+    ab.classList.add('bg-indigo-600', 'border-indigo-600', 'text-white', 'active');
   }
   const wrap = $('customDurWrap');
   if (wrap) wrap.classList.toggle('hidden', m !== 'custom');
@@ -3882,7 +3923,7 @@ function renderPaymentBox() {
     const prodProxyQr = `https://vpntrinhhg3.pages.dev/api/vietqr-image?amount=${currentTotalVnd}&addInfo=${encodeURIComponent(dispId)}`;
     const directFallbackQr = `https://img.vietqr.io/image/mbbank-0917678211-compact.png?amount=${currentTotalVnd}&addInfo=${encodeURIComponent(dispId)}&accountName=${encodeURIComponent('TRINH THI XUAN HUONG')}`;
     const vietQrSrc = isLocalHost ? prodProxyQr : sameOriginQr;
-    col.innerHTML = `${dlBtnHtml}<div class="text-center w-full flex flex-col flex-1 h-full"><div id="paymentExportArea" class="w-full"><div class="bg-indigo-50 dark:bg-white p-2 rounded-xl inline-block mb-4 border border-indigo-100 dark:border-indigo-500 shadow-sm dark:shadow-[0_0_15px_rgba(99,102,241,0.5)]"><img id="paymentQrImg" src="${vietQrSrc}" crossorigin="anonymous" data-fallback-src="${directFallbackQr}" onerror="if(!this.dataset.fbTried){this.dataset.fbTried='1';this.src=this.dataset.fallbackSrc;}" class="w-40 h-40 md:w-52 md:h-52 rounded-xl mx-auto object-contain mix-blend-multiply dark:mix-blend-normal"></div><div class="text-left text-xs space-y-2 mb-4 w-full"><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${l.bank_owner}</span><strong class="dark:text-white">TRINH THI XUAN HUONG</strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${l.bank_name}</span><strong class="dark:text-white">MB BANK</strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${l.bank_num}</span><strong class="text-indigo-600 dark:text-indigo-300 dark:drop-shadow-[0_0_8px_rgba(165,180,252,0.6)] cursor-pointer" onclick="copyText('0917678211')">0917678211 <i class="far fa-copy ml-1"></i></strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${l.copy_amount}</span><strong class="text-red-500 dark:text-red-400 font-black text-base">${fp}</strong></div></div>${memo('text-2xl md:text-3xl', '')}</div>${decisionBadgeHtml}${paidBtnHtml}</div>`;
+    col.innerHTML = `${dlBtnHtml}<div class="text-center w-full flex flex-col flex-1 h-full"><div id="paymentExportArea" class="w-full"><div class="vietqr-frame bg-indigo-50 p-2 rounded-2xl inline-block mb-4 border border-indigo-100 shadow-sm"><img id="paymentQrImg" src="${vietQrSrc}" crossorigin="anonymous" data-fallback-src="${directFallbackQr}" onerror="if(!this.dataset.fbTried){this.dataset.fbTried='1';this.src=this.dataset.fallbackSrc;}" class="w-40 h-40 md:w-52 md:h-52 rounded-xl mx-auto object-contain bg-white mix-blend-multiply dark:mix-blend-normal"></div><div class="text-left text-xs space-y-2 mb-4 w-full"><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${l.bank_owner}</span><strong class="dark:text-white">TRINH THI XUAN HUONG</strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${l.bank_name}</span><strong class="dark:text-white">MB BANK</strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${l.bank_num}</span><strong class="text-indigo-600 dark:text-indigo-300 cursor-pointer" onclick="copyText('0917678211')">0917678211 <i class="far fa-copy ml-1"></i></strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${l.copy_amount}</span><strong class="text-red-500 dark:text-red-400 font-black text-base">${fp}</strong></div></div>${memo('text-2xl md:text-3xl', '')}</div>${decisionBadgeHtml}${paidBtnHtml}</div>`;
   } else {
     const ali = m === 'alipay';
     const staticQrSrc = ali ? '/assets/qr/alipay.jpg' : '/assets/qr/weixin.jpg';
@@ -6200,6 +6241,8 @@ export {
   renderDock,
   updatePageSeoMeta,
   syncActivePageH1,
+  selectDuration,
+  renderRichGuideHtml,
   enablePortalFrame,
   logout,
   handleBrandLogoClick,

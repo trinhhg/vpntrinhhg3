@@ -324,8 +324,10 @@ describe('Round 2 TDD — Nhóm 4: Redesign #t-dead & #t-cms (Option A)', () => 
     expect(saveCallsInHtml).toBe(1);
     expect(adminJs).not.toContain('onclick="saveCms()"');
 
-    // #t-cms Live TOC collapsed by default in <details>
-    expect(adminHtml).toMatch(/<details[^>]*id="cmsLiveTocBox"/);
+    // #t-cms Live "Xem nhanh" preview box with right-aligned collapse/expand chevron button
+    expect(adminHtml).toContain('id="cmsLiveTocBox"');
+    expect(adminHtml).toContain('id="cmsLiveTocToggleBtn"');
+    expect(adminHtml).toContain('id="cmsLiveTocBody"');
 
     // #t-cms single-row horizontally scrollable toolbar on mobile
     expect(adminCss).toMatch(/#t-cms\s+\.ql-toolbar\.ql-snow[\s\S]*flex-wrap:\s*nowrap/);

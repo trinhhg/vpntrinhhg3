@@ -48,8 +48,13 @@ describe('SEO Audit Fixes (P0–P2) & Edge Worker (Step 3)', () => {
     expect(types).toEqual(expect.arrayContaining(['Organization', 'WebSite', 'Product', 'FAQPage']));
 
     expect(document.querySelectorAll('h1').length).toBe(1);
-    expect(document.getElementById('storeHeroTitle')?.textContent).toContain('Chặn thì vượt. Lướt mượt như gió.');
-    expect(document.getElementById('storeHeroSubtitle')?.textContent).toContain('Dịch Vụ VPN Tốc Độ Cao iOS, Android, PC – Kích Hoạt Tự Động, Không Cần Đợi Admin Duyệt');
+    const sloganEl = document.getElementById('storeHeroSlogan');
+    const titleEl = document.getElementById('storeHeroTitle');
+    expect(sloganEl?.textContent).toContain('Chặn thì vượt. Lướt mượt như gió.');
+    expect(titleEl?.tagName).toBe('H1');
+    expect(titleEl?.textContent).toContain('Dịch Vụ VPN Tốc Độ Cao iOS, Android, PC – Kích Hoạt Tự Động, Không Cần Đợi Admin Duyệt');
+    expect(titleEl?.innerHTML).toContain('text-indigo-600');
+    expect(html.indexOf('id="storeHeroSlogan"')).toBeLessThan(html.indexOf('id="storeHeroTitle"'));
     expect(document.querySelectorAll('#view-store h2').length).toBeGreaterThanOrEqual(4);
     expect(document.querySelectorAll('#faqStoreContainer details').length).toBeGreaterThanOrEqual(4);
 
@@ -279,9 +284,15 @@ describe('SEO Audit Fixes (P0–P2) & Edge Worker (Step 3)', () => {
     expect(adminHtml).toContain('html.has-tok #loginWrap');
     expect(viteCfg).toContain('prioritizeStylesheetsInHead');
 
-    // Admin tab Vốn: bảng Tabulator dùng overflow-x-auto và ưu tiên responsive cho cột Giá tiền / Thao tác
-    expect(adminJs).toContain('id="tabCostBox" class="w-full overflow-x-auto');
+    // Admin tab Vốn: bảng Tabulator desktop + card redesign riêng mobile, Cấp link phân màu, Soạn mail bỏ cuộn lồng, Gói cước có bộ sửa features
+    expect(adminJs).toContain('id="mobileCostList"');
+    expect(adminJs).toContain('id="tabCostBox" class="hidden md:block w-full overflow-x-auto');
     expect(adminJs).toContain('responsive: 0');
     expect(adminJs).toContain('Worker chưa cập nhật bản hỗ trợ Excel (.xlsx)');
+    expect(adminJs).toContain('renderMobileCostCards');
+    expect(adminJs).toContain('addPkgFeature');
+    expect(adminJs).toContain('pkg-feat-input');
+    expect(adminJs).toContain('border-l-4');
+    expect(adminHtml).toContain('id="mcList" class="p-2 space-y-2 lg:max-h-[58vh] lg:overflow-y-auto"');
   });
 });

@@ -340,24 +340,33 @@
           </div>
           <div id="cmsCategoriesTree" class="space-y-2.5"></div>
         </div>
-        <!-- GIAO DIỆN 2: TRÌNH SOẠN THẢO BÀI VIẾT TỐI GIẢN (1 THANH LƯU) -->
+        <!-- GIAO DIỆN 2: TRÌNH SOẠN THẢO BÀI VIẾT GỌN GÀNG + XEM NHANH LIVE -->
         <div id="cmsEditorWrap" class="hidden space-y-3">
           <div class="cms-sticky-bar flex items-center justify-between gap-2 bg-white/95 border border-slate-200 rounded-xl px-3 py-2 shadow-sm">
-            <button type="button" onclick="closeCmsEditor()" class="min-h-[36px] whitespace-nowrap shrink-0 text-slate-700 hover:text-indigo-700 bg-slate-100 hover:bg-slate-200 font-bold text-xs px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition active:scale-95"><i class="fas fa-arrow-left"></i><span>Quay lại</span></button>
-            <button type="button" onclick="saveCms()" class="min-h-[36px] whitespace-nowrap shrink-0 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-1.5 rounded-lg text-xs shadow-sm transition active:scale-95 flex items-center gap-1.5"><i class="fas fa-save"></i><span>Lưu bài viết</span></button>
+            <button type="button" onclick="closeCmsEditor()" class="min-h-[34px] whitespace-nowrap shrink-0 text-slate-700 hover:text-indigo-700 bg-slate-100 hover:bg-slate-200 font-bold text-xs px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition active:scale-95"><i class="fas fa-arrow-left"></i><span>Danh sách</span></button>
+            <span id="cmsStickyArtTitle" class="text-xs font-extrabold text-slate-700 truncate min-w-0 flex-1 text-center px-1 hidden sm:block">Soạn bài viết</span>
+            <button type="button" onclick="saveCms()" class="min-h-[34px] whitespace-nowrap shrink-0 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-1.5 rounded-lg text-xs shadow-sm transition active:scale-95 flex items-center gap-1.5"><i class="fas fa-save"></i><span>Lưu bài viết</span></button>
           </div>
-          <!-- Thông tin bài viết & Tùy chọn gập gọn -->
+          <!-- Thông tin cốt lõi & Nhóm tùy chọn thu gọn mặc định -->
           <div id="cmsArtMeta" class="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5"></div>
-          <!-- Mục lục tự động (gập mặc định giúp vùng viết Quill lên cao trên mobile) -->
-          <details id="cmsLiveTocBox" class="bg-white border border-slate-200 rounded-xl p-3 shadow-xs">
-            <summary class="cursor-pointer select-none flex items-center justify-between gap-2 list-none">
-              <span class="font-bold text-xs text-slate-800 flex items-center gap-1.5 min-w-0 truncate"><i class="fas fa-list-ul text-slate-400 shrink-0"></i><span class="truncate">Mục lục tự động (H2 / H3)</span></span>
-              <span id="cmsTocCountBadge" class="text-[11px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200 whitespace-nowrap shrink-0">0 mục</span>
-            </summary>
-            <div id="cmsLiveTocList" class="space-y-1.5 pt-2.5 mt-2 border-t border-slate-100">
-              <div class="text-xs text-slate-400 italic">Thêm các tiêu đề H2 hoặc H3 trong bài viết để tự động tạo cây mục lục...</div>
+          <!-- Bảng Xem nhanh hiển thị trực tiếp như ngoài Index (có mũi tên thu gọn/mở rộng góc phải) -->
+          <div id="cmsLiveTocBox" class="bg-[#f8faff] border border-slate-200 rounded-2xl p-3.5 sm:p-4 shadow-xs">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <i class="fas fa-list-ul text-indigo-600 text-sm shrink-0"></i>
+                <span class="font-extrabold text-indigo-700 text-xs sm:text-sm truncate">Xem nhanh</span>
+                <span id="cmsTocCountBadge" class="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200 whitespace-nowrap shrink-0">0 mục</span>
+              </div>
+              <button type="button" id="cmsLiveTocToggleBtn" onclick="toggleCmsLiveToc()" aria-expanded="true" aria-label="Thu gọn hoặc mở rộng bảng Xem nhanh" class="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-indigo-700 hover:bg-indigo-100/70 transition shrink-0">
+                <i id="cmsLiveTocChevron" class="fas fa-chevron-up text-xs transition-transform duration-200"></i>
+              </button>
             </div>
-          </details>
+            <div id="cmsLiveTocBody" class="mt-2.5 pt-2.5 border-t border-indigo-100/80">
+              <div id="cmsLiveTocList" class="flex flex-col gap-1.5">
+                <div class="text-xs text-slate-400 italic">Thêm các tiêu đề H2 hoặc H3 trong bài viết để tự động hiện bảng Xem nhanh...</div>
+              </div>
+            </div>
+          </div>
           <!-- Khung soạn thảo Quill (toolbar 1 hàng cuộn ngang trên mobile) -->
           <div class="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden flex flex-col">
             <div class="bg-slate-50 px-3 py-2 border-b border-slate-200 flex justify-between items-center gap-2" id="cmsAddBtns"></div>
@@ -415,7 +424,7 @@
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-xl overflow-hidden">
               <div class="p-2 border-b border-slate-200 flex gap-1.5 flex-wrap items-center" id="mcAddBtns"></div>
-              <div id="mcList" class="p-2 space-y-2 max-h-[50vh] overflow-y-auto"></div>
+              <div id="mcList" class="p-2 space-y-2 lg:max-h-[58vh] lg:overflow-y-auto"></div>
             </div>
           </div>
           <div id="mailPreviewCol" class="hidden lg:block sticky top-16 bg-slate-100 border border-slate-200 rounded-2xl shadow-sm overflow-hidden z-10">
@@ -494,7 +503,7 @@
                 <thead>
                   <tr>
                     <th style="width: 80px;">Mã Gói</th>
-                    <th>Tên Gói & Dung Lượng</th>
+                    <th>Gói</th>
                     <th style="width: 120px;">Thời Hạn</th>
                     <th style="width: 280px;">Nguồn Cấp Tự Động</th>
                   </tr>

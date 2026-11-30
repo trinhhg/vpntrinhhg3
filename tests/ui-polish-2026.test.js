@@ -76,4 +76,145 @@ describe('Task 1: Expired Data Check Button (keep heartbeat), Pill Filter & Dark
     expect(darkBlock).toContain('rgba(255, 255, 255,');
     expect(darkBlock).not.toContain('rgba(129, 140, 248,');
   });
+
+  it('Portal openCheckout để trống #cusEmail (không điền dun***), Xử lý link sub dùng justify-start, pill lọc gói fit chữ', async () => {
+    const html = readSrc('index.html');
+    const css = readSrc('src/customer.css');
+    const mod = await import('../src/customer.js');
+
+    // Mock Portal state với email che
+    mod.updatePortalInfo({
+      id: 'DHPORTAL9999',
+      status: 'success',
+      email: 'dun****************',
+      pkgId: 't2',
+      pkgName: 'Gói 1 tháng',
+      pkgData: '1000GB',
+      expDate: '31/12/2030',
+      serverTime: Date.now()
+    });
+    mod.enablePortalFrame();
+
+    mod.openCheckout('t2', [{ id: 't2', name: 'Gói 1 tháng', vnd: 80000, cny: 20, time: 1, data: '1000GB', dev: 'unlimited', category: ['cycle'] }]);
+    expect(document.getElementById('cusEmail')?.value).toBe('');
+
+    const keepCls = document.getElementById('lblSubKeep')?.className || '';
+    const newCls = document.getElementById('lblSubNew')?.className || '';
+    expect(keepCls).toContain('justify-start');
+    expect(newCls).toContain('justify-start');
+    expect(keepCls).not.toContain('justify-between');
+
+    expect(document.getElementById('htab-all')?.className).toContain('py-1');
+    expect(css).toContain(':not(.tab-btn)');
+    expect(css).toContain('.pkg-filters .tab-btn');
+    expect(css).toContain('min-height: 28px');
+  });
+
+  it('Dark theme dùng token Monochrome Đen-Trắng (không nền xám xanh, viền card trắng neon, spotlight mượt, VietQR/Nội dung CK tím đầm)', async () => {
+    const css = readSrc('src/customer.css');
+    const js = readSrc('src/customer.js');
+
+    // Design tokens 3 lớp trung tính (không pha xanh slate)
+    expect(css).toContain('--dm-bg-page: #000000;');
+    expect(css).toContain('--dm-accent-bg: #ffffff;');
+    expect(css).toContain('--dm-accent-fg: #000000;');
+    expect(css).not.toContain('box-shadow: 0 0 0 2px #0f172a');
+    expect(css).not.toContain('background: #1e293b !important');
+
+    // Viền card gói bình thường (không dùng viền trắng neon chói)
+    expect(css).toContain('html.dark .neon-animated-card');
+    expect(css).not.toContain('--dm-bd-neon');
+
+    // Hiệu ứng đèn kính đầu trang mượt diện rộng (không u cục 0.44)
+    const darkSpot = css.slice(css.indexOf('.dark #view-store::before'));
+    expect(darkSpot).toContain('blur(80px)');
+    expect(darkSpot).not.toContain('rgba(255, 255, 255, 0.44)');
+
+    // VietQR & Nội dung CK cùng mã màu tím khói đầm đồng nhất
+    expect(css).toContain('html.dark .vietqr-frame');
+    expect(css).toContain('rgba(99, 102, 241, 0.16)');
+    expect(css).toContain('--dm-memo-bg: var(--dm-qr-bg);');
+    expect(css).toContain('--dm-memo-bd: var(--dm-qr-bd);');
+
+    // Nút #mobileFabBtn giữ màu tím + fabHeartbeatPulse; nút #btnConfirm dùng tông obsidian dark nổi bật hài hòa
+    expect(css).toContain('fabHeartbeatPulse');
+    expect(css).toContain('html.dark #mobileFabBtn');
+    expect(css).toContain('html.dark #btnConfirm');
+
+    // Khung nút Kiểm tra dung lượng căn đều padding trên dưới (pt-3.5 === pb-3.5)
+    const html = readSrc('index.html');
+    expect(html).toContain('id="dataCheckFooterWrap"');
+    expect(html).toContain('pb-3.5 md:px-5 md:pt-5 md:pb-3.5');
+    expect(html).toContain('mt-0 pt-3.5 flex justify-center border-t');
+
+    // selectDuration không gắn class xám xanh dark:bg-slate-800
+    const mod = await import('../src/customer.js');
+    mod.selectDuration(3);
+    const dur3 = document.getElementById('dur-btn-3');
+    expect(dur3?.className || '').not.toContain('dark:bg-slate-800');
+    expect(dur3?.className || '').not.toContain('!bg-indigo-600');
+    expect(js).toContain('inFooterVisible');
+  });
+
+  it('Bảng Xem nhanh có mũi tên thu gọn/mở rộng hoạt động ở Index và Portal', async () => {
+    const mod = await import('../src/customer.js');
+    const guideText = document.getElementById('guideText');
+    guideText.innerHTML = mod.renderRichGuideHtml('<h2>Bước 1</h2><p>Nội dung</p><h3>Bước 1.1</h3><p>Chi tiết</p>', true, 'tk-1');
+
+    const box = guideText.querySelector('.guide-toc-box');
+    const toggleBtn = guideText.querySelector('[data-guide-action="toggle-toc"]');
+    const body = guideText.querySelector('.guide-toc-body');
+    expect(box).toBeTruthy();
+    expect(toggleBtn).toBeTruthy();
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(body.classList.contains('hidden')).toBe(false);
+
+    toggleBtn.click();
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(body.classList.contains('hidden')).toBe(true);
+
+    toggleBtn.click();
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(body.classList.contains('hidden')).toBe(false);
+  });
+
+  it('Admin Cấp link cột Gói, Đối soát Ghép vào chuẩn format Gói cước và Editor Hướng dẫn có Xem nhanh + bố cục gọn', async () => {
+    const adminHtml = readSrc('admin.html');
+    const adminJs = readSrc('src/admin.js');
+
+    expect(adminHtml).toContain('<th>Gói</th>');
+    expect(adminHtml).not.toContain('<th>Tên Gói & Dung Lượng</th>');
+    expect(adminHtml).toContain('id="cmsLiveTocBox"');
+    expect(adminHtml).toContain('id="cmsLiveTocBody"');
+    expect(adminHtml).toContain('Xem nhanh');
+    expect(adminJs).not.toContain('data-label="Gói & Dung lượng"');
+
+    // Setup DOM giả lập Admin renderFulfillmentUI + renderExceptionsTab + cmsPrev
+    document.documentElement.innerHTML = adminHtml.replace(/<script[\s\S]*?<\/script>/gi, '');
+    globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
+    const adminMod = await import('../src/admin.js');
+
+    window.adminPkgsList = [
+      { id: 'c1', name: 'Gói 1 tháng', vnd: 80000, cny: 20.5, data: '1000GB', time: 1 },
+      { id: 'custom', name: 'Gói Tùy Chọn', price: 'Liên hệ Admin', data: '100GB - 100,000GB', time: 1, isCustom: true }
+    ];
+    adminMod.renderFulfillmentUI();
+    const fulfillBody = document.getElementById('fulfillMappingTableBody');
+    expect(fulfillBody?.innerHTML).toContain('data-label="Gói"');
+    expect(fulfillBody?.innerHTML).toContain('Gói 1 tháng – 80,000VND/¥20.5 (1000GB)');
+
+    expect(adminMod.fmtPkgOptionFormat(window.adminPkgsList[0])).toBe('Gói 1 tháng – 80,000VND/¥20.5 (1000GB)');
+    expect(adminMod.fmtPkgOptionFormat(window.adminPkgsList[1])).toBe('Gói Tùy Chọn – Liên hệ Admin (100GB - 100,000GB)');
+    expect(adminJs).toContain('${esc(o.id)} ${esc(o.email || "")} | ${esc(pkgText)}');
+
+    const tocBody = document.getElementById('cmsLiveTocBody');
+    const tocBtn = document.getElementById('cmsLiveTocToggleBtn');
+    expect(tocBody?.classList.contains('hidden')).toBe(false);
+    expect(tocBtn?.getAttribute('aria-expanded')).toBe('true');
+    adminMod.toggleCmsLiveToc();
+    expect(tocBody?.classList.contains('hidden')).toBe(true);
+    expect(tocBtn?.getAttribute('aria-expanded')).toBe('false');
+    adminMod.toggleCmsLiveToc();
+    expect(tocBody?.classList.contains('hidden')).toBe(false);
+  });
 });
