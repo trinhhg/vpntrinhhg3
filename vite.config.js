@@ -1,7 +1,26 @@
 import { resolve } from 'path';
 import { defineConfig } from 'vite';
 
+function prioritizeStylesheetsInHead() {
+  return {
+    name: 'prioritize-stylesheets-in-head',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        const cssLinks = [];
+        const stripped = html.replace(/<link rel="stylesheet"[^>]*>\s*/gi, (m) => {
+          cssLinks.push(m.trim());
+          return '';
+        });
+        if (!cssLinks.length) return html;
+        return stripped.replace(/(<script type="module"[^>]*>)/i, `${cssLinks.join('\n    ')}\n    $1`);
+      }
+    }
+  };
+}
+
 export default defineConfig({
+  plugins: [prioritizeStylesheetsInHead()],
   build: {
     outDir: 'dist',
     emptyOutDir: true,

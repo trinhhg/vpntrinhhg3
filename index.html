@@ -145,6 +145,10 @@
     <link rel="apple-touch-icon" href="/icon-192.png">
     <link rel="stylesheet" href="/src/customer.css">
     <style>
+      :where(.hidden) { display: none; }
+      :where(.view-section:not(.active)), :where(.portal-tab-content:not(.active)) { display: none; }
+      html { background: #f8fafc; color: #1e293b; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+      html.dark { background: #000000; color: #e2e8f0; }
       html.portal-boot-route #view-store { display: none !important; }
       html.portal-boot-route #view-portal { display: block !important; animation: none !important; opacity: 1 !important; }
       html.portal-boot-route #portalContentLoading { display: flex !important; }
@@ -429,9 +433,8 @@
       </div>
       <div id="view-store" class="view-section active mb-24 md:mb-20 w-full">
         <div class="text-center mb-4 mt-2 md:mt-3 px-2 w-full">
-          <h1 id="storeHeroTitle" class="text-2xl sm:text-3xl md:text-5xl font-extrabold mb-2 text-slate-800 dark:text-slate-100 leading-tight" data-i18n="hero_title">Dịch Vụ VPN Tốc Độ Cao iOS, Android, PC – Kích Hoạt Tự Động</h1>
-          <p id="storeHeroSlogan" class="text-sm sm:text-base md:text-xl font-extrabold text-indigo-600 dark:text-indigo-400 mb-1.5" data-i18n="hero_slogan">Chặn thì vượt. Lướt mượt như gió.</p>
-          <p class="text-xs md:text-base text-slate-600 dark:text-slate-400 font-medium mb-3" data-i18n="hero_desc">Hệ thống VPN tự động hóa 100%. Nhận Link VPN chỉ trong <b class="text-indigo-600 dark:text-indigo-400 font-black">5 phút</b> không cần đợi Admin duyệt.</p>
+          <h1 id="storeHeroTitle" class="text-3xl sm:text-4xl md:text-6xl font-extrabold mb-2 text-slate-800 dark:text-slate-100 leading-tight" data-i18n="hero_title">Chặn thì vượt. Lướt mượt như gió.</h1>
+          <h2 id="storeHeroSubtitle" class="text-xs sm:text-sm md:text-base font-extrabold text-indigo-600 dark:text-indigo-400 mb-3 max-w-3xl mx-auto leading-snug" data-i18n="hero_subtitle">Dịch Vụ VPN Tốc Độ Cao iOS, Android, PC – Kích Hoạt Tự Động, Không Cần Đợi Admin Duyệt</h2>
           <div class="dock-wrapper" id="dockWrapper">
             <div class="dock-marquee" id="dockMarquee"></div>
           </div>

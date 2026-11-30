@@ -157,8 +157,8 @@ const i18n = {
     tab_p_store: "Cửa hàng",
     tab_p_guide: "Hướng dẫn",
     btn_install_app: "Cài App",
-    hero_title: "Dịch Vụ VPN Tốc Độ Cao iOS, Android, PC – Kích Hoạt Tự Động",
-    hero_slogan: "Chặn thì vượt. Lướt mượt như gió.",
+    hero_title: "Chặn thì vượt. Lướt mượt như gió.",
+    hero_subtitle: "Dịch Vụ VPN Tốc Độ Cao iOS, Android, PC – Kích Hoạt Tự Động, Không Cần Đợi Admin Duyệt",
     hero_desc: "Hệ thống VPN tự động hóa 100%. Nhận Link VPN chỉ trong <b class='text-indigo-600 dark:text-indigo-400 font-black'>5 phút</b> không cần đợi Admin duyệt.",
     feat_1: "Mở khóa mọi nền tảng",
     feat_1_desc: "Truy cập mượt mà Facebook, TikTok, Netflix xuyên quốc gia mà không gặp rào cản địa lý.",
@@ -1287,6 +1287,10 @@ function renderGuideCategories() {
   const container = $('guideCategoriesContainer');
   if (!container) return;
   const tabs = guideTabList();
+  const hasDynamicGuides = Boolean(cfgCache && cfgCache.guides && ((cfgCache.guides._articles && Object.keys(cfgCache.guides._articles).length) || Object.keys(cfgCache.guides).length));
+  if (!hasDynamicGuides && container.innerHTML.trim() && container.dataset.clientRendered !== '1') {
+    return;
+  }
 
   let html = '';
   tabs.forEach(tab => {
@@ -1316,6 +1320,7 @@ function renderGuideCategories() {
       </div>
     </div>`;
   });
+  container.dataset.clientRendered = '1';
   container.innerHTML = html || i18n[lang].guide_empty;
 }
 
@@ -2180,8 +2185,8 @@ async function changeLanguage(val) {
   try {
     localStorage.setItem('vpn_lang', nextLang);
   } catch (e) {}
-  $('langSelectMobile').value = nextLang;
-  $('langSelectDesktop').value = nextLang;
+  if ($('langSelectMobile')) $('langSelectMobile').value = nextLang;
+  if ($('langSelectDesktop')) $('langSelectDesktop').value = nextLang;
   paintLangButtons(nextLang);
   document.querySelectorAll('[data-i18n]').forEach(el => el.innerHTML = i18n[lang][el.getAttribute('data-i18n')] || el.innerHTML);
   document.querySelectorAll('[data-i18n-placeholder]').forEach(el => el.placeholder = i18n[lang][el.getAttribute('data-i18n-placeholder')] || el.placeholder);
@@ -2189,7 +2194,8 @@ async function changeLanguage(val) {
   if (cfgCache && cfgCache.footer && typeof cfgCache.footer === 'object') {
     renderDynamicFooter(cfgCache.footer);
   }
-  if (!$('checkoutSection').classList.contains('hidden') && currentPackage) {
+  const coEl = $('checkoutSection');
+  if (coEl && !coEl.classList.contains('hidden') && currentPackage) {
     const rawPkg = pkgs.find(p => p.id === currentPackage.id) || currentPackage;
     renderCheckoutPackageSummary(rawPkg, currentPackage);
     calculateTotal();
@@ -2204,7 +2210,8 @@ async function changeLanguage(val) {
   if (oCache) updatePortalInfo(oCache);
   window.scrollTo(0, cy);
   await applyLangSafe(nextLang);
-  if (!$('checkoutSection').classList.contains('hidden') && currentPackage) {
+  const coElAfter = $('checkoutSection');
+  if (coElAfter && !coElAfter.classList.contains('hidden') && currentPackage) {
     const rawPkg = pkgs.find(p => p.id === currentPackage.id) || currentPackage;
     renderCheckoutPackageSummary(rawPkg, currentPackage);
     calculateTotal();
@@ -5207,10 +5214,10 @@ function closeGuideAuthModal(fromPop) {
 
 // Bật giao diện Portal thật sự (với 3 tab ở Header trên cả Desktop & Mobile)
 function enablePortalFrame() {
-  $('view-store').classList.remove('active');
+  $('view-store')?.classList.remove('active');
   $('view-policy')?.classList.remove('active');
   $('view-notfound')?.classList.remove('active');
-  $('view-portal').classList.add('active');
+  $('view-portal')?.classList.add('active');
   $('desktopPortalNav')?.classList.remove('hidden');
   $('mobileNavWrapper')?.classList.remove('hidden');
   updatePwaVisibility();
@@ -5249,8 +5256,8 @@ function showPolicyPage(targetSection, skipPush = false) {
   if (!skipPush && typeof router !== 'undefined') {
     router.navigate(`${appRoutes.policy}${sub}`);
   }
-  $('view-store').classList.remove('active');
-  $('view-portal').classList.remove('active');
+  $('view-store')?.classList.remove('active');
+  $('view-portal')?.classList.remove('active');
   $('view-notfound')?.classList.remove('active');
   $('view-policy')?.classList.add('active');
   $('desktopPortalNav')?.classList.add('hidden');
@@ -5293,7 +5300,7 @@ function switchPortalTab(tabId, fromUpgrade = false, skipPush = false) {
   // 1. Tab Quản lý Đơn hàng (Auth Guard)
   if (tabId === 'p-home') {
     document.querySelectorAll('.portal-tab-content').forEach(el => el.classList.remove('active'));
-    $('p-home').classList.add('active');
+    $('p-home')?.classList.add('active');
     highlightNavBtns('p-home');
     if (!skipPush) {
       if (targetOid) {
@@ -5315,7 +5322,7 @@ function switchPortalTab(tabId, fromUpgrade = false, skipPush = false) {
   // 2. Tab Cửa hàng Portal: Giữ tiền tố mã đơn DH trên URL
   if (tabId === 'p-store') {
     document.querySelectorAll('.portal-tab-content').forEach(el => el.classList.remove('active'));
-    $('p-store').classList.add('active');
+    $('p-store')?.classList.add('active');
     highlightNavBtns('p-store');
     if (!skipPush) {
       preserveStoreModeOnRoute = !!(fromUpgrade && (isUpgradeMode || isRenewMode));
@@ -5337,7 +5344,7 @@ function switchPortalTab(tabId, fromUpgrade = false, skipPush = false) {
   if (tabId === 'p-guide') {
     curGuideSlug = '';
     document.querySelectorAll('.portal-tab-content').forEach(el => el.classList.remove('active'));
-    $('p-guide').classList.add('active');
+    $('p-guide')?.classList.add('active');
     highlightNavBtns('p-guide');
     const targetCat = curGuide || (guideTabList()[0] || {}).id || 'android';
     if (!skipPush) {
@@ -5384,32 +5391,43 @@ function logout() {
   portalExtraSlotsExpanded = false;
   portalExtraSlotsOrderId = '';
   disableUpgradeMode();
-  $('userMenu').classList.add('hidden');
+  $('userMenu')?.classList.add('hidden');
   $('userMenuMobile')?.classList.add('hidden');
-  $('loginInput').value = '';
+  if ($('loginInput')) $('loginInput').value = '';
   document.documentElement.classList.remove('has-user-session');
   document.documentElement.removeAttribute('data-tab');
   document.body.classList.remove('checkout-active');
-  router.navigate('/');
+  if (!$('view-store')) {
+    if (typeof location !== 'undefined') location.assign('/');
+    return;
+  }
+  if (typeof router !== 'undefined') router.navigate('/');
+  showLandingPage();
   window.scrollTo(0, 0);
 }
 
 function handleBrandLogoClick() {
-  ['guideAuthModal', 'policyModal', 'emailVerifyModal', 'pwaInstallGuideModal', 'wechatModal', 'qrSubModal'].forEach(id => {
+  ['guideAuthModal', 'policyModal', 'emailVerifyModal', 'appImportModal', 'pwaInstallGuideModal', 'wechatModal', 'qrSubModal'].forEach(id => {
     const m = $(id);
     if (m && !m.classList.contains('hidden')) m.classList.add('hidden');
   });
   unlockBodyScroll();
-  const inPortal = !!(oCache || document.documentElement.classList.contains('has-user-session') || $('view-portal')?.classList.contains('active'));
+  const curPath = typeof location !== 'undefined' ? (location.pathname || '/') : '/';
+  const inPortal = !!(oCache || document.documentElement.classList.contains('has-user-session') || $('view-portal')?.classList.contains('active') || curPath.startsWith('/portal/') || /^\/DH[A-Za-z0-9_-]+/i.test(curPath));
   if (inPortal) {
     logout();
     return;
   }
   $('checkoutSection')?.classList.add('hidden');
   document.body.classList.remove('checkout-active');
-  if (typeof router !== 'undefined' && location.pathname !== '/') {
+  if (!$('view-store')) {
+    if (typeof location !== 'undefined') location.assign('/');
+    return;
+  }
+  if (typeof router !== 'undefined' && curPath !== '/') {
     router.navigate('/');
   }
+  showLandingPage();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -5574,9 +5592,12 @@ function setupAppRoutes(onlyCustom = false) {
       curGuideSlug = '';
       enablePortalFrame();
       document.querySelectorAll('.portal-tab-content').forEach(el => el.classList.remove('active'));
-      $('p-guide').classList.add('active');
+      $('p-guide')?.classList.add('active');
       highlightNavBtns('p-guide');
       showGuide(curGuide);
+      loadConfig().then(() => {
+        if (!curGuideSlug && $('p-guide')?.classList.contains('active')) showGuide(curGuide);
+      });
       applyRouteScroll(`${basePath}/${curGuide}`, isPop);
     });
 
@@ -5626,9 +5647,14 @@ function setupAppRoutes(onlyCustom = false) {
   router.on('/packages', () => {
     router.navigate('/');
   });
+  router.on('/portal/packages', () => {
+    const isPop = consumePopstateNav();
+    switchPortalTab('p-store', false, true);
+    applyRouteScroll('/portal/packages', isPop);
+  });
 
   // 1. Tuyến đường chuẩn: Cửa hàng /portal/order/DHXXXXXXXXXX/packages
-  router.on(/^\/?portal\/order\/(DH[A-Za-z0-9_-]{6,25})\/packages$/, async (match) => {
+  router.on(/^\/?portal\/order\/(DH[A-Za-z0-9_-]{6,25})\/packages\/?$/, async (match) => {
     const isPop = consumePopstateNav();
     const rawOid = match && match.data && match.data[0] ? decodeURIComponent(match.data[0]) : '';
     const cleanId = normOrderIdClean(rawOid);
@@ -5703,7 +5729,7 @@ function setupAppRoutes(onlyCustom = false) {
   });
 
   // 4. Tuyến đường chuẩn: Hướng dẫn tổng quan /portal/order/DHXXXXXXXXXX/guide
-  router.on(/^\/?portal\/order\/(DH[A-Za-z0-9_-]{6,25})\/guide$/, async (match) => {
+  router.on(/^\/?portal\/order\/(DH[A-Za-z0-9_-]{6,25})\/guide\/?$/, async (match) => {
     const isPop = consumePopstateNav();
     const rawOid = match && match.data && match.data[0] ? decodeURIComponent(match.data[0]) : '';
     const cleanId = normOrderIdClean(rawOid);
@@ -5723,7 +5749,7 @@ function setupAppRoutes(onlyCustom = false) {
   });
 
   // 5. Tuyến đường chuẩn: Dashboard /portal/order/DHXXXXXXXXXX
-  router.on(/^\/?portal\/order\/(DH[A-Za-z0-9_-]{6,25})$/, async (match) => {
+  router.on(/^\/?portal\/order\/(DH[A-Za-z0-9_-]{6,25})\/?$/, async (match) => {
     const isPop = consumePopstateNav();
     const rawOid = match && match.data && match.data[0] ? decodeURIComponent(match.data[0]) : '';
     const cleanId = normOrderIdClean(rawOid);
@@ -6174,5 +6200,8 @@ export {
   renderDock,
   updatePageSeoMeta,
   syncActivePageH1,
+  enablePortalFrame,
+  logout,
+  handleBrandLogoClick,
   EXPOSED_FNS
 };

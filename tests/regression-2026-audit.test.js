@@ -161,3 +161,33 @@ describe('2026 Audit Regression — Admin Panel & Worker Contracts', () => {
     expect(adminHtml).not.toMatch(/id="tzCardCN"[\s\S]{0,120}whitespace-nowrap truncate/);
   });
 });
+
+describe('2026 Live Audit Fixes — Hydration Null-Safety & Brand Logo Escape', () => {
+  beforeEach(() => {
+    setupBrowserEnv();
+    setupDomFromFile('index.html');
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  it('changeLanguage, showPolicyPage, logout và handleBrandLogoClick không crash ngay cả khi #view-store bị thiếu khỏi DOM', async () => {
+    const mod = await import('../src/customer.js');
+    document.getElementById('view-store')?.remove();
+    await mod.changeLanguage('vi');
+    expect(() => mod.showPolicyPage('terms', true)).not.toThrow();
+    expect(() => mod.enablePortalFrame()).not.toThrow();
+    expect(() => mod.logout()).not.toThrow();
+    expect(() => mod.handleBrandLogoClick()).not.toThrow();
+  });
+
+  it('handleBrandLogoClick khi đang ở Portal (/portal/order/...) thoát ra và tắt #view-portal để lộ #view-store', async () => {
+    const mod = await import('../src/customer.js');
+    mod.enablePortalFrame();
+    expect(document.getElementById('view-portal')?.classList.contains('active')).toBe(true);
+    expect(document.getElementById('view-store')?.classList.contains('active')).toBe(false);
+
+    mod.handleBrandLogoClick();
+    expect(document.getElementById('view-portal')?.classList.contains('active')).toBe(false);
+    expect(document.getElementById('view-store')?.classList.contains('active')).toBe(true);
+  });
+});

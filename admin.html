@@ -11,6 +11,11 @@
     <meta name="theme-color" content="#ffffff">
     <link rel="apple-touch-icon" href="/icon-192.png"> 
     <link rel="stylesheet" href="/src/admin.css">
+    <style>
+      :where(.hidden) { display: none; }
+      html { background: #f8fafc; color: #1e293b; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+      html.has-tok #loginWrap { display: none !important; }
+    </style>
     <script>
       try {
         if (localStorage.getItem(location.hostname.replace(/\./g, "_") + "_tok")) document.documentElement.classList.add('has-tok');

@@ -48,8 +48,8 @@ describe('SEO Audit Fixes (P0–P2) & Edge Worker (Step 3)', () => {
     expect(types).toEqual(expect.arrayContaining(['Organization', 'WebSite', 'Product', 'FAQPage']));
 
     expect(document.querySelectorAll('h1').length).toBe(1);
-    expect(document.getElementById('storeHeroTitle')?.textContent).toContain('Dịch Vụ VPN Tốc Độ Cao iOS, Android, PC – Kích Hoạt Tự Động');
-    expect(document.getElementById('storeHeroSlogan')?.textContent).toContain('Chặn thì vượt. Lướt mượt như gió.');
+    expect(document.getElementById('storeHeroTitle')?.textContent).toContain('Chặn thì vượt. Lướt mượt như gió.');
+    expect(document.getElementById('storeHeroSubtitle')?.textContent).toContain('Dịch Vụ VPN Tốc Độ Cao iOS, Android, PC – Kích Hoạt Tự Động, Không Cần Đợi Admin Duyệt');
     expect(document.querySelectorAll('#view-store h2').length).toBeGreaterThanOrEqual(4);
     expect(document.querySelectorAll('#faqStoreContainer details').length).toBeGreaterThanOrEqual(4);
 
@@ -135,25 +135,40 @@ describe('SEO Audit Fixes (P0–P2) & Edge Worker (Step 3)', () => {
     expect(document.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex, nofollow');
   });
 
-  it('_worker.js trả 404 thật cho đường dẫn rác, tạo sitemap động và inject HTML cho bài hướng dẫn / chính sách / portal', async () => {
+  it('_worker.js chặn fallback 404.html trên mọi SPA route, đọc đúng _articles, giữ DOM cho user & strip view cho bot', async () => {
     const rawIndex = readSrc('index.html');
+    const raw404 = readSrc('public/404.html');
+    // Giả lập đúng hành vi Cloudflare Pages ASSETS khi có public/404.html:
+    // chỉ /index.html và /404.html là file tĩnh thật; mọi route SPA đều bị ASSETS trả 404 nếu _worker.js không rewrite về /index.html.
     const env = {
       ASSETS: {
-        fetch: vi.fn(async () => new Response(rawIndex, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } }))
+        fetch: vi.fn(async (req) => {
+          const u = new URL(typeof req === 'string' ? req : req.url);
+          if (u.pathname === '/index.html' || u.pathname === '/') {
+            return new Response(rawIndex, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+          }
+          if (u.pathname === '/404.html') {
+            return new Response(raw404, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8' } });
+          }
+          return new Response(raw404, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8' } });
+        })
       }
     };
 
-    // 1. True 404
+    // 1. True 404 cho URL rác
     const res404 = await worker.fetch(new Request('https://vpntrinhhg3.pages.dev/seo-audit-nonexistent-404-test'), env);
     expect(res404.status).toBe(404);
     expect(res404.headers.get('X-Robots-Tag')).toContain('noindex');
 
-    // 2. Mock config từ worker backend cho sitemap & guide injection
+    // 2. Mock config thật của KV GUIDES: bài viết nằm trong _articles, còn guides[tabId] là legacy blocks {t,x}
     globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({
       ok: true,
       guides: {
         __tabs: [{ id: 'android', name: 'Android' }],
-        android: [{ name: 'Cài đặt Hiddify Android', slug: 'cai-dat-hiddify', html: '<p>Tải Hiddify và dán link sub.</p>' }]
+        android: [{ t: 'p', x: 'block cu' }],
+        _articles: {
+          android: [{ name: 'Cài đặt Hiddify Android', slug: 'cai-dat-hiddify', html: '<p>Tải Hiddify và dán link sub.</p>' }]
+        }
       },
       footer: { terms: 'Điều khoản thử nghiệm.' }
     }), { status: 200, headers: { 'content-type': 'application/json' } }));
@@ -162,29 +177,51 @@ describe('SEO Audit Fixes (P0–P2) & Edge Worker (Step 3)', () => {
     expect(resSitemap.status).toBe(200);
     const xml = await resSitemap.text();
     expect(xml).toContain('https://vpntrinhhg3.pages.dev/portal/guide/android/cai-dat-hiddify');
+    expect(xml).not.toContain('/portal/guide/android/bai-viet');
     expect(xml).toContain('https://vpntrinhhg3.pages.dev/policy/terms');
 
-    const resGuide = await worker.fetch(new Request('https://vpntrinhhg3.pages.dev/portal/guide/android/cai-dat-hiddify'), env);
-    expect(resGuide.status).toBe(200);
-    const guideHtml = await resGuide.text();
-    expect(guideHtml).toContain('<title>Cài đặt Hiddify Android – Hướng dẫn VPNTrinhHg</title>');
-    expect(guideHtml).toContain('https://vpntrinhhg3.pages.dev/portal/guide/android/cai-dat-hiddify');
-    expect(guideHtml).toContain('<h1 id="guideDetailTitle"');
-    expect(guideHtml).toContain('Tải Hiddify và dán link sub.');
-    expect(guideHtml).not.toContain('id="view-store"');
+    // Danh sách hướng dẫn phải render đúng tên bài thật, KHÔNG sinh <li> "Bài viết" và giữ DOM cho browser người dùng
+    const resGuideList = await worker.fetch(new Request('https://vpntrinhhg3.pages.dev/portal/guide'), env);
+    expect(resGuideList.status).toBe(200);
+    const guideListHtml = await resGuideList.text();
+    expect(guideListHtml).toContain('Cài đặt Hiddify Android');
+    expect(guideListHtml).not.toContain('/portal/guide/android/bai-viet');
+    expect(guideListHtml).toContain('id="view-store"');
 
-    const resPolicy = await worker.fetch(new Request('https://vpntrinhhg3.pages.dev/policy/terms'), env);
-    expect(resPolicy.status).toBe(200);
-    const policyHtml = await resPolicy.text();
+    // Khi User-Agent là Googlebot -> strip view ẩn cho HTML crawl sạch
+    const resGuideBot = await worker.fetch(new Request('https://vpntrinhhg3.pages.dev/portal/guide/android/cai-dat-hiddify', {
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)' }
+    }), env);
+    expect(resGuideBot.status).toBe(200);
+    const guideBotHtml = await resGuideBot.text();
+    expect(guideBotHtml).toContain('<title>Cài đặt Hiddify Android – Hướng dẫn VPNTrinhHg</title>');
+    expect(guideBotHtml).toContain('<h1 id="guideDetailTitle"');
+    expect(guideBotHtml).toContain('Tải Hiddify và dán link sub.');
+    expect(guideBotHtml).not.toContain('id="view-store"');
+
+    const resPolicyBot = await worker.fetch(new Request('https://vpntrinhhg3.pages.dev/policy/terms', {
+      headers: { 'User-Agent': 'Googlebot/2.1' }
+    }), env);
+    expect(resPolicyBot.status).toBe(200);
+    const policyHtml = await resPolicyBot.text();
     expect(policyHtml).toContain('<h1 id="policyPageTitle"');
     expect(policyHtml).not.toContain('id="view-store"');
     expect(policyHtml).toContain('Điều khoản sử dụng');
 
-    const resPortal = await worker.fetch(new Request('https://vpntrinhhg3.pages.dev/portal/order/DH47H06DUHTI'), env);
-    expect(resPortal.status).toBe(200);
-    expect(resPortal.headers.get('X-Robots-Tag')).toContain('noindex');
-    const portalHtml = await resPortal.text();
-    expect(portalHtml).toContain('content="noindex, nofollow"');
+    // Tất cả route SPA (Portal order tabs + /portal/packages + /packages) đều phải trả 200 khi F5, KHÔNG rơi vào 404.html
+    for (const spaPath of [
+      '/portal/order/DH47H06DUHTI',
+      '/portal/order/DH47H06DUHTI/packages',
+      '/portal/order/DH47H06DUHTI/guide',
+      '/portal/order/DH47H06DUHTI/guide/android',
+      '/portal/packages',
+      '/packages'
+    ]) {
+      const resSpa = await worker.fetch(new Request(`https://vpntrinhhg3.pages.dev${spaPath}`), env);
+      expect(resSpa.status, `Route ${spaPath} phải trả 200 khi F5`).toBe(200);
+      const htmlSpa = await resSpa.text();
+      expect(htmlSpa).toContain('id="view-portal"');
+    }
   });
 
   it('admin.html Quản trị Web tách Kiểm tra Email riêng, đổi Khóa -> Bảo trì, nhóm Thời gian QR + Xác minh và đẩy Thanh Thông Báo xuống cuối', () => {
@@ -232,5 +269,19 @@ describe('SEO Audit Fixes (P0–P2) & Edge Worker (Step 3)', () => {
     const renderLogsBlock = adminJs.slice(adminJs.indexOf('function renderLogs()'), adminJs.indexOf('function renderDev()'));
     expect(renderLogsBlock).toContain('data-label="Mức" class="whitespace-nowrap"');
     expect(renderLogsBlock).toContain('whitespace-nowrap inline-flex items-center');
+
+    // Chống nháy HTML thô (FOUC): index.html & admin.html có CSS critical inline dùng :where() và vite.config.js đưa CSS lên trước modulepreload
+    const indexHtml = readSrc('index.html');
+    const viteCfg = readSrc('vite.config.js');
+    expect(indexHtml).toContain(':where(.hidden)');
+    expect(indexHtml).toContain(':where(.view-section:not(.active))');
+    expect(adminHtml).toContain(':where(.hidden)');
+    expect(adminHtml).toContain('html.has-tok #loginWrap');
+    expect(viteCfg).toContain('prioritizeStylesheetsInHead');
+
+    // Admin tab Vốn: bảng Tabulator dùng overflow-x-auto và ưu tiên responsive cho cột Giá tiền / Thao tác
+    expect(adminJs).toContain('id="tabCostBox" class="w-full overflow-x-auto');
+    expect(adminJs).toContain('responsive: 0');
+    expect(adminJs).toContain('Worker chưa cập nhật bản hỗ trợ Excel (.xlsx)');
   });
 });

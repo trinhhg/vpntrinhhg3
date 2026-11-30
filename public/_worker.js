@@ -64,6 +64,11 @@ async function fetchPublicConfigEdge() {
   }
 }
 
+function isSearchCrawler(request) {
+  const ua = String(request?.headers?.get("User-Agent") || "");
+  return /Googlebot|Bingbot|Slurp|DuckDuckBot|Baiduspider|YandexBot|facebookexternalhit|Twitterbot|Zalo|TelegramBot|GPTBot|ClaudeBot|ChatGPT-User|PerplexityBot/i.test(ua);
+}
+
 function collectGuideTabs(cfg) {
   const raw = cfg && cfg.guides;
   if (!raw || typeof raw !== "object") return [];
@@ -77,8 +82,10 @@ function collectGuideTabs(cfg) {
       ];
   return tabs.map((t) => {
     const id = String(t.id || t.name || "android");
-    const list = Array.isArray(raw[id]) ? raw[id] : [];
-    const arts = list.filter((a) => a && a.visible !== false && a.hidden !== true);
+    const artObj = raw._articles && typeof raw._articles === "object" ? raw._articles : null;
+    const fromArticles = artObj && Array.isArray(artObj[id]) ? artObj[id] : null;
+    const rawList = fromArticles || (Array.isArray(raw[id]) ? raw[id].filter((a) => a && (typeof a.name === "string" || typeof a.slug === "string" || typeof a.html === "string")) : []);
+    const arts = rawList.filter((a) => a && a.visible !== false && a.hidden !== true && (a.name || a.slug || a.html));
     return { id, name: String(t.name || id), articles: arts };
   });
 }
@@ -176,7 +183,9 @@ function stripElementById(html, id) {
 }
 
 function demoteStoreHeroH1(html) {
-  return html.replace(/<h1([^>]*id=["']storeHeroTitle["'][^>]*)>([\s\S]*?)<\/h1>/i, `<h2$1>$2</h2>`);
+  return html
+    .replace(/<h1([^>]*id=["']storeHeroTitle["'][^>]*)>([\s\S]*?)<\/h1>/i, `<h2$1>$2</h2>`)
+    .replace(/<h2([^>]*id=["']storeHeroSubtitle["'][^>]*)>([\s\S]*?)<\/h2>/i, `<p$1>$2</p>`);
 }
 
 function activateOnlyView(html, activeViewId) {
@@ -191,7 +200,7 @@ function activateOnlyView(html, activeViewId) {
   return out;
 }
 
-function injectRouteHtml(html, pathname, cfg) {
+function injectRouteHtml(html, pathname, cfg, stripHiddenViews = false) {
   if (pathname.startsWith("/portal/order/")) {
     return replaceSeoMetaTags(html, {
       title: "Cổng Đơn Hàng – VPNTrinhHg",
@@ -213,7 +222,10 @@ function injectRouteHtml(html, pathname, cfg) {
       refund: "Quy định hoàn tiền – Chính sách VPNTrinhHg"
     };
     const ft = (cfg && cfg.footer) || {};
-    let out = stripElementById(stripElementById(activateOnlyView(demoteStoreHeroH1(html), "view-policy"), "view-store"), "view-portal");
+    let out = activateOnlyView(demoteStoreHeroH1(html), "view-policy");
+    if (stripHiddenViews) {
+      out = stripElementById(stripElementById(out, "view-store"), "view-portal");
+    }
     out = out.replace(/<h2([^>]*id=["']policyPageTitle["'][^>]*)>([\s\S]*?)<\/h2>/i, `<h1$1>$2</h1>`);
     if (ft.terms) out = out.replace(/(<div[^>]+id=["']policyBodyTerms["'][^>]*>)[\s\S]*?<\/div>/i, `$1<p class="whitespace-pre-line leading-relaxed">${escHtml(ft.terms)}</p></div>`);
     if (ft.disclaimer) out = out.replace(/(<div[^>]+id=["']policyBodyDisclaimer["'][^>]*>)[\s\S]*?<\/div>/i, `$1<p class="whitespace-pre-line leading-relaxed">${escHtml(ft.disclaimer)}</p></div>`);
@@ -231,7 +243,10 @@ function injectRouteHtml(html, pathname, cfg) {
     const cat = guideMatch[1] ? decodeURIComponent(guideMatch[1]) : "";
     const slug = guideMatch[2] ? decodeURIComponent(guideMatch[2]) : "";
     const tabs = collectGuideTabs(cfg);
-    let out = stripElementById(stripElementById(activateOnlyView(demoteStoreHeroH1(html), "view-portal"), "view-store"), "view-policy");
+    let out = activateOnlyView(demoteStoreHeroH1(html), "view-portal");
+    if (stripHiddenViews) {
+      out = stripElementById(stripElementById(out, "view-store"), "view-policy");
+    }
     out = out.replace(/(<div[^>]+id=["']p-home["'][^>]+class=["'])([^"']*)(["'])/i, (_, p1, cls, p3) => p1 + cls.replace(/\bactive\b/g, "").trim() + p3);
     out = out.replace(/(<div[^>]+id=["']p-guide["'][^>]+class=["'])([^"']*)(["'])/i, (_, p1, cls, p3) => p1 + cls.replace(/\bactive\b/g, "").trim() + " active" + p3);
 
@@ -511,7 +526,9 @@ export default {
       }
 
       // Xử lý 404 thật (HTML + Markdown) cho các đường dẫn không tồn tại để tránh Soft 404
-      const isKnownRoute = url.pathname === "/" || url.pathname === "/index.html" || url.pathname === "/admin" || url.pathname === "/admin.html" || url.pathname.match(/^\/DH[A-Za-z0-9_-]+/i) || url.pathname.startsWith("/portal/") || url.pathname === "/guide" || url.pathname.startsWith("/guide/") || url.pathname === "/policy" || url.pathname.startsWith("/policy/") || url.pathname.startsWith("/api") || url.pathname.match(/^\/v[1-8]/) || url.pathname.startsWith("/qr") || url.pathname.startsWith("/assets/") || url.pathname.startsWith("/src/") || url.pathname === "/robots.txt" || url.pathname === "/sitemap.xml" || url.pathname === "/llms.txt" || url.pathname === "/manifest.json" || url.pathname === "/manifestadmin.json" || url.pathname === "/icon-192.png" || url.pathname === "/icon-512.png" || url.pathname === "/favicon.ico" || url.pathname === "/og-cover.png" || url.pathname.includes(".");
+      const cleanPathNoTrail = url.pathname.replace(/\/+$/, "") || "/";
+      const isSpaHtmlRoute = cleanPathNoTrail === "/portal" || url.pathname.startsWith("/portal/") || cleanPathNoTrail === "/guide" || url.pathname.startsWith("/guide/") || cleanPathNoTrail === "/policy" || url.pathname.startsWith("/policy/") || cleanPathNoTrail === "/packages" || url.pathname.startsWith("/packages/");
+      const isKnownRoute = url.pathname === "/" || url.pathname === "/index.html" || url.pathname === "/admin" || url.pathname === "/admin.html" || url.pathname.match(/^\/DH[A-Za-z0-9_-]+/i) || isSpaHtmlRoute || url.pathname.startsWith("/api") || url.pathname.match(/^\/v[1-8]/) || url.pathname.startsWith("/qr") || url.pathname.startsWith("/assets/") || url.pathname.startsWith("/src/") || url.pathname === "/robots.txt" || url.pathname === "/sitemap.xml" || url.pathname === "/llms.txt" || url.pathname === "/manifest.json" || url.pathname === "/manifestadmin.json" || url.pathname === "/icon-192.png" || url.pathname === "/icon-512.png" || url.pathname === "/favicon.ico" || url.pathname === "/og-cover.png" || url.pathname.includes(".");
 
       if (!isKnownRoute) {
         if (request.headers.get("Accept")?.includes("text/markdown")) {
@@ -576,9 +593,9 @@ export default {
         return fetch(new Request(workerUrl.toString(), init));
       }
 
-      // Edge HTML Injection cho các route công khai & portal (nếu asset là HTML thật)
+      // Edge HTML Injection + ép SPA fallback về /index.html trên mọi SPA route (tránh Cloudflare Pages tự trả 404.html)
       const isGuideOrPolicy = /^\/(?:portal\/)?guide(?:\/|$)/i.test(url.pathname) || /^\/policy(?:\/|$)/i.test(url.pathname);
-      const assetReq = isGuideOrPolicy ? new Request(new URL("/index.html", url.origin), { headers: request.headers }) : request;
+      const assetReq = isSpaHtmlRoute ? new Request(new URL("/index.html", url.origin), { headers: request.headers }) : request;
       const assetRes = await env.ASSETS.fetch(assetReq);
       const assetCt = (assetRes && assetRes.headers && assetRes.headers.get("content-type")) || "";
       const needsSeoInject = isGuideOrPolicy || url.pathname.startsWith("/portal/order/");
@@ -586,7 +603,7 @@ export default {
         const rawHtml = await assetRes.text();
         if (rawHtml.includes("</head>")) {
           const cfg = isGuideOrPolicy ? await fetchPublicConfigEdge() : null;
-          const injected = injectRouteHtml(rawHtml, url.pathname, cfg);
+          const injected = injectRouteHtml(rawHtml, url.pathname, cfg, isSearchCrawler(request));
           const nextHeaders = new Headers(assetRes.headers);
           nextHeaders.set("Content-Type", "text/html; charset=utf-8");
           if (url.pathname.startsWith("/portal/order/")) {

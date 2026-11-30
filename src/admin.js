@@ -3395,7 +3395,7 @@ function revCost(R, b) {
           <input id="costSearchInput" type="search" placeholder="Tìm nguồn, dung lượng, ngày, ghi chú..." class="w-full sm:w-64 p-2 border border-slate-200 rounded-xl bg-slate-50 text-xs outline-none focus:border-indigo-500">
         </div>
       </div>
-      <div id="tabCostBox" class="w-full overflow-hidden rounded-xl border border-slate-200"></div>
+      <div id="tabCostBox" class="w-full overflow-x-auto rounded-xl border border-slate-200"></div>
     </div>
 
     <!-- 5. BẢNG CHI TIẾT ĐƠN DÙNG HOA HỒNG (TABULATOR) -->
@@ -3409,7 +3409,7 @@ function revCost(R, b) {
         </div>
         <input id="commSearchInput" type="search" placeholder="Tìm nguồn, dung lượng, ngày..." class="w-full sm:w-60 p-2 border border-slate-200 rounded-xl bg-slate-50 text-xs outline-none focus:border-amber-500">
       </div>
-      <div id="tabCommBox" class="w-full overflow-hidden rounded-xl border border-slate-200"></div>
+      <div id="tabCommBox" class="w-full overflow-x-auto rounded-xl border border-slate-200"></div>
     </div>
   `;
 
@@ -3557,14 +3557,15 @@ function revCost(R, b) {
       paginationSize: 10,
       placeholder: "Chưa có chi phí vốn nào",
       columns: [
-        { formatter: "responsiveCollapse", width: 32, minWidth: 32, hozAlign: "center", resizable: false, headerSort: false },
-        { title: "Ngày mua", field: "dateStr", sorter: (a, b, aRow, bRow) => (aRow.getData().ts || 0) - (bRow.getData().ts || 0), minWidth: 100 },
-        { title: "Nguồn", field: "src", minWidth: 95, formatter: (cell) => `<span class="font-bold text-slate-800">${esc(cell.getValue())}</span>` },
-        { title: "Dung lượng", field: "cap", minWidth: 120, formatter: (cell) => esc(cell.getValue() || "-") },
+        { formatter: "responsiveCollapse", width: 30, minWidth: 30, hozAlign: "center", resizable: false, headerSort: false, responsive: 0 },
+        { title: "Ngày mua", field: "dateStr", sorter: (a, b, aRow, bRow) => (aRow.getData().ts || 0) - (bRow.getData().ts || 0), minWidth: 86, responsive: 0 },
+        { title: "Nguồn", field: "src", minWidth: 80, responsive: 1, formatter: (cell) => `<span class="font-bold text-slate-800">${esc(cell.getValue())}</span>` },
+        { title: "Dung lượng", field: "cap", minWidth: 96, responsive: 1, formatter: (cell) => esc(cell.getValue() || "-") },
         {
           title: "Giá tiền",
           field: "totalNum",
-          minWidth: 135,
+          minWidth: 100,
+          responsive: 0,
           formatter: (cell) => {
             const d = cell.getRow().getData();
             if (d.payType === "commission") {
@@ -3573,14 +3574,15 @@ function revCost(R, b) {
             return `<span class="font-extrabold text-indigo-700">${esc(d.priceDisplay)}</span>`;
           }
         },
-        { title: "Ghi chú", field: "note", minWidth: 120, formatter: (cell) => `<span class="text-slate-600">${esc(cell.getValue() || "-")}</span>` },
+        { title: "Ghi chú", field: "note", minWidth: 100, responsive: 2, formatter: (cell) => `<span class="text-slate-600">${esc(cell.getValue() || "-")}</span>` },
         {
           title: "Thao tác",
           field: "id",
           headerSort: false,
           hozAlign: "center",
-          width: 96,
-          minWidth: 96,
+          width: 84,
+          minWidth: 84,
+          responsive: 0,
           formatter: (cell) => {
             const d = cell.getRow().getData();
             return makeCostActionBtnsHtml(d.id, `${d.src} ${d.cap}`);
@@ -3588,6 +3590,9 @@ function revCost(R, b) {
         }
       ]
     });
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => { try { tabCostTable?.redraw(true); } catch {} });
+    }
     const searchEl = $("costSearchInput");
     if (searchEl) {
       searchEl.addEventListener("input", () => {
@@ -3607,12 +3612,12 @@ function revCost(R, b) {
       paginationSize: 8,
       placeholder: "Chưa có đơn 0 CNY dùng hoa hồng nào",
       columns: [
-        { formatter: "responsiveCollapse", width: 32, minWidth: 32, hozAlign: "center", resizable: false, headerSort: false },
-        { title: "Ngày mua", field: "dateStr", sorter: (a, b, aRow, bRow) => (aRow.getData().ts || 0) - (bRow.getData().ts || 0), minWidth: 100 },
-        { title: "Nguồn", field: "src", minWidth: 95, formatter: (cell) => `<span class="font-bold text-slate-800">${esc(cell.getValue())}</span>` },
-        { title: "Dung lượng", field: "cap", minWidth: 120, formatter: (cell) => esc(cell.getValue() || "-") },
-        { title: "Hoa hồng đã dùng", field: "commValue", minWidth: 125, formatter: (cell) => `<span class="font-extrabold text-amber-700">¥${trimNum(cell.getValue())}</span>` },
-        { title: "Ghi chú", field: "note", minWidth: 120, formatter: (cell) => `<span class="text-slate-600">${esc(cell.getValue() || "-")}</span>` },
+        { formatter: "responsiveCollapse", width: 30, minWidth: 30, hozAlign: "center", resizable: false, headerSort: false, responsive: 0 },
+        { title: "Ngày mua", field: "dateStr", sorter: (a, b, aRow, bRow) => (aRow.getData().ts || 0) - (bRow.getData().ts || 0), minWidth: 86, responsive: 0 },
+        { title: "Nguồn", field: "src", minWidth: 80, responsive: 1, formatter: (cell) => `<span class="font-bold text-slate-800">${esc(cell.getValue())}</span>` },
+        { title: "Dung lượng", field: "cap", minWidth: 96, responsive: 1, formatter: (cell) => esc(cell.getValue() || "-") },
+        { title: "Hoa hồng đã dùng", field: "commValue", minWidth: 105, responsive: 0, formatter: (cell) => `<span class="font-extrabold text-amber-700">¥${trimNum(cell.getValue())}</span>` },
+        { title: "Ghi chú", field: "note", minWidth: 100, responsive: 2, formatter: (cell) => `<span class="text-slate-600">${esc(cell.getValue() || "-")}</span>` },
         {
           title: "Thao tác",
           field: "id",
@@ -3826,7 +3831,11 @@ async function exportCostCsvToTelegram() {
     toast(`Đã xuất file ${report.filename} về kênh Telegram!`);
     logEvent("ok", "Xuất Excel Vốn", `${report.filename} · ¥${report.summary.totalCostCny} CNY`);
   } catch (e) {
-    toast("Lỗi xuất Excel sang Telegram: " + e.message, "err");
+    const rawMsg = String((e && e.message) || e || "");
+    const msg = /csv báo cáo chi phí không hợp lệ/i.test(rawMsg)
+      ? "Worker chưa cập nhật bản hỗ trợ Excel (.xlsx) — vui lòng deploy lại worker.js trên Cloudflare"
+      : rawMsg;
+    toast("Lỗi xuất Excel sang Telegram: " + msg, "err");
   } finally {
     if (btn) {
       btn.disabled = false;
