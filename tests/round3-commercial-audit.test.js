@@ -95,10 +95,12 @@ describe('Round 3 TDD — Task 1: Landing Mobile 3 Cards, Checkout Left/Right QR
     expect(snapMatch[0]).toContain('paymentMockupSnapshotHost');
     expect(snapMatch[0]).toContain('box-sizing:border-box');
     expect(snapMatch[0]).toContain('height: exactH');
+    const i18nJs = readSrc('src/i18n.js');
     expect(snapMatch[0]).toContain('#eef2ff');
     expect(snapMatch[0]).toContain('#fef08a');
-    expect(custJs).toContain('Phương án link:');
-    expect(custJs).toContain('订阅方式：');
+    expect(custJs).toContain("t('pay_link_mode_label', lang)");
+    expect(i18nJs).toContain('Phương án link:');
+    expect(i18nJs).toContain('订阅方式：');
   });
 });
 

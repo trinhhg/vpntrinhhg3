@@ -474,22 +474,6 @@ function getTelegramOrderEnvStatus(env) {
   return { configured: hasToken && hasChatId, hasToken, hasChatId };
 }
 
-function formatTelegramOrderPkgName(o) {
-  const qty = Math.max(1, Number(o && o.qty) || 1);
-  const pk = (o && o.pkgId && typeof PKGS === "object" && PKGS[o.pkgId]) ? PKGS[o.pkgId] : null;
-  if (pk) {
-    const dataPart = pk.d ? String(pk.d).trim() : String(pk.n || "Gói VPN").trim();
-    if (pk.m === 0 || pk.time === "lifetime") {
-      return `${dataPart} Vĩnh viễn (x${qty})`;
-    }
-    const mNum = Number(pk.m) || 1;
-    const unitLbl = mNum === 1 ? "Tháng" : `${mNum} Tháng`;
-    return `${dataPart}/${unitLbl} (x${qty})`;
-  }
-  const rawName = String((o && (o.pkgData ? `${o.pkgData} - ${o.pkgName || ""}` : (o.pkgName || o.pkg))) || "Gói VPN").trim();
-  return `${rawName} (x${qty})`;
-}
-
 async function sendTelegramOrderActivationNotify(env, KV, cms, o, fulfillKind, log, isTestPing = false) {
   const envSt = getTelegramOrderEnvStatus(env);
   if (!envSt.configured) {
@@ -977,7 +961,6 @@ const monthsOf = (o) => {
   const pk = PKGS[o.pkgId];
   return pk && pk.m === 0 ? "Vĩnh viễn" : ((pk ? pk.m : 1) * (Number(o.qty) || 1)) + " tháng";
 };
-const daysOfPkg = (pk, qty) => (pk.m === 0 ? "" : (pk.m === 12 ? 365 : 30 * pk.m) * (Number(qty) || 1));
 const linkDate = (exp, cts) => isLifetime(exp) ? "Vĩnh viễn" : exp;
 // Nhận diện gói của 1 đơn (kể cả đơn cũ): đọc cả cột pkg chuẩn lẫn legacy pkgName/pkgData, phân tách giá cũ vs giá mới theo VND + GB.
 function detectPkg(o) {
@@ -1067,11 +1050,6 @@ function hex(len) {
   crypto.getRandomValues(b);
   return [...b].map((x) => x.toString(16).padStart(2, "0")).join("").slice(0, len);
 }
-function genOrderId() {
-  const c = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", b = new Uint8Array(10);
-  crypto.getRandomValues(b);
-  return "DH" + [...b].map((x) => c[x % 36]).join("");
-}
 function vn(ts) {
   const d = new Date(ts + 7 * 36e5);
   return {
@@ -1145,7 +1123,6 @@ function lockLink(l) {
   }
 }
 const linkTs = (l) => Number(l.createdTs) || Number(((l.id || "").match(/^LNK-(\d{13})/) || [])[1]) || 0;
-const expKey = (e) => (isLifetime(e) ? "life" : parseDmy(e) || 0);
 
 // Parse mọi định dạng thời gian cũ -> epoch ms (dữ liệu cũ đều là giờ VN)
 function parseAny(v) {
@@ -2041,6 +2018,7 @@ async function authorizeSubLinkAccess(KV, env, url, request, isTestReq, orderId,
         ok: false,
         status: 401,
         code: "NEED_EMAIL_VERIFY",
+        errorCode: "ERR_EMAIL_VERIFY_EXPIRED",
         needEmailVerify: true,
         error: "Phiên xác minh email đã hết hạn hoặc không hợp lệ. Vui lòng xác minh lại."
       };
@@ -2048,15 +2026,6 @@ async function authorizeSubLinkAccess(KV, env, url, request, isTestReq, orderId,
   }
 
   return { ok: true, url: rawUrl, order: o, cms, sec };
-}
-function findOrder(orders, q) {
-  q = String(q || "").trim();
-  if (!q) return null;
-  const id = normId(q), em = q.toLowerCase();
-  const byId = orders.find((o) => o && normId(o.id) === id);
-  if (byId) return byId;
-  const list = orders.filter((o) => o && o.email && String(o.email).toLowerCase() === em).sort((a, b) => (b.createdTs || 0) - (a.createdTs || 0));
-  return list.find((o) => normStatus(o.status) !== "failed") || list[0] || null;
 }
 // v2 — 2026-11-06 21:10 (UTC+7) — Đồng bộ applyUpgrade(o, st) cập nhật gói Vĩnh viễn và tìm đúng Link Sub qua info1/2/3
 function applyUpgrade(o, st = null) {
@@ -2938,31 +2907,35 @@ export default {
         if (!oid || !/^DH[A-Z0-9]{6,20}$/i.test(oid) || ![1, 2, 3].includes(idx)) {
           return J({
             ok: false,
+            errorCode: "ERR_INVALID_ORDER_OR_SLOT",
             error: "Thông tin đơn hàng hoặc vị trí Link Sub không hợp lệ"
           }, 400);
         }
         if (!emailInp || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailInp)) {
           return J({
             ok: false,
+            errorCode: "ERR_INVALID_EMAIL",
             error: "Vui lòng nhập đúng định dạng email đã dùng khi mua đơn hàng"
           }, 400);
         }
         const sb = getSupabase(env, reqIsTest);
-        if (!sb) return J({ ok: false, error: "Lỗi kết nối cơ sở dữ liệu đơn hàng" }, 503);
+        if (!sb) return J({ ok: false, errorCode: "ERR_DB_UNAVAILABLE", error: "Lỗi kết nối cơ sở dữ liệu đơn hàng" }, 503);
         let o = null;
         try {
           o = await sb.getOrder(oid);
         } catch (e) {
           return J({
             ok: false,
+            errorCode: "ERR_DB_ERROR",
             error: "Không thể truy vấn đơn hàng lúc này, vui lòng thử lại!"
           }, 503);
         }
-        if (!o) return J({ ok: false, error: "Không tìm thấy đơn hàng" }, 404);
+        if (!o) return J({ ok: false, errorCode: "ERR_ORDER_NOT_FOUND", error: "Không tìm thấy đơn hàng" }, 404);
         const ordEmail = String(o.email || "").trim().toLowerCase();
         if (!ordEmail || ordEmail !== emailInp) {
           return J({
             ok: false,
+            errorCode: "ERR_EMAIL_MISMATCH",
             error: "Email không khớp với đơn hàng này. Vui lòng kiểm tra lại!"
           }, 403);
         }
@@ -2990,6 +2963,7 @@ export default {
           return J({
             ok: false,
             code: auth.code,
+            errorCode: auth.errorCode || (auth.code ? "ERR_" + auth.code : undefined),
             needEmailVerify: !!auth.needEmailVerify,
             error: auth.error
           }, auth.status || 403);
@@ -3009,6 +2983,7 @@ export default {
             return J({
               ok: false,
               code: auth.code,
+              errorCode: auth.errorCode || (auth.code ? "ERR_" + auth.code : undefined),
               needEmailVerify: !!auth.needEmailVerify,
               error: auth.error
             }, auth.status || 403);
@@ -3034,7 +3009,7 @@ export default {
             allowedQrHost = allowedHosts.has(qHost) || qHost.endsWith(".pages.dev") || qHost.endsWith(".workers.dev");
           } catch {}
           if (!/^https?:\/\//i.test(targetUrl) || targetUrl.includes("••••") || !allowedQrHost) {
-            return J({ ok: false, error: "Link không hợp lệ" }, 400);
+            return J({ ok: false, errorCode: "ERR_INVALID_LINK", error: "Link không hợp lệ" }, 400);
           }
           cms = safeJson(await KV.get("ALL_CMS"), {});
         }
@@ -3147,7 +3122,7 @@ export default {
 
       if (p === "/api/public/translations" && m === "GET") {
         const t = await KV.get("translations", { cacheTtl: 60 });
-        return RAW(t || '{"version":"","vi":{},"en":{},"zh":{}}');
+        return RAW(t || '{"version":"","en":{},"zh":{}}');
       }
       // v3 — 2026-11-08 22:30 (UTC+7) — Phân biệt rõ tra cứu Portal (DH-only, 1 đơn duy nhất) và tra cứu lịch sử Email ở Checkout (không lộ Link Sub thật)
       if (p === "/api/public/lookup" && m === "POST") {
@@ -3163,6 +3138,7 @@ export default {
           return J({
             ok: false,
             found: false,
+            errorCode: "ERR_INVALID_ORDER_ID",
             error: "invalid_order_id",
             message: "Vui lòng nhập Mã đơn hàng hợp lệ (bắt đầu bằng DH...) để mở Cổng Đơn Hàng."
           }, 400);
@@ -3172,6 +3148,7 @@ export default {
         if (!sb) {
           return J({
             ok: false,
+            errorCode: "ERR_DB_UNAVAILABLE",
             error: "Chưa cấu hình kết nối cơ sở dữ liệu đơn hàng (Supabase)"
           }, 503);
         }
@@ -3189,7 +3166,7 @@ export default {
         // Nhánh A: Tra cứu Portal theo Mã đơn hàng DH (Chỉ truy vấn đúng 1 đơn, không kéo lịch sử email)
         if (isPortalMode) {
           if (!/^DH[A-Z0-9]{6,20}$/i.test(qOrderId)) {
-            return J({ ok: false, found: false, error: "not_found", schemaField }, 404);
+            return J({ ok: false, found: false, errorCode: "ERR_ORDER_NOT_FOUND", error: "not_found", schemaField }, 404);
           }
           let singleOrd = null, finalIsTest = isTestReq;
           try {
@@ -3207,11 +3184,12 @@ export default {
           } catch (err) {
             return J({
               ok: false,
+              errorCode: "ERR_DB_ERROR",
               error: "Lỗi kết nối cơ sở dữ liệu tra cứu: " + (err.message || String(err))
             }, 503);
           }
           if (!singleOrd) {
-            return J({ ok: false, found: false, error: "not_found", schemaField }, 404);
+            return J({ ok: false, found: false, errorCode: "ERR_ORDER_NOT_FOUND", error: "not_found", schemaField }, 404);
           }
           return J({
             ok: true,
@@ -3240,6 +3218,7 @@ export default {
         } catch (err) {
           return J({
             ok: false,
+            errorCode: "ERR_DB_ERROR",
             error: "Lỗi kết nối cơ sở dữ liệu tra cứu: " + (err.message || String(err))
           }, 503);
         }
@@ -3362,13 +3341,14 @@ export default {
       if (p === "/api/public/order" && m === "POST") {
         const isTestReq = reqIsTest;
         const b = await body(), id = normId(b.id), pk = PKGS[b.pkgId], qty = Math.max(1, Math.min(120, parseInt(b.qty) || 1));
-        if (!/^DH[A-Z0-9]{10}$/.test(id) || !pk || pk.old) return J({ ok: false, error: "Dữ liệu đơn hàng không hợp lệ" }, 400);
+        if (!/^DH[A-Z0-9]{10}$/.test(id) || !pk || pk.old) return J({ ok: false, errorCode: "ERR_INVALID_ORDER_DATA", error: "Dữ liệu đơn hàng không hợp lệ" }, 400);
         const st = await loadAll(KV, env, isTestReq), now = NOW();
         if (!st.sbOk) {
           log("error", "order", `Không thể tải dữ liệu Supabase (${isTestReq ? "ALL_ORDERS_TEST" : "ALL_ORDERS"}) khi tạo đơn`, `${id}: ${st.sbError || "Supabase unavailable"}`, id);
           await flushLog(KV, log);
           return J({
             ok: false,
+            errorCode: "ERR_DB_UNAVAILABLE",
             error: "Hệ thống cơ sở dữ liệu đơn hàng đang bận hoặc lỗi kết nối. Vui lòng thử lại!"
           }, 503);
         }
@@ -3381,8 +3361,8 @@ export default {
           if (!email && renewSrc.email) email = renewSrc.email;
           if (!zalo && renewSrc.zalo) zalo = renewSrc.zalo;
         }
-        if (!email && !zalo) return J({ ok: false, error: "Cần ít nhất Email hoặc Zalo" }, 400);
-        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return J({ ok: false, error: "Email không hợp lệ" }, 400);
+        if (!email && !zalo) return J({ ok: false, errorCode: "ERR_CONTACT_REQUIRED", error: "Cần ít nhất Email hoặc Zalo" }, 400);
+        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return J({ ok: false, errorCode: "ERR_INVALID_EMAIL", error: "Email không hợp lệ" }, 400);
         const method = String(b.method || "Ngân hàng VN"), bank = isBankMethod(method);
 
         // Xác định web và trường schema tương ứng của web này
@@ -3442,6 +3422,7 @@ export default {
             if (rawDecision !== "KEEP_EXISTING" && rawDecision !== "CREATE_NEW") {
               return J({
                 ok: false,
+                errorCode: "ERR_SUBLINK_DECISION_REQUIRED",
                 error: "Vui lòng chọn phương án Link Sub (Giữ link cũ hoặc Cấp link mới) trước khi tạo đơn."
               }, 400);
             }
@@ -3604,6 +3585,7 @@ export default {
         if (!sb) {
           return J({
             ok: false,
+            errorCode: "ERR_DB_UNAVAILABLE",
             error: "Chưa cấu hình cơ sở dữ liệu đơn hàng (Supabase)"
           }, 503);
         }
@@ -3618,6 +3600,7 @@ export default {
             await flushLog(KV, lErr);
             return J({
               ok: false,
+              errorCode: "ERR_ORDER_SAVE_FAILED",
               error: "Không thể lưu đơn hàng vào cơ sở dữ liệu. Vui lòng thử lại!"
             }, 503);
           }
@@ -3643,12 +3626,12 @@ export default {
       // v3 — 2026-11-06 22:00 (UTC+7) — Bắt buộc lưu thành công vào Supabase trước khi trả ok trong /api/public/upgrade
       if (p === "/api/public/upgrade" && m === "POST") {
         const b = await body(), st = await loadAll(KV, env, reqIsTest);
-        if (!st.sbOk) return J({ ok: false, error: "Lỗi kết nối cơ sở dữ liệu đơn hàng" }, 503);
+        if (!st.sbOk) return J({ ok: false, errorCode: "ERR_DB_UNAVAILABLE", error: "Lỗi kết nối cơ sở dữ liệu đơn hàng" }, 503);
         const o = st.orders.find((x) => x && normId(x.id) === normId(b.orderId));
         const tg = PKGS[b.pkgId], qty = Math.max(1, Math.min(120, parseInt(b.qty) || 1));
-        if (!o || !tg || tg.old) return J({ ok: false, error: "Không tìm thấy đơn hoặc gói" }, 404);
-        if (normStatus(o.status) !== "success") return J({ ok: false, error: "Đơn chưa kích hoạt" }, 409);
-        if (o.pendingUpgrade) return J({ ok: false, error: "Đang có yêu cầu nâng gói chờ xác minh" }, 409);
+        if (!o || !tg || tg.old) return J({ ok: false, errorCode: "ERR_UPGRADE_NOT_FOUND", error: "Không tìm thấy đơn hoặc gói" }, 404);
+        if (normStatus(o.status) !== "success") return J({ ok: false, errorCode: "ERR_ORDER_NOT_ACTIVE", error: "Đơn chưa kích hoạt" }, 409);
+        if (o.pendingUpgrade) return J({ ok: false, errorCode: "ERR_UPGRADE_PENDING", error: "Đang có yêu cầu nâng gói chờ xác minh" }, 409);
         const cur = PKGS[o.pkgId] || Object.values(PKGS).find((x) => x.n === o.pkgName && x.d === o.pkgData) || PKGS[detectPkg(o).id];
         const baseCurVnd = cur ? Number(cur.vnd || 0) : (Number(o.totalVnd) > 0 ? Math.round(Number(o.totalVnd) / Math.max(1, Number(o.qty) || 1)) : 0);
         const baseCurCny = cur ? Number(cur.cny || 0) : (Number(o.totalCny) > 0 ? Number(o.totalCny) / Math.max(1, Number(o.qty) || 1) : 0);
@@ -3669,7 +3652,7 @@ export default {
         }
 
         const diff = targetVnd - baseCurVnd;
-        if (diff <= 0) return J({ ok: false, error: "Vui lòng chọn gói cao hơn gói hiện tại" }, 400);
+        if (diff <= 0) return J({ ok: false, errorCode: "ERR_UPGRADE_HIGHER_REQUIRED", error: "Vui lòng chọn gói cao hơn gói hiện tại" }, 400);
         o.pendingUpgrade = {
           ts: NOW(),
           targetPkg: tg.n,
@@ -3685,6 +3668,7 @@ export default {
         const sb = getSupabase(env, st.isTest);
         if (!sb) return J({
           ok: false,
+          errorCode: "ERR_DB_UNAVAILABLE",
           error: "Chưa cấu hình cơ sở dữ liệu đơn hàng (Supabase)"
         }, 503);
         try {
@@ -3698,6 +3682,7 @@ export default {
             await flushLog(KV, lErr);
             return J({
               ok: false,
+              errorCode: "ERR_UPGRADE_SAVE_FAILED",
               error: "Không thể lưu yêu cầu nâng gói vào cơ sở dữ liệu. Vui lòng thử lại!"
             }, 503);
           }
@@ -3720,9 +3705,9 @@ export default {
       }
       if (p === "/api/public/data_request" && m === "POST") {
         const b = await body(), st = await loadAll(KV, env, reqIsTest);
-        if (!st.sbOk) return J({ ok: false, error: "Lỗi kết nối cơ sở dữ liệu đơn hàng" }, 503);
+        if (!st.sbOk) return J({ ok: false, errorCode: "ERR_DB_UNAVAILABLE", error: "Lỗi kết nối cơ sở dữ liệu đơn hàng" }, 503);
         const o = st.orders.find((x) => x && normId(x.id) === normId(b.orderId));
-        if (!o) return J({ ok: false, error: "not_found" }, 404);
+        if (!o) return J({ ok: false, errorCode: "ERR_ORDER_NOT_FOUND", error: "not_found" }, 404);
         let reqs = arr(safeJson(await KV.get("ALL_DATA_REQUESTS"), []));
         const old = reqs.find((r) => r.orderId === o.id && r.status === "pending");
         if (old) return J({ ok: true, existed: true });
@@ -6580,9 +6565,6 @@ function orderVars(o, extra) {
 const kindKey = (kind) => (kind === "upgrade" ? "upgrade" : kind === "renew" ? "renew" : "success");
 function buildSuccessMailHtml(o, PD, kind, cms) {
   return mailRender(getTpl(cms, kindKey(kind)), orderVars(o), PD);
-}
-function buildFailedMailHtml(o, PD, cms) {
-  return mailRender(getTpl(cms, "failed"), orderVars(o), PD);
 }
 function buildExpMailHtml(o, expText, PD, cms) {
   return mailRender(getTpl(cms, "exp"), orderVars(o, { expText }), PD);

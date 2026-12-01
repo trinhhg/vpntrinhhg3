@@ -7,6 +7,7 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
 import timezone from 'dayjs/plugin/timezone.js';
 import customParseFormat from 'dayjs/plugin/customParseFormat.js';
+import { t } from './i18n.js';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -97,7 +98,8 @@ export function cp(text, customToastMsg) {
     navigator.clipboard.writeText(text).catch(() => {});
   }
   const preview = text.length > 25 ? text.slice(0, 25) + "..." : text;
-  toast(customToastMsg || `Đã copy: ${preview}`);
+  const docLang = typeof document !== "undefined" && document.documentElement?.lang?.startsWith('zh') ? 'zh' : (typeof document !== "undefined" && document.documentElement?.lang === 'en' ? 'en' : 'vi');
+  toast(customToastMsg || t('copied_preview', docLang, { text: preview }));
 }
 
 // ==================== STACKED TOAST NOTIFICATIONS (TOP-RIGHT PINNED) ====================
@@ -131,7 +133,8 @@ export function toast(msg, type = 'ok') {
   el.className = 'pointer-events-auto inline-flex items-center gap-2 py-2 px-3 rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-lg border ' + borderClass + ' text-slate-800 dark:text-slate-100 text-xs sm:text-[13px] font-semibold transition-all duration-300 transform translate-x-4 opacity-0 ml-auto';
   el.style.cssText = 'width: fit-content !important; max-width: min(340px, calc(100vw - 24px)); display: inline-flex !important; align-items: center !important;';
 
-  el.innerHTML = '<i class="fas ' + iconClass + ' text-sm shrink-0 flex items-center justify-center" aria-hidden="true"></i>' + '<div class="leading-snug break-words whitespace-normal flex items-center">' + msg + '</div>' + '<button type="button" class="text-slate-400 hover:text-slate-700 dark:text-slate-400 dark:hover:text-white ml-1 shrink-0 w-6 h-6 rounded-md inline-flex items-center justify-center transition" aria-label="Đóng thông báo">' + '<i class="fas fa-times text-[11px]" aria-hidden="true"></i>' + '</button>';
+  const docLang = typeof document !== "undefined" && document.documentElement?.lang?.startsWith('zh') ? 'zh' : (typeof document !== "undefined" && document.documentElement?.lang === 'en' ? 'en' : 'vi');
+  el.innerHTML = '<i class="fas ' + iconClass + ' text-sm shrink-0 flex items-center justify-center" aria-hidden="true"></i>' + '<div class="leading-snug break-words whitespace-normal flex items-center">' + msg + '</div>' + '<button type="button" class="text-slate-400 hover:text-slate-700 dark:text-slate-400 dark:hover:text-white ml-1 shrink-0 w-6 h-6 rounded-md inline-flex items-center justify-center transition" aria-label="' + esc(t('toast_close_aria', docLang)) + '">' + '<i class="fas fa-times text-[11px]" aria-hidden="true"></i>' + '</button>';
 
   const closeBtn = el.querySelector('button');
   const dismiss = () => {
@@ -160,10 +163,6 @@ export function toast(msg, type = 'ok') {
 
 export function showToast(msg, type = 'success') {
   toast(msg, type);
-}
-
-export function getToast() {
-  return { fire: ({ icon, title }) => toast(title, icon) };
 }
 
 // ==================== XỬ LÝ NGÀY GIỜ & MÚI GIỜ ====================

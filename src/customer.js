@@ -20,6 +20,15 @@ import {
   initTheme,
   bindVaulDialog
 } from './shared.js';
+import {
+  DICT,
+  CMS_FALLBACK,
+  normWs,
+  normalizeTrString,
+  t,
+  resolveApiError,
+  translateStaticDom
+} from './i18n.js';
 import Navigo from 'navigo';
 import Swal from 'sweetalert2';
 import DOMPurify from 'dompurify';
@@ -168,125 +177,11 @@ let emailLookupState = 'idle', emailLookupSeq = 0, currentSubDecision = '', exis
 // paintThemeIcon & toggleTheme imported from ./shared.js
 paintThemeIcon();
 
-const i18n = {
-  vi: {
-    brand: "VPNTrinhHg",
-    search_placeholder: "Nhập Mã đơn hàng (DH...)...",
-    btn_logout: "Thoát",
-    tab_p_home: "Bảng điều khiển",
-    tab_p_store: "Cửa hàng",
-    tab_p_guide: "Hướng dẫn",
-    btn_install_app: "Cài App",
-    hero_slogan: "Chặn thì vượt. Lướt mượt như gió.",
-    hero_title: "<span class='text-indigo-600 dark:text-indigo-400'>Dịch Vụ VPN Tốc Độ Cao</span> iOS, Android, PC – <span class='text-indigo-600 dark:text-indigo-400'>Kích Hoạt Tự Động</span>, Không Cần Đợi Admin Duyệt",
-    hero_desc: "Hệ thống VPN tự động hóa 100%. Nhận Link VPN chỉ trong <b class='text-indigo-600 dark:text-indigo-400 font-black'>5 phút</b> không cần đợi Admin duyệt.",
-    feat_1: "Mở khóa mọi nền tảng",
-    feat_1_desc: "Truy cập mượt mà Facebook, TikTok, Netflix xuyên quốc gia mà không gặp rào cản địa lý.",
-    feat_2: "Tốc độ cực cao",
-    feat_2_desc: "Đường truyền ổn định, tối ưu mượt mà cho mạng xã hội & Stream video chuẩn 4K.",
-    feat_3: "Không lưu Nhật ký",
-    feat_3_desc: "Bảo mật tuyệt đối thông tin dữ liệu, ẩn danh hoàn toàn trên Internet.",
-    tab_all: "Tất cả",
-    tab_travel: "Du lịch",
-    tab_cycle: "Chu kỳ",
-    tab_usage: "Dung lượng",
-    checkout_title: "Thanh toán Đơn hàng",
-    email_placeholder: "Nhập Email nhận đơn",
-    btn_create_order: "TẠO MÃ QR CHUYỂN KHOẢN",
-    btn_paid: "TÔI ĐÃ CHUYỂN KHOẢN",
-    month_lbl: "Tháng",
-    choose_dur: "Chọn thời gian:",
-    input_months: "Nhập số tháng:",
-    choose_method: "Phương thức thanh toán:",
-    auto_badge: "Tự động 24/24",
-    email_warning: "Vui lòng nhập đúng Email — mail kích hoạt sẽ gửi về đây.",
-    guide_title: "Hướng dẫn Thanh toán",
-    guide_desc: "1. Điền Email, chọn thời gian & phương thức, sau đó tạo đơn để lấy mã QR.<br><br>2. Không áp dụng hoàn tiền, khách hàng vui lòng đọc kỹ điều kiện này khi mua hàng.",
-    guide_desc_upgrade: "Nâng gói chỉ nâng số GB và giới hạn thiết bị, không kéo dài hạn sử dụng.",
-    guide_empty: "<p class='text-center py-8 text-slate-400'>Đang cập nhật hướng dẫn...</p>",
-    promo_title: "🚀 Kết Nối Mượt Mà, Lướt Web Thoải Mái!",
-    promo_desc: "Hỗ trợ: <b class='text-yellow-300'>Facebook, Messenger, Instagram, Threads, Telegram, Zalo, YouTube...</b>",
-    data_label: "Dung lượng: ",
-    dev_label: "Giới hạn thiết bị: ",
-    dev_unlimited_label: "Không giới hạn thiết bị",
-    speed_label: "Băng thông lên đến 3Gbps",
-    btn_buy: "Đăng ký Gói Này",
-    btn_contact: "Liên hệ Admin",
-    copy_memo: "Nội dung chuyển khoản:",
-    copy_amount: "Số tiền:",
-    need_support: "Cần Hỗ trợ Cài đặt (Zalo/Tele)",
-    faq_title: "Câu hỏi thường gặp (FAQ)",
-    faq_1_q: "Làm sao lấy Link cài đặt?",
-    faq_1_a: "Nhập Mã đơn hàng (DH...) vào thanh tìm kiếm trên cùng hoặc mở trực tiếp đường dẫn /portal/order/DH... trong email kích hoạt.",
-    faq_2_q: "VPN hỗ trợ những app nào?",
-    faq_2_a: "TikTok, Facebook, Messenger, Instagram, Telegram, Zalo, YouTube... Nhắn Admin để test.",
-    faq_3_q: "Có những phương thức thanh toán nào?",
-    faq_3_a: "Ngân hàng VN (VietQR), Alipay, Weixin.",
-    faq_4_q: "Đổi máy có dùng tiếp được không?",
-    faq_4_a: "Có. Tra cứu lại Mã Đơn trên web.",
-    refund_q: "Hoàn tiền",
-    refund_a: "Website không áp dụng hoàn tiền cho đơn hàng đã mua, khách hàng vui lòng chú ý và cân nhắc khi thanh toán.",
-    status_pending: "Chờ duyệt",
-    status_success: "Thành công",
-    status_failed: "Từ chối",
-    lifetime_lbl: "Vĩnh viễn",
-    days_lbl: " Ngày",
-    expired_lbl: "Đã hết hạn",
-    btn_check_data: "Kiểm tra dung lượng",
-    security_alert: "Cảnh báo bảo mật",
-    security_desc: "Bắt buộc giữ bí mật <strong class='font-bold text-red-600 dark:text-red-500'>Email</strong> và <strong class='font-bold text-red-600 dark:text-red-500'>Mã đơn hàng</strong> để tránh bị lộ Link VPN.",
-    pending_wait: "Hệ thống xử lý tự động, vui lòng đợi trong ít phút.",
-    pending_timeout: "Chưa nhận được thanh toán",
-    pending_timeout_desc: "Đã quá thời gian tự động duyệt. Bạn đã chuyển khoản chưa?",
-    pending_support_text: "Cần hỗ trợ? Hãy nhắn cho Admin.",
-    pending_zalo_btn: "Nhắn Zalo Admin",
-    pending_manual_wait_title: "Đợi Admin duyệt",
-    pending_manual_title: "Đơn hàng đang chờ Admin duyệt",
-    pending_manual_desc: "Vui lòng nhắn tin cho Admin cùng với biên lai để được kích hoạt sớm nhất.",
-    failed_title: "Đơn hàng bị từ chối",
-    bank_owner: "Chủ TK:",
-    bank_name: "Ngân hàng:",
-    bank_num: "Số TK:",
-    click_copy: "(NHẤP VÀO MÃ ĐỂ COPY - BẮT BUỘC)",
-    input_manual: "Vui lòng tự nhập nội dung chuyển khoản!",
-    upgrade_confirm_title: "Xác nhận nâng gói",
-    upgrade_confirm_desc: "Vui lòng kiểm tra số tiền chênh lệch và thông tin gói mới. Bấm <b>TẠO MÃ QR CHUYỂN KHOẢN</b> để tạo mã.",
-    req_wait: "Yêu cầu đang chờ xử lý. Vui lòng quay lại sau!",
-    req_sent: "Đã gửi yêu cầu! Vui lòng chờ Email báo cáo.",
-    req_err: "Có lỗi xảy ra, vui lòng thử lại!",
-    select_higher: "Vui lòng chọn gói cao hơn gói hiện tại để nâng cấp",
-    copy_success: "Đã sao chép",
-    not_found: "Không tìm thấy mã đơn hàng này!",
-    order_id_only: "Vui lòng nhập Mã đơn hàng (bắt đầu bằng DH...) để mở Cổng Đơn Hàng!",
-    login_success: "Vào cổng thành công!",
-    sending: "Đang gửi...",
-    checking_upgrade: "ĐANG KIỂM TRA GIAO DỊCH NÂNG GÓI...",
-    checking_tx: "ĐANG KIỂM TRA GIAO DỊCH...",
-    admin_rejected: "Admin từ chối giao dịch",
-    unknown: "Chưa xác định",
-    active: "Đã kích hoạt",
-    web3_maintenance: "Link dự phòng sẽ được Admin mở khi web bảo trì",
-    badge_upgrade_success: "🎉 NÂNG GÓI THÀNH CÔNG",
-    select_renew_pkg: "Vui lòng chọn gói để gia hạn",
-    dev_label_suffix: "Thiết bị",
-    dev_custom: "Tùy chọn",
-    link_generating: "Đang tạo link, vui lòng chờ...",
-    unavailable: "Không khả dụng",
-    upg_none: "Không",
-    upg_pending: "Đang xác minh nâng gói",
-    upg_failed: "Từ chối nâng gói",
-    upg_ok: "Nâng gói thành công",
-    req_sent_btn: "Đã gửi yêu cầu",
-    btn_renew: "GIA HẠN"
-  }
-};
-
-i18n.en = i18n.vi;
-i18n.zh = i18n.vi; // JS luôn sinh chữ Việt, engine bên dưới tự dịch DOM
-/* ===== I18N CORE v1 — KHÔNG SỬA: phải GIỐNG HỆT trong index.html và translator.html ===== */
+const i18n = DICT;
 const VI_RE = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/;
 const hasVi = s => VI_RE.test(String(s).toLowerCase());
-const normWs = s => String(s).replace(/\s+/g, ' ').trim();
+
+/* ===== I18N TẦNG 2: GUIDES (#p-guide dùng protectEl/h53) + CMS ĐỘNG (trCms key VI thuần) ===== */
 const h53 = str => {
   let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
   for (let i = 0, c; i < str.length; i++) {
@@ -301,25 +196,18 @@ const h53 = str => {
   return 4294967296 * (2097151 & h2) + (h1 >>> 0);
 };
 const keyOf = s => 't' + h53(s).toString(36);
-const I_ATTRS = ['placeholder', 'title', 'alt', 'aria-label'];
-const I_SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'SELECT', 'OPTION', 'SVG', 'CODE', 'PRE', 'HEAD', 'TEMPLATE', 'IFRAME']);
-const I_INLINE = new Set(['A', 'B', 'I', 'U', 'S', 'EM', 'STRONG', 'SPAN', 'SMALL', 'MARK', 'SUB', 'SUP', 'BR', 'FONT', 'ABBR', 'IMG']);
-const I_VOID = new Set(['BR', 'IMG']);
+const G_ATTRS = ['placeholder', 'title', 'alt', 'aria-label'];
+const G_SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'SELECT', 'OPTION', 'SVG', 'CODE', 'PRE', 'HEAD', 'TEMPLATE', 'IFRAME']);
+const G_INLINE = new Set(['A', 'B', 'I', 'U', 'S', 'EM', 'STRONG', 'SPAN', 'SMALL', 'MARK', 'SUB', 'SUP', 'BR', 'FONT', 'ABBR', 'IMG']);
+const G_VOID = new Set(['BR', 'IMG']);
 const tg = el => el.tagName.toUpperCase();
-const skipEl = el => I_SKIP.has(tg(el)) || el.getAttribute('translate') === 'no';
-const escHtml = s => String(s).replace(/[&<>"']/g, c => ({
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-  "'": '&#39;'
-}[c]));
-const isInlineOnly = el => Array.prototype.every.call(el.children, c => !skipEl(c) && I_INLINE.has(tg(c)) && isInlineOnly(c));
+const skipEl = el => G_SKIP.has(tg(el)) || el.getAttribute('translate') === 'no';
+const isInlineOnly = el => Array.prototype.every.call(el.children, c => !skipEl(c) && G_INLINE.has(tg(c)) && isInlineOnly(c));
 const openTag = c => {
   const s = c.cloneNode(false).outerHTML;
-  return I_VOID.has(tg(c)) ? s : s.slice(0, s.length - tg(c).length - 3);
+  return G_VOID.has(tg(c)) ? s : s.slice(0, s.length - tg(c).length - 3);
 };
-/* Biến nội dung 1 phần tử "chỉ chứa chữ + thẻ inline" thành chuỗi dịch được: thẻ -> [[1]] [[2]]..., bỏ thẻ rỗng/bao ngoài ở 2 đầu */
+
 function protectEl(el) {
   const parts = [], raw = [], kind = [], pair = {}, openOf = {};
   let n = 0;
@@ -330,7 +218,7 @@ function protectEl(el) {
         const o = ++n;
         raw[o] = openTag(c);
         parts.push({ id: o });
-        if (I_VOID.has(tg(c))) kind[o] = 'v';
+        if (G_VOID.has(tg(c))) kind[o] = 'v';
         else {
           kind[o] = 'o';
           rec(c);
@@ -351,41 +239,20 @@ function protectEl(el) {
     while (parts.length && isWs(parts[parts.length - 1])) parts.pop();
     const a = parts[0], z = parts[parts.length - 1];
     if (a && typeof a === 'object') {
-      if (kind[a.id] === 'v') {
-        lead.push(raw[a.id]);
-        parts.shift();
-        ch = true;
-        continue;
-      }
+      if (kind[a.id] === 'v') { lead.push(raw[a.id]); parts.shift(); ch = true; continue; }
       const b = parts[1];
       if (kind[a.id] === 'o' && b && typeof b === 'object' && b.id === pair[a.id]) {
-        lead.push(raw[a.id], raw[b.id]);
-        parts.splice(0, 2);
-        ch = true;
-        continue;
+        lead.push(raw[a.id], raw[b.id]); parts.splice(0, 2); ch = true; continue;
       }
       if (kind[a.id] === 'o' && parts.length > 1 && z && typeof z === 'object' && z.id === pair[a.id]) {
-        lead.push(raw[a.id]);
-        trail.unshift(raw[z.id]);
-        parts.shift();
-        parts.pop();
-        ch = true;
-        continue;
+        lead.push(raw[a.id]); trail.unshift(raw[z.id]); parts.shift(); parts.pop(); ch = true; continue;
       }
     }
     if (z && typeof z === 'object') {
-      if (kind[z.id] === 'v') {
-        trail.unshift(raw[z.id]);
-        parts.pop();
-        ch = true;
-        continue;
-      }
+      if (kind[z.id] === 'v') { trail.unshift(raw[z.id]); parts.pop(); ch = true; continue; }
       const b = parts[parts.length - 2];
       if (kind[z.id] === 'c' && b && typeof b === 'object' && b.id === openOf[z.id]) {
-        trail.unshift(raw[b.id], raw[z.id]);
-        parts.splice(parts.length - 2, 2);
-        ch = true;
-        continue;
+        trail.unshift(raw[b.id], raw[z.id]); parts.splice(parts.length - 2, 2); ch = true; continue;
       }
     }
   }
@@ -395,31 +262,22 @@ function protectEl(el) {
   let text = '';
   for (const p of parts) {
     if (typeof p === 'string') text += p;
-    else {
-      tags.push(raw[p.id]);
-      text += '[[' + tags.length + ']]';
-    }
+    else { tags.push(raw[p.id]); text += '[[' + tags.length + ']]'; }
   }
-  return {
-    text: normWs(text),
-    tags,
-    lead: lead.join(''),
-    trail: trail.join('')
-  };
+  return { text: normWs(text), tags, lead: lead.join(''), trail: trail.join('') };
 }
 const restoreHtml = (tr, tags) => String(tr).split(/(\[\[\d+\]\])/).map(p => {
   const m = p.match(/^\[\[(\d+)\]\]$/);
-  return m ? (tags[+m[1] - 1] || '') : escHtml(p);
+  return m ? (tags[+m[1] - 1] || '') : esc(p);
 }).join('');
 const mk = s => (String(s).match(/\[\[\d+\]\]/g) || []).sort().join(',');
-/* ===== HẾT I18N CORE ===== */
-/* ===== I18N RUNTIME: đọc bản dịch (vi+en+zh) từ KV qua Worker, dịch DOM tự động, không cần sửa từng chữ ===== */
-let TR = { vi: {}, en: {}, zh: {} }, TRPAT = {};
-const TR_KEY = 'vpn_tr_cache_v1', TITLE_VI = document.title || 'VPNTrinhHg – Dịch vụ VPN tốc độ cao iOS, Android, PC', REG = new Set();
-const SEO_DEFAULT_TITLE = 'VPNTrinhHg – Dịch vụ VPN tốc độ cao iOS, Android, PC';
-const SEO_DEFAULT_DESC = 'VPNTrinhHg cung cấp kết nối VPN tốc độ cao, ổn định cho iOS, Android, Windows, macOS. Hỗ trợ Shadowrocket, Hiddify, FlClash, v2rayN, tối ưu TikTok mượt mà.';
+
+let TR = { vi: {}, en: {}, zh: {}, version: '' };
+const TR_KEY = 'vpn_tr_cache_v1';
+const SEO_DEFAULT_TITLE = t('seo_default_title', 'vi');
+const SEO_DEFAULT_DESC = t('seo_default_desc', 'vi');
 const SEO_BASE_ORIGIN = 'https://vpntrinhhg3.pages.dev';
-let currentRouteTitleVi = SEO_DEFAULT_TITLE;
+let lastSeoOpts = null;
 
 function resolveSeoOrigin() {
   if (typeof location !== 'undefined' && /^https?:/i.test(location.origin) && !/^(localhost|127\.0\.0\.1)$/i.test(location.hostname)) {
@@ -441,16 +299,16 @@ function setMetaTag(attrName, attrVal, content) {
 
 function updatePageSeoMeta(opts = {}) {
   if (typeof document === 'undefined') return;
-  const title = String(opts.title || SEO_DEFAULT_TITLE).trim();
-  const description = String(opts.description || SEO_DEFAULT_DESC).trim();
+  lastSeoOpts = { ...opts };
+  const title = String(opts.title || t('seo_default_title', lang)).trim();
+  const description = String(opts.description || t('seo_default_desc', lang)).trim();
   const rawPath = opts.canonicalPath !== undefined ? String(opts.canonicalPath) : (typeof location !== 'undefined' ? location.pathname : '/');
   const cleanPath = rawPath.startsWith('/') ? rawPath : '/' + rawPath;
   const canonicalUrl = resolveSeoOrigin() + (cleanPath === '/' ? '/' : cleanPath.replace(/\/+$/, ''));
   const robots = String(opts.robots || 'index, follow');
   const ogType = String(opts.ogType || 'website');
 
-  currentRouteTitleVi = title;
-  document.title = lang !== 'vi' ? (lookup(normWs(title)) || title) : title;
+  document.title = title;
   setMetaTag('name', 'description', description);
   setMetaTag('name', 'robots', robots);
   setMetaTag('property', 'og:type', ogType);
@@ -485,201 +343,58 @@ function syncActivePageH1(activeId) {
     el.replaceWith(next);
   });
 }
+
+// Chuẩn hóa format KV `translations`: { version, en: {...}, zh: {...} } (không bắt buộc `vi`)
 function setTR(d) {
-  if (!d || !d.vi) return false;
+  if (!d || typeof d !== 'object') return false;
+  const hasEn = d.en && typeof d.en === 'object' && Object.keys(d.en).length > 0;
+  const hasZh = d.zh && typeof d.zh === 'object' && Object.keys(d.zh).length > 0;
+  const hasVi = d.vi && typeof d.vi === 'object' && Object.keys(d.vi).length > 0;
+  if (!hasEn && !hasZh && !hasVi) return false;
   TR = {
     vi: d.vi || {},
     en: d.en || {},
     zh: d.zh || {},
     version: d.version || ''
   };
-  TRPAT = {};
   return true;
 }
+
 function fetchTR() {
   return fetch(WORKER_URL + '/api/public/translations?_t=' + Date.now(), { cache: 'no-store' })
     .then(r => r.ok ? r.json() : null)
     .then(d => {
-    if (d && d.vi && Object.keys(d.vi).length) {
-      const ch = (TR.version || '') !== (d.version || '') || !Object.keys(TR.en).length;
-      setTR(d);
-      try {
-        localStorage.setItem(TR_KEY, JSON.stringify(d));
-      } catch (e) {}
-      return ch;
-    }
-    return false;
-  })
+      if (d && (d.en || d.zh || d.vi)) {
+        const nextVer = d.version || '';
+        const ch = (TR.version || '') !== nextVer || !Object.keys(TR.en).length;
+        if (setTR(d)) {
+          try {
+            localStorage.setItem(TR_KEY, JSON.stringify(d));
+          } catch (e) {}
+          return ch;
+        }
+      }
+      return false;
+    })
     .catch(() => false);
 }
-/* Tải NGAY khi trang mở: có cache localStorage thì dùng liền (nhanh), đồng thời hỏi Worker bản mới nhất */
+
 const TR_READY = (async () => {
   let cached = false;
   try {
     cached = setTR(JSON.parse(localStorage.getItem(TR_KEY) || 'null'));
   } catch (e) {}
   const net = fetchTR().then(ch => {
-    if (ch && lang !== 'vi') applyLang(lang);
+    if (ch && lang !== 'vi') {
+      if (typeof renderDynamicFaqs === 'function') renderDynamicFaqs(cfgCache?.faqs);
+      if (cfgCache?.footer && typeof renderDynamicFooter === 'function') renderDynamicFooter(cfgCache.footer);
+      if (typeof renderTopNoticeBar === 'function') renderTopNoticeBar();
+      if (typeof renderPackages === 'function') renderPackages(currentPackageFilter || 'all');
+      if (typeof applyGuideLangSafe === 'function') applyGuideLangSafe(lang);
+    }
   });
   if (!cached) await net;
 })();
-function buildPat(l) {
-  const a = [];
-  for (const k in TR.vi) {
-    const v = TR.vi[k], t = TR[l] && TR[l][k];
-    if (!t || !/\{\d+\}/.test(v)) continue;
-    const idx = [];
-    const re = '^' + v.split(/(\{\d+\})/).map(p => {
-      const m = p.match(/^\{(\d+)\}$/);
-      if (m) {
-        idx.push(+m[1]);
-        return '([\\s\\S]*?)';
-      }
-      return p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    }).join('') + '$';
-    a.push({ re: new RegExp(re), idx, t });
-  }
-  TRPAT[l] = a;
-}
-const FALLBACK_TR = {
-  en: {
-    [keyOf('Gói 1 Tháng')]: '1 Month Plan',
-    [keyOf('Gói 1 tháng')]: '1 Month Plan',
-    [keyOf('Gói 3 Tháng')]: '3 Months Plan',
-    [keyOf('Gói 3 tháng')]: '3 Months Plan',
-    [keyOf('Gói 6 Tháng')]: '6 Months Plan',
-    [keyOf('Gói 6 tháng')]: '6 Months Plan',
-    [keyOf('Gói 1 Năm')]: '1 Year Plan',
-    [keyOf('Gói 1 năm')]: '1 Year Plan',
-    [keyOf('Gói Vĩnh Viễn')]: 'Lifetime Plan',
-    [keyOf('Tốc độ cao')]: 'High Speed',
-    [keyOf('Băng thông lên đến 3Gbps')]: 'Bandwidth up to 3Gbps',
-    [keyOf('Đường truyền ổn định, tối ưu mượt mà cho mạng xã hội & Stream video chuẩn 4K.')]: 'Stable high-speed connection smoothly optimized for social media and 4K video streaming.',
-    [keyOf('Đa dạng máy chủ tối ưu mượt')]: 'Multiple optimized high-speed servers',
-    [keyOf('Việt Nam mượt mọi nền tảng')]: 'Optimized for Vietnam across all platforms',
-    [keyOf('Mọi quốc gia khác')]: 'All other countries',
-    [keyOf('Dùng quốc tế siêu mượt')]: 'Ultra-smooth international use',
-    [keyOf('1000GB/tháng')]: '1000GB/month',
-    [keyOf('Không giới hạn')]: 'Unlimited',
-    [keyOf('Đăng ký Gói Này')]: 'Subscribe to This Plan',
-    [keyOf('Không khả dụng')]: 'Unavailable',
-    [keyOf('Liên hệ Admin')]: 'Contact Admin',
-    [keyOf('Dung lượng:')]: 'Data:',
-    [keyOf('Giới hạn thiết bị:')]: 'Device limit:',
-    [keyOf('Dịch vụ')]: 'Services',
-    [keyOf('Hướng dẫn')]: 'Guides',
-    [keyOf('Pháp lý')]: 'Legal',
-    [keyOf('Web dự phòng')]: 'Mirror Sites',
-    [keyOf('Cài đặt iOS & Android')]: 'iOS & Android Setup',
-    [keyOf('Cài đặt iOS (iPhone/iPad)')]: 'iOS Setup (iPhone/iPad)',
-    [keyOf('Lưu ý cho Tiktok')]: 'TikTok Usage Notes',
-    [keyOf('Cài đặt Android')]: 'Android Setup',
-    [keyOf('Cài đặt Windows')]: 'Windows Setup',
-    [keyOf('Cài đặt MacOS')]: 'macOS Setup',
-    [keyOf('Cài đặt iPhone & MacBook')]: 'iPhone & MacBook Setup',
-    [keyOf('Quay lại trang chủ')]: 'Back to Home',
-    [keyOf('Mục lục xem nhanh')]: 'Quick Table of Contents',
-    [keyOf('Chính sách sử dụng dịch vụ')]: 'Terms of Service',
-    [keyOf('Chính sách sử dụng')]: 'Terms of Service',
-    [keyOf('Miễn trừ trách nhiệm pháp lý')]: 'Legal Disclaimer',
-    [keyOf('Miễn trừ trách nhiệm')]: 'Legal Disclaimer',
-    [keyOf('Quy định hoàn tiền')]: 'Refund Policy',
-    [keyOf('Chính sách hoàn tiền')]: 'Refund Policy',
-    [keyOf('Chính Sách & Pháp Lý')]: 'Policies & Legal',
-    [keyOf('Các điều khoản, quy định sử dụng và chính sách hoàn tiền chính thức của VPN Trinh Hg.')]: 'Official terms, usage policies and refund rules of VPN Trinh Hg.',
-    [keyOf('Xử lý link sub')]: 'Sub Link Option',
-    [keyOf('Giữ link cũ')]: 'Keep existing link',
-    [keyOf('Cấp link mới')]: 'Issue new link',
-    [keyOf('3. Chọn phương án Link Sub (nếu khả dụng)')]: '3. Choose Sub Link option (if available)',
-    [keyOf('Vui lòng nhập Email để hệ thống kiểm tra lịch sử và hiển thị phương án Link Sub phù hợp.')]: 'Please enter your Email so the system can check your history and display the suitable Sub Link option.',
-    [keyOf('Vui lòng nhập email để hệ thống kiểm tra lịch sử link sub.')]: 'Please enter your email so the system can check your sub link history.',
-    [keyOf('Giải thích lựa chọn xử lý link sub')]: 'Sub link option guide',
-    [keyOf('Giữ link sub cũ từ gói trước.')]: 'Keep your previous plan sub link.',
-    [keyOf('Cấp link mới độc lập (khuyên dùng nếu chưa rõ).')]: 'Issue a new standalone sub link (recommended if unsure).',
-    [keyOf('Chọn giữ link sub cũ hoặc nhận link sub mới.')]: 'Choose to keep your old sub link or receive a new one.',
-    [keyOf('Chọn link đích cần giữ:')]: 'Select target link to keep:',
-    [keyOf('Hoàn tiền:')]: 'Refunds:',
-    [keyOf('Website không hỗ trợ hoàn tiền sau khi mua.')]: 'No refunds apply after purchase.',
-    [keyOf('1. Điền Email, chọn thời gian & phương thức, sau đó tạo đơn để lấy mã QR.')]: '1. Enter your Email, choose duration & payment method, then create an order to get the QR code.',
-    [keyOf('2. Không áp dụng hoàn tiền, khách hàng vui lòng đọc kỹ điều kiện này khi mua hàng.')]: '2. No refunds apply; please review this policy carefully before purchasing.',
-    [keyOf('Phương án link:')]: 'Sub link:',
-    [keyOf('Cấp Link mới')]: 'New Link',
-    [keyOf('Gia hạn Link cũ')]: 'Keep Existing Link'
-  },
-  zh: {
-    [keyOf('Gói 1 Tháng')]: '1个月套餐',
-    [keyOf('Gói 1 tháng')]: '1个月套餐',
-    [keyOf('Gói 3 Tháng')]: '3个月套餐',
-    [keyOf('Gói 3 tháng')]: '3个月套餐',
-    [keyOf('Gói 6 Tháng')]: '6个月套餐',
-    [keyOf('Gói 6 tháng')]: '6个月套餐',
-    [keyOf('Gói 1 Năm')]: '1年套餐',
-    [keyOf('Gói 1 năm')]: '1年套餐',
-    [keyOf('Gói Vĩnh Viễn')]: '永久套餐',
-    [keyOf('Tốc độ cao')]: '高速节点',
-    [keyOf('Băng thông lên đến 3Gbps')]: '带宽高达 3Gbps',
-    [keyOf('Đường truyền ổn định, tối ưu mượt mà cho mạng xã hội & Stream video chuẩn 4K.')]: '线路高速稳定，针对社交平台与 4K 超清视频流畅优化。',
-    [keyOf('Đa dạng máy chủ tối ưu mượt')]: '多线优化高速服务器',
-    [keyOf('Việt Nam mượt mọi nền tảng')]: '越南全平台流畅',
-    [keyOf('Mọi quốc gia khác')]: '其他所有国家',
-    [keyOf('Dùng quốc tế siêu mượt')]: '国际网络超流畅',
-    [keyOf('1000GB/tháng')]: '1000GB/月',
-    [keyOf('Không giới hạn')]: '不限流量',
-    [keyOf('Đăng ký Gói Này')]: '立即订阅此套餐',
-    [keyOf('Không khả dụng')]: '暂不可用',
-    [keyOf('Liên hệ Admin')]: '联系管理员',
-    [keyOf('Dung lượng:')]: '流量：',
-    [keyOf('Giới hạn thiết bị:')]: '设备限制：',
-    [keyOf('Dịch vụ')]: '服务项目',
-    [keyOf('Hướng dẫn')]: '使用教程',
-    [keyOf('Pháp lý')]: '法律条款',
-    [keyOf('Web dự phòng')]: '备用网址',
-    [keyOf('Cài đặt iOS & Android')]: 'iOS 与 Android 教程',
-    [keyOf('Cài đặt iOS (iPhone/iPad)')]: 'iOS (iPhone/iPad) 教程',
-    [keyOf('Lưu ý cho Tiktok')]: 'TikTok 注意事项',
-    [keyOf('Cài đặt Android')]: 'Android 安装教程',
-    [keyOf('Cài đặt Windows')]: 'Windows 安装教程',
-    [keyOf('Cài đặt MacOS')]: 'macOS 安装教程',
-    [keyOf('Cài đặt iPhone & MacBook')]: 'iPhone 与 MacBook 教程',
-    [keyOf('Quay lại trang chủ')]: '返回首页',
-    [keyOf('Mục lục xem nhanh')]: '快速目录',
-    [keyOf('Chính sách sử dụng dịch vụ')]: '服务条款',
-    [keyOf('Chính sách sử dụng')]: '服务条款',
-    [keyOf('Miễn trừ trách nhiệm pháp lý')]: '免责声明',
-    [keyOf('Miễn trừ trách nhiệm')]: '免责声明',
-    [keyOf('Quy định hoàn tiền')]: '退款政策',
-    [keyOf('Chính sách hoàn tiền')]: '退款政策',
-    [keyOf('Chính Sách & Pháp Lý')]: '政策与法律条款',
-    [keyOf('Các điều khoản, quy định sử dụng và chính sách hoàn tiền chính thức của VPN Trinh Hg.')]: 'VPN Trinh Hg 官方服务条款、免责声明与退款政策。',
-    [keyOf('Xử lý link sub')]: '订阅链接处理方式',
-    [keyOf('Giữ link cũ')]: '保留旧链接',
-    [keyOf('Cấp link mới')]: '生成新链接',
-    [keyOf('3. Chọn phương án Link Sub (nếu khả dụng)')]: '3. 选择订阅链接方式（如可用）',
-    [keyOf('Vui lòng nhập Email để hệ thống kiểm tra lịch sử và hiển thị phương án Link Sub phù hợp.')]: '请输入邮箱，系统将自动查询历史订单并显示合适的订阅链接选项。',
-    [keyOf('Vui lòng nhập email để hệ thống kiểm tra lịch sử link sub.')]: '请输入邮箱，以便系统查询您的订阅链接历史记录。',
-    [keyOf('Giải thích lựa chọn xử lý link sub')]: '订阅链接处理说明',
-    [keyOf('Giữ link sub cũ từ gói trước.')]: '保留此前套餐的订阅链接。',
-    [keyOf('Cấp link mới độc lập (khuyên dùng nếu chưa rõ).')]: '获取全新独立订阅链接（不确定时推荐）。',
-    [keyOf('Chọn giữ link sub cũ hoặc nhận link sub mới.')]: '选择保留旧链接或获取新链接。',
-    [keyOf('Chọn link đích cần giữ:')]: '选择要保留的目标链接：',
-    [keyOf('Hoàn tiền:')]: '退款说明：',
-    [keyOf('Website không hỗ trợ hoàn tiền sau khi mua.')]: '购买后不支持退款。',
-    [keyOf('1. Điền Email, chọn thời gian & phương thức, sau đó tạo đơn để lấy mã QR.')]: '1. 填写邮箱并选择时长和支付方式，然后生成订单二维码。',
-    [keyOf('2. Không áp dụng hoàn tiền, khách hàng vui lòng đọc kỹ điều kiện này khi mua hàng.')]: '2. 本服务不支持退款，购买前请仔细阅读相关条款。',
-    [keyOf('Phương án link:')]: '订阅方式：',
-    [keyOf('Cấp Link mới')]: '生成新链接',
-    [keyOf('Gia hạn Link cũ')]: '保留旧链接'
-  }
-};
-
-function normalizeTrString(s) {
-  if (s == null) return '';
-  return String(s)
-    .replace(/<\/?(?:s|del|strike)\b[^>]*>/gi, '')
-    .replace(/(\d)\s*[-\u2010-\u2015\u2212]\s*(Month|Months|Year|Years|Day|Days|Week|Weeks)\b/gi, '$1 $2')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
 
 function formatPkgDataLabel(dataStr, targetLang = lang) {
   const raw = String(dataStr || '').trim();
@@ -701,179 +416,124 @@ function formatPkgDataLabel(dataStr, targetLang = lang) {
   return raw;
 }
 
+// Tầng 2 (CMS động): chỉ tra key tiếng Việt thuần trong KV `translations`, fallback về CMS_FALLBACK
+export function trCms(viText, targetLang = lang) {
+  const raw = String(viText == null ? '' : viText);
+  if (!raw || targetLang === 'vi') return raw;
+  const norm = normWs(raw);
+  const kvMap = TR[targetLang];
+  if (kvMap && Object.prototype.hasOwnProperty.call(kvMap, norm) && kvMap[norm]) {
+    return normalizeTrString(kvMap[norm]);
+  }
+  const fbMap = CMS_FALLBACK[targetLang];
+  if (fbMap && Object.prototype.hasOwnProperty.call(fbMap, norm) && fbMap[norm]) {
+    return normalizeTrString(fbMap[norm]);
+  }
+  return raw;
+}
+
+// Lookup riêng cho bài Guides (#p-guide): hỗ trợ cả key tiếng Việt thuần và key h53 từ tooltranslator
+function lookupGuide(text, targetLang = lang) {
+  if (!text || targetLang === 'vi') return null;
+  const norm = normWs(text);
+  const L = TR[targetLang];
+  if (L) {
+    if (Object.prototype.hasOwnProperty.call(L, norm) && L[norm]) return normalizeTrString(L[norm]);
+    const k = keyOf(norm);
+    if (Object.prototype.hasOwnProperty.call(L, k) && L[k]) return normalizeTrString(L[k]);
+  }
+  const fb = CMS_FALLBACK[targetLang];
+  if (fb && Object.prototype.hasOwnProperty.call(fb, norm) && fb[norm]) return normalizeTrString(fb[norm]);
+  return null;
+}
+
 function resolvePkgDisplayName(pkg, targetLang = lang) {
-  if (!pkg) return 'Gói VPN';
+  if (!pkg) return trCms('Gói VPN', targetLang);
   const rawVi = String(pkg.vi?.name || pkg.name || 'Gói VPN').trim();
   const direct = pkg[targetLang]?.name ? normalizeTrString(pkg[targetLang].name) : '';
   if (direct) {
-    return (targetLang !== 'vi' && hasVi(direct)) ? normalizeTrString(tx(direct)) : direct;
+    return (targetLang !== 'vi' && hasVi(direct)) ? normalizeTrString(trCms(direct, targetLang)) : direct;
   }
-  return normalizeTrString(tx(rawVi));
+  return normalizeTrString(trCms(rawVi, targetLang));
 }
 
-function lookup(text, targetLang = lang) {
-  const L = TR[targetLang];
-  const k = keyOf(text);
-  if (L && Object.prototype.hasOwnProperty.call(L, k) && L[k]) return normalizeTrString(L[k]);
-  if (L) {
-    if (!TRPAT[targetLang]) buildPat(targetLang);
-    for (const p of TRPAT[targetLang]) {
-      const m = text.match(p.re);
-      if (m) {
-        return normalizeTrString(p.t.replace(/\{(\d+)\}/g, (_, i) => {
-          const q = p.idx.indexOf(+i);
-          return q < 0 ? '' : (m[q + 1] || '');
-        }));
-      }
-    }
-  }
-  const fbMap = FALLBACK_TR[targetLang];
-  const fb = fbMap && Object.prototype.hasOwnProperty.call(fbMap, k) ? fbMap[k] : null;
-  return fb ? normalizeTrString(fb) : null;
-}
-/* tx('chữ tiếng Việt') -> chữ theo ngôn ngữ hiện tại (dùng cho input.value, alert... nơi DOM không tự dịch được) */
 const tx = (s, targetLang = lang) => {
   s = String(s == null ? '' : s);
   if (targetLang === 'vi') return s;
-  const r = lookup(normWs(s), targetLang);
-  return (r != null && !/\[\[\d+\]\]/.test(r)) ? r : s;
-};
-const regHtml = (el, o) => {
-  el.__io = o;
-  el.__it = el.innerHTML;
-  REG.add(el);
-};
-const regText = (n, o) => {
-  n.__io = o;
-  n.__it = n.nodeValue;
-  REG.add(n);
-};
-const regAttr = (el, a, o) => {
-  (el.__ia = el.__ia || {})[a] = { o, t: el.getAttribute(a) };
-  REG.add(el);
-};
-function restoreAll() {
-  for (const x of REG) {
-    if (x.isConnected) {
-      if (x.nodeType === 3) {
-        if (x.nodeValue === x.__it) x.nodeValue = x.__io;
-      }
-      else {
-        if (x.__io !== undefined && x.innerHTML === x.__it) x.innerHTML = x.__io;
-        if (x.__ia) for (const a in x.__ia) {
-          if (x.getAttribute(a) === x.__ia[a].t) x.setAttribute(a, x.__ia[a].o);
-        }
-      }
-    }
-    delete x.__io;
-    delete x.__it;
-    delete x.__ia;
+  const norm = normWs(s);
+  const cmsHit = trCms(norm, targetLang);
+  if (cmsHit && cmsHit !== norm && !/\[\[\d+\]\]/.test(cmsHit)) return cmsHit;
+  for (const [k, v] of Object.entries(DICT.vi)) {
+    if (normWs(v) === norm && DICT[targetLang]?.[k]) return DICT[targetLang][k];
   }
-  REG.clear();
-}
-function applyHtml(el) {
+  return s;
+};
+
+function applyGuideHtml(el, targetLang) {
   const u = protectEl(el);
   if (!hasVi(u.text)) return false;
-  const tr = lookup(u.text);
+  const tr = lookupGuide(u.text, targetLang);
   if (tr == null || mk(tr) !== mk(u.text)) return false;
-  const o = el.innerHTML;
   el.innerHTML = u.lead + restoreHtml(tr, u.tags) + u.trail;
-  regHtml(el, o);
   return true;
 }
-function applyText(n) {
-  const raw = n.nodeValue, t = normWs(raw);
-  if (!t || !hasVi(t)) return;
-  const tr = lookup(t);
+function applyGuideText(n, targetLang) {
+  const raw = n.nodeValue, txt = normWs(raw);
+  if (!txt || !hasVi(txt)) return;
+  const tr = lookupGuide(txt, targetLang);
   if (tr == null || /\[\[\d+\]\]/.test(tr)) return;
   n.nodeValue = raw.match(/^\s*/)[0] + tr + raw.match(/\s*$/)[0];
-  regText(n, raw);
 }
-function applyAttr(el, a) {
+function applyGuideAttr(el, a, targetLang) {
   const v = el.getAttribute(a);
   if (!v || !hasVi(v)) return;
-  const tr = lookup(normWs(v));
-  if (tr == null) return;
-  el.setAttribute(a, tr);
-  regAttr(el, a, v);
+  const tr = lookupGuide(normWs(v), targetLang);
+  if (tr != null) el.setAttribute(a, tr);
 }
-function applyInline(el) {
-  if (applyHtml(el)) return;
+function applyGuideInline(el, targetLang) {
+  if (applyGuideHtml(el, targetLang)) return;
   for (const c of Array.from(el.childNodes)) {
-    if (c.nodeType === 3) applyText(c);
-    else if (c.nodeType === 1 && !skipEl(c) && hasVi(c.textContent)) applyInline(c);
+    if (c.nodeType === 3) applyGuideText(c, targetLang);
+    else if (c.nodeType === 1 && !skipEl(c) && hasVi(c.textContent)) applyGuideInline(c, targetLang);
   }
 }
-function walkTr(el) {
+function walkGuideTr(el, targetLang) {
   if (skipEl(el)) return;
   if (isInlineOnly(el)) {
-    if (hasVi(el.textContent)) applyInline(el);
+    if (hasVi(el.textContent)) applyGuideInline(el, targetLang);
     return;
   }
   for (const c of Array.from(el.childNodes)) {
-    if (c.nodeType === 3) applyText(c);
-    else if (c.nodeType === 1) walkTr(c);
+    if (c.nodeType === 3) applyGuideText(c, targetLang);
+    else if (c.nodeType === 1) walkGuideTr(c, targetLang);
   }
 }
-function translateTree(root) {
-  if (!root || root.nodeType !== 1 || skipEl(root) || root.closest('[translate="no"]')) return;
-  for (const el of [root, ...root.querySelectorAll('*')]) {
-    if (skipEl(el)) continue;
-    for (const a of I_ATTRS) if (el.hasAttribute(a)) applyAttr(el, a);
-  }
-  walkTr(root);
-}
-function containerOf(node) {
-  let e = node.nodeType === 3 ? node.parentElement : node;
-  while (e && e !== document.body && I_INLINE.has(tg(e)) && e.parentElement) e = e.parentElement;
-  return e;
-}
-/* JS render lại nội dung (toast, thẻ gói, link...) -> tự dịch ngay khi đang ở EN/ZH */
-const OBS = new MutationObserver(recs => {
-  if (lang === 'vi') return;
-  const roots = new Set(), attrs = [];
-  for (const r of recs) {
-    if (r.type === 'attributes') {
-      attrs.push([r.target, r.attributeName]);
-      continue;
+function translateGuideTree(root, targetLang = lang) {
+  if (!root || root.nodeType !== 1 || targetLang === 'vi' || skipEl(root) || root.closest('[translate="no"]')) return;
+  const targets = (root.id === 'guideCategoryList' || root.id === 'guideDetailView' || root.closest('#guideCategoryList, #guideDetailView'))
+    ? [root]
+    : Array.from(root.querySelectorAll('#guideCategoryList, #guideDetailView'));
+  for (const target of targets) {
+    if (skipEl(target) || target.closest('[translate="no"]')) continue;
+    for (const el of [target, ...target.querySelectorAll('*')]) {
+      if (skipEl(el)) continue;
+      for (const a of G_ATTRS) if (el.hasAttribute(a)) applyGuideAttr(el, a, targetLang);
     }
-    if (!r.target.isConnected) continue;
-    const c = containerOf(r.target);
-    if (c) roots.add(c);
+    walkGuideTr(target, targetLang);
   }
-  for (const [el, a] of attrs) applyAttr(el, a);
-  for (const c of roots) translateTree(c);
-  OBS.takeRecords();
-});
-function applyLang(L) {
-  restoreAll();
-  document.documentElement.lang = L === 'zh' ? 'zh-CN' : L;
-  const baseTitle = currentRouteTitleVi || TITLE_VI;
-  document.title = baseTitle;
-  if (L !== 'vi') {
-    translateTree(document.body);
-    const t = lookup(normWs(baseTitle));
-    if (t != null) document.title = t;
-  }
-  OBS.takeRecords();
 }
-async function applyLangSafe(val) {
+async function applyGuideLangSafe(val) {
   if (val !== 'vi') {
     await TR_READY;
     if (!Object.keys(TR[val] || {}).length) await fetchTR();
   }
   if (val !== lang) return;
-  applyLang(val);
-  if (val !== 'vi' && typeof oCache !== 'undefined' && oCache) updatePortalInfo(oCache);
+  if (val !== 'vi') {
+    translateGuideTree($('guideCategoryList'), val);
+    translateGuideTree($('guideDetailView'), val);
+  }
 }
-OBS.observe(document.body, {
-  childList: true,
-  subtree: true,
-  characterData: true,
-  attributes: true,
-  attributeFilter: I_ATTRS
-});
-/* ===== HẾT I18N RUNTIME ===== */
+/* ===== HẾT I18N TẦNG 2 ===== */
 
 let pkgs = [{
   id: 't1',
@@ -1023,7 +683,7 @@ function renderDock() {
     const ic = it.icon || it[2] || 'fas fa-star';
     const img = it.img || (ic === 'IMG' ? DOCK_NF : '');
     const bgStyle = it.bg ? ` style="background:${esc(it.bg)}"` : '';
-    const label = String(it.name || it[3] || (ic === 'IMG' ? 'Netflix' : 'Ứng dụng hỗ trợ')).trim();
+    const label = String(it.name || it[3] || (ic === 'IMG' ? 'Netflix' : 'App')).trim();
     const inner = img
       ? `<img src="${esc(img)}" alt="${isClone ? '' : esc('Icon ' + label)}" width="46" height="46" loading="lazy" class="w-full h-full object-cover">`
       : `<i class="${esc(ic)}" aria-hidden="true"></i>`;
@@ -1093,7 +753,6 @@ function shortcodeToBlocks(t) {
 const normGuide = g => Array.isArray(g) ? g : shortcodeToBlocks(g);
 const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : '#';
 const bAlign = b => b.al === 'c' ? 'center' : b.al === 'r' ? 'right' : 'left';
-const dAlign = b => b.dal === 'l' ? 'left' : b.dal === 'r' ? 'right' : 'center';
 const bText = b => esc(b.x).replace(/\n/g, '<br>');
 
 // Danh sách bài viết: Sử dụng slug, xóa sạch tàn dư _legacy
@@ -1181,7 +840,7 @@ function videoEmbed(u) {
   if (m = u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/))([\w-]{6,})/)) return `<div style="position:relative;width:100%;max-width:600px;margin:0 auto;aspect-ratio:16/9"><iframe src="https://www.youtube-nocookie.com/embed/${m[1]}?rel=0" referrerpolicy="strict-origin-when-cross-origin" title="Video" style="position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,.12)" allowfullscreen loading="lazy"></iframe></div>`;
   if (m = u.match(/vimeo\.com\/(?:video\/)?(\d+)/)) return `<div style="position:relative;width:100%;max-width:600px;margin:0 auto;aspect-ratio:16/9"><iframe src="https://player.vimeo.com/video/${m[1]}" style="position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,.12)" allowfullscreen loading="lazy"></iframe></div>`;
   if (/^https?:\/\//i.test(u)) return `<div style="width:100%;max-width:600px;margin:0 auto;"><video src="${esc(u)}" controls playsinline class="w-full max-h-[420px] rounded-xl bg-black shadow-md"></video></div>`;
-  return `<div class="p-3 bg-slate-100 dark:bg-slate-800 rounded-lg text-slate-400 text-center text-xs">Video chưa sẵn sàng</div>`;
+  return `<div class="p-3 bg-slate-100 dark:bg-slate-800 rounded-lg text-slate-400 text-center text-xs">${esc(t('guide_video_not_ready', lang))}</div>`;
 }
 let lightboxScrollY = 0;
 function openLightbox(u) {
@@ -1201,7 +860,7 @@ function openLightbox(u) {
   };
   document.addEventListener('keydown', onKey);
   d.__closeLb = closeLb;
-  d.innerHTML = `<button type="button" title="Đóng ảnh" class="fixed top-4 right-4 z-[99960] w-10 h-10 rounded-full bg-slate-900/80 hover:bg-red-600 text-white border-2 border-white/30 flex items-center justify-center text-lg font-bold shadow-lg transition"><i class="fas fa-xmark"></i></button><img src="${esc(u)}" class="max-w-[92vw] max-h-[88vh] rounded-xl shadow-2xl object-contain" onclick="event.stopPropagation()">`;
+  d.innerHTML = `<button type="button" title="${esc(t('close', lang))}" class="fixed top-4 right-4 z-[99960] w-10 h-10 rounded-full bg-slate-900/80 hover:bg-red-600 text-white border-2 border-white/30 flex items-center justify-center text-lg font-bold shadow-lg transition"><i class="fas fa-xmark"></i></button><img src="${esc(u)}" class="max-w-[92vw] max-h-[88vh] rounded-xl shadow-2xl object-contain" onclick="event.stopPropagation()">`;
   d.onclick = closeLb;
   d.querySelector('button').onclick = e => {
     e.stopPropagation();
@@ -1251,23 +910,23 @@ function renderBlocks(bl, gid) {
         purple: 'bg-purple-50 dark:bg-purple-950/30 border-purple-300 dark:border-purple-700/60 border-l-purple-500 text-purple-900 dark:text-purple-200',
         green: 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-700/60 border-l-emerald-500 text-emerald-900 dark:text-emerald-200'
       };
-      const noteIcon = theme === 'red' ? '⛔ CHÚ Ý:' : theme === 'blue' ? '💡 HƯỚNG DẪN:' : theme === 'purple' ? '✨ GHI CHÚ:' : theme === 'green' ? '✔ MẸO HAY:' : '⚠️ LƯU Ý:';
+      const noteIcon = theme === 'red' ? t('guide_note_red', lang) : theme === 'blue' ? t('guide_note_blue', lang) : theme === 'purple' ? t('guide_note_purple', lang) : theme === 'green' ? t('guide_note_green', lang) : t('guide_note_warn', lang);
       h += `<div id="${aid}" class="my-3 scroll-mt-24 text-${al}"><div class="inline-block max-w-full ${themeStyles[theme] || themeStyles.amber} border border-l-4 px-4 py-2.5 rounded-xl text-left shadow-sm"><p class="m-0 leading-relaxed ${txtCls}"><b>${noteIcon}</b> ${bText(b)}</p></div></div>`;
     }
     else if (b.t === 'toc') {
       const items = bl.map((x, i) => ({ x, i })).filter(o => o.x.t === 'header' || o.x.t === 'sub');
-      const listHtml = items.map(o => `<a href="#g-${esc(g)}-${o.i}" data-guide-action="scroll" data-guide-id="g-${esc(g)}-${o.i}" class="block cursor-pointer py-1 text-sm hover:text-indigo-500 dark:hover:text-white transition ${o.x.t === 'sub' ? 'pl-4 text-slate-600 dark:text-zinc-300 font-semibold' : 'text-indigo-800 dark:text-white font-extrabold'}"><i class="fas fa-angle-right mr-1.5 text-indigo-400"></i>${esc(o.x.x)}</a>`).join('') || '<span class="text-xs text-slate-400">Chưa có mục nào</span>';
-      h += buildQuickTocCard(b.x || 'Xem nhanh', listHtml);
+      const listHtml = items.map(o => `<a href="#g-${esc(g)}-${o.i}" data-guide-action="scroll" data-guide-id="g-${esc(g)}-${o.i}" class="block cursor-pointer py-1 text-sm hover:text-indigo-500 dark:hover:text-white transition ${o.x.t === 'sub' ? 'pl-4 text-slate-600 dark:text-zinc-300 font-semibold' : 'text-indigo-800 dark:text-white font-extrabold'}"><i class="fas fa-angle-right mr-1.5 text-indigo-400"></i>${esc(o.x.x)}</a>`).join('') || `<span class="text-xs text-slate-400">${esc(t('guide_toc_empty', lang))}</span>`;
+      h += buildQuickTocCard(b.x || t('guide_toc_default', lang), listHtml);
     }
     else if (b.t === 'btn') {
       const mt = Number(b.mt ?? 12), mb = Number(b.mb ?? 12), ml = Number(b.ml ?? 0), mr = Number(b.mr ?? 0);
-      h += `<div id="${aid}" class="scroll-mt-24 text-${al}" style="margin:${mt}px ${mr}px ${mb}px ${ml}px"><a href="${esc(safeUrl(b.u))}" target="_blank" rel="noopener" class="inline-block bg-gradient-to-br from-purple-500 to-indigo-600 text-white px-6 py-3 rounded-xl font-bold shadow-md hover:scale-105 transition"><i class="fas fa-download mr-2"></i>${esc(b.x||'TẢI VỀ')}</a></div>`;
+      h += `<div id="${aid}" class="scroll-mt-24 text-${al}" style="margin:${mt}px ${mr}px ${mb}px ${ml}px"><a href="${esc(safeUrl(b.u))}" target="_blank" rel="noopener" class="inline-block bg-gradient-to-br from-purple-500 to-indigo-600 text-white px-6 py-3 rounded-xl font-bold shadow-md hover:scale-105 transition"><i class="fas fa-download mr-2"></i>${esc(b.x || t('guide_btn_download', lang))}</a></div>`;
     }
     else if (b.t === 'img') {
       // Ảnh luôn căn giữa màn hình, có caption bên dưới, click là zoom to, click cái nữa là đóng
       h += `<div id="${aid}" class="my-4 scroll-mt-24 text-center">
      <div class="inline-block max-w-full">
-       <img src="${esc(safeUrl(b.u))}" referrerpolicy="no-referrer" loading="lazy" title="Bấm để phóng to ảnh" class="max-h-[380px] w-auto max-w-full object-contain rounded-2xl border border-slate-200 dark:border-slate-700 shadow-md cursor-zoom-in transition-transform duration-200 hover:scale-[1.01] mx-auto" />
+       <img src="${esc(safeUrl(b.u))}" referrerpolicy="no-referrer" loading="lazy" title="${esc(t('guide_img_zoom_title', lang))}" class="max-h-[380px] w-auto max-w-full object-contain rounded-2xl border border-slate-200 dark:border-slate-700 shadow-md cursor-zoom-in transition-transform duration-200 hover:scale-[1.01] mx-auto" />
        ${String(b.x||'').trim()!==''?`<div class="text-center text-xs md:text-sm text-slate-500 dark:text-slate-400 mt-2 font-medium italic">${bText(b)}</div>`:''}
      </div>
    </div>`;
@@ -1283,13 +942,13 @@ function renderBlocks(bl, gid) {
     }
     else if (b.t === 'qlink') {
       const ti = findTarget(bl, b.target);
-      h += `<div class="my-2 text-${al}"><a ${ti>=0?`href="#g-${esc(g)}-${ti}" data-guide-action="scroll" data-guide-id="g-${esc(g)}-${ti}"`:''} class="word-link text-base ${ti>=0?'cursor-pointer':'cursor-not-allowed opacity-50'}">${esc(b.x||'Liên kết nhanh')}</a></div>`;
+      h += `<div class="my-2 text-${al}"><a ${ti>=0?`href="#g-${esc(g)}-${ti}" data-guide-action="scroll" data-guide-id="g-${esc(g)}-${ti}"`:''} class="word-link text-base ${ti>=0?'cursor-pointer':'cursor-not-allowed opacity-50'}">${esc(b.x || t('guide_link_quick', lang))}</a></div>`;
     }
     else if (b.t === 'qtab') {
-      h += `<div class="my-2 text-${al}"><a href="#" data-guide-action="gototab" data-guide-tab="${esc(b.tab||'')}" data-guide-art="${esc(b.art||'')}" data-guide-target="${esc(b.target||'')}" class="word-link text-base cursor-pointer">${esc(b.x||'Chuyển tab')}</a></div>`;
+      h += `<div class="my-2 text-${al}"><a href="#" data-guide-action="gototab" data-guide-tab="${esc(b.tab||'')}" data-guide-art="${esc(b.art||'')}" data-guide-target="${esc(b.target||'')}" class="word-link text-base cursor-pointer">${esc(b.x || t('guide_link_tab', lang))}</a></div>`;
     }
     else if (b.t === 'qart') {
-      h += `<div class="my-2 text-${al}"><a href="#" data-guide-action="gotoart" data-guide-tab="${esc(b.tab||'')}" data-guide-art="${esc(b.art||'')}" class="word-link text-base cursor-pointer">${esc(b.x||'Mở bài viết')}</a></div>`;
+      h += `<div class="my-2 text-${al}"><a href="#" data-guide-action="gotoart" data-guide-tab="${esc(b.tab||'')}" data-guide-art="${esc(b.art||'')}" class="word-link text-base cursor-pointer">${esc(b.x || t('guide_link_article', lang))}</a></div>`;
     }
     else if (b.t === 'spacer') h += `<div style="height:${Math.max(4,Math.min(200,parseInt(b.h)||16))}px"></div>`;
     else if (b.t === 'divider') h += `<hr class="border-0 border-t border-slate-200 dark:border-slate-700 my-4">`;
@@ -1317,22 +976,26 @@ function renderGuideCategories() {
   tabs.forEach(tab => {
     const arts = [...guideArts(tab.id)].sort((a, b) => (b.updated || 0) - (a.updated || 0));
     if (!arts.length) return;
+    const catName = trCms(tab.name, lang);
+    const loc = lang === 'zh' ? 'zh-CN' : (lang === 'en' ? 'en-US' : 'vi-VN');
 
     html += `<div class="mb-8 last:mb-0 scroll-mt-24" id="guide-cat-${esc(tab.id)}">
       <h3 class="text-lg font-bold text-slate-800 dark:text-slate-200 mb-4 flex items-center gap-2">
-        ${tab.img ? `<img src="${esc(safeUrl(tab.img))}" alt="${esc(tab.name || 'Icon')}" width="20" height="20" loading="lazy" class="w-5 h-5 rounded object-contain">` : `<i class="${esc(tab.ic || 'fas fa-book')} ${esc(tab.col || 'text-indigo-500')}" aria-hidden="true"></i>`}
-        ${esc(tab.name)}
+        ${tab.img ? `<img src="${esc(safeUrl(tab.img))}" alt="${esc(catName || 'Icon')}" width="20" height="20" loading="lazy" class="w-5 h-5 rounded object-contain">` : `<i class="${esc(tab.ic || 'fas fa-book')} ${esc(tab.col || 'text-indigo-500')}" aria-hidden="true"></i>`}
+        <span>${esc(catName)}</span>
       </h3>
       <div class="flex flex-col gap-3">
         ${arts.map(a => {
-          const timeStr = a.updated ? new Date(a.updated).toLocaleDateString('vi-VN') + ' ' + new Date(a.updated).toLocaleTimeString('vi-VN', {hour: '2-digit', minute: '2-digit'}) : 'Mới';
+          const timeStr = a.updated ? new Date(a.updated).toLocaleDateString(loc) + ' ' + new Date(a.updated).toLocaleTimeString(loc, {hour: '2-digit', minute: '2-digit'}) : t('guide_time_new', lang);
           const sl = a.slug || toSlug(a.name || 'bai-viet');
           const artHref = `${appRoutes.guide}/${encodeURIComponent(tab.id)}/${encodeURIComponent(sl)}`;
+          const artTitle = lookupGuide(a.name, lang) || trCms(a.name || t('guide_article_default_name', lang), lang);
+          const metaTxt = t('guide_meta_line', lang, { author: a.author || 'Admin', time: timeStr });
           return `
           <a href="${esc(artHref)}" onclick="event.preventDefault();openGuideArticle('${esc(tab.id)}', '${esc(sl)}')" class="cursor-pointer bg-white dark:bg-[#0a0a0a] border-2 border-slate-200 dark:border-white/10 hover:border-indigo-400 dark:hover:border-indigo-500 rounded-2xl p-4 flex items-center justify-between gap-3 transition-transform duration-300 hover:-translate-y-1 shadow-sm">
             <div class="min-w-0">
-              <div class="font-extrabold text-sm md:text-base text-slate-800 dark:text-white break-words leading-snug">${esc(a.name || 'Bài viết')}</div>
-              <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Được viết bởi: ${esc(a.author || "Admin")} · Cập nhật lần cuối: ${timeStr}</div>
+              <div class="font-extrabold text-sm md:text-base text-slate-800 dark:text-white break-words leading-snug">${esc(artTitle)}</div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1" translate="no">${esc(metaTxt)}</div>
             </div>
             <i class="fas fa-chevron-right text-slate-400 dark:text-slate-500 shrink-0" aria-hidden="true"></i>
           </a>
@@ -1342,7 +1005,8 @@ function renderGuideCategories() {
     </div>`;
   });
   container.dataset.clientRendered = '1';
-  container.innerHTML = html || i18n[lang].guide_empty;
+  container.innerHTML = html || t('guide_empty', lang);
+  if (lang !== 'vi') translateGuideTree($('guideCategoryList'), lang);
 }
 
 async function openGuideArticle(tabId, slug, skipPush) {
@@ -1381,10 +1045,11 @@ async function openGuideArticle(tabId, slug, skipPush) {
   $('guideCategoryList').classList.add('hidden');
   $('guideDetailView').classList.remove('hidden');
   syncActivePageH1('guideDetailTitle');
-  $('guideDetailTitle').innerText = art.name || 'Bài viết';
+  const displayArtName = lookupGuide(art.name, lang) || trCms(art.name || t('guide_article_default_name', lang), lang);
+  $('guideDetailTitle').innerText = displayArtName;
   const excerpt = typeof extractGuideExcerpt === 'function' ? extractGuideExcerpt(art, 150) : '';
-  const artTitle = `${art.name || 'Hướng dẫn cài đặt'} – Hướng dẫn VPNTrinhHg`;
-  const artDesc = excerpt || `Hướng dẫn chi tiết ${art.name || 'cài đặt VPNTrinhHg'} cho ${curGuide || 'thiết bị'} nhanh chóng, dễ hiểu.`;
+  const artTitle = t('seo_guide_art_title', lang, { name: displayArtName || t('guide_default_title', lang) });
+  const artDesc = excerpt || t('seo_guide_art_desc', lang, { name: displayArtName || t('guide_default_title', lang), dev: curGuide || 'device' });
   const artCanonical = `${appRoutes.guide}/${curGuide}/${curGuideSlug}`;
   updatePageSeoMeta({
     title: artTitle,
@@ -1393,8 +1058,9 @@ async function openGuideArticle(tabId, slug, skipPush) {
     robots: oCache ? 'noindex, nofollow' : 'index, follow',
     ogType: 'article'
   });
-  const timeStr = art.updated ? new Date(art.updated).toLocaleDateString('vi-VN') + ' ' + new Date(art.updated).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : 'Mới';
-  $('guideDetailMeta').innerText = `Được viết bởi: ${art.author || "Admin"} · Cập nhật lần cuối: ${timeStr}`;
+  const loc = lang === 'zh' ? 'zh-CN' : (lang === 'en' ? 'en-US' : 'vi-VN');
+  const timeStr = art.updated ? new Date(art.updated).toLocaleDateString(loc) + ' ' + new Date(art.updated).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' }) : t('guide_time_new', lang);
+  $('guideDetailMeta').innerText = t('guide_meta_line', lang, { author: art.author || 'Admin', time: timeStr });
 
   if (art.watermark && art.watermark.trim()) {
     const wmEl = $('guideDetailWatermark');
@@ -1411,7 +1077,7 @@ async function openGuideArticle(tabId, slug, skipPush) {
     $('guideDetailWatermark').style.backgroundImage = 'none';
   }
 
-  let mainBody = (typeof art.html === 'string' && art.html.trim() !== '') ? renderRichGuideHtml(art.html, art.showToc !== false, `${foundTab}-${curGuideSlug}`) : (art.blocks && art.blocks.length ? renderBlocks(art.blocks, `${foundTab}-${curGuideSlug}`) : i18n[lang].guide_empty);
+  let mainBody = (typeof art.html === 'string' && art.html.trim() !== '') ? renderRichGuideHtml(art.html, art.showToc !== false, `${foundTab}-${curGuideSlug}`) : (art.blocks && art.blocks.length ? renderBlocks(art.blocks, `${foundTab}-${curGuideSlug}`) : t('guide_empty', lang));
 
   // 1. Render FAQ riêng của bài viết (hiển thị khi có câu hỏi và showFaqs không bị tắt)
   let faqBlockHtml = '';
@@ -1421,16 +1087,16 @@ async function openGuideArticle(tabId, slug, skipPush) {
     faqBlockHtml = `
       <div class="mt-8 pt-6 border-t border-slate-200 dark:border-white/10">
         <h3 class="text-base font-extrabold text-slate-800 dark:text-white mb-3 flex items-center gap-2">
-          <i class="fas fa-circle-question text-indigo-500"></i>Câu hỏi thường gặp về bài viết này
+          <i class="fas fa-circle-question text-indigo-500"></i><span>${esc(t('guide_article_faqs_title', lang))}</span>
         </h3>
         <div class="space-y-2">
           ${validFaqs.map(f => `
             <details class="bg-slate-50 dark:bg-black/50 border border-slate-200 dark:border-white/10 rounded-xl p-3.5 group cursor-pointer">
               <summary class="font-bold text-xs md:text-sm text-indigo-700 dark:text-indigo-300 flex justify-between items-center select-none">
-                <span>${esc(f.q)}</span>
+                <span>${esc(trCms(f.q, lang))}</span>
                 <i class="fas fa-chevron-down text-slate-400 group-open:rotate-180 transition-transform"></i>
               </summary>
-              <p class="text-xs text-slate-600 dark:text-slate-300 mt-2 font-medium leading-relaxed">${esc(f.a)}</p>
+              <p class="text-xs text-slate-600 dark:text-slate-300 mt-2 font-medium leading-relaxed">${esc(trCms(f.a, lang))}</p>
             </details>
           `).join('')}
         </div>
@@ -1443,7 +1109,7 @@ async function openGuideArticle(tabId, slug, skipPush) {
   const hasRelated = Array.isArray(art.relatedArts) && art.relatedArts.length > 0;
   if (hasRelated && art.showRelated !== false) {
     const tabs = guideTabList();
-    const otherEntries = tabs.flatMap(t => guideArts(t.id).map(item => ({ item, tabName: t.name }))).filter(({ item }) => {
+    const otherEntries = tabs.flatMap(tb => guideArts(tb.id).map(item => ({ item, tabName: tb.name }))).filter(({ item }) => {
       const curSlug = String(item.slug || toSlug(item.name)).toLowerCase();
       return art.relatedArts.some(r => String(toSlug(r)).toLowerCase() === curSlug);
     });
@@ -1453,6 +1119,7 @@ async function openGuideArticle(tabId, slug, skipPush) {
   }
 
   $('guideText').innerHTML = mainBody + faqBlockHtml + relBlockHtml;
+  if (lang !== 'vi') translateGuideTree($('guideDetailView'), lang);
   if (!skipPush) {
     if (typeof window.scrollTo === 'function') {
       window.scrollTo({ top: 0, behavior: 'instant' });
@@ -1493,17 +1160,19 @@ function buildRelatedArticlesHtml(entries) {
     <div class="mt-8 pt-6 border-t border-slate-200 dark:border-white/10">
       <h4 class="text-sm md:text-base font-extrabold text-slate-800 dark:text-slate-100 mb-3.5 flex items-center gap-2">
         <i class="fas fa-newspaper text-indigo-500" aria-hidden="true"></i>
-        <span>Bài viết khác có thể bạn quan tâm:</span>
+        <span>${esc(t('guide_related_title', lang))}</span>
       </h4>
       <div class="flex flex-col gap-3">
         ${entries.map(({ item, tabName }) => {
           const slug = item.slug || toSlug(item.name);
           const excerpt = extractGuideExcerpt(item, 155);
+          const dispTab = trCms(tabName || '', lang);
+          const dispName = trCms(item.name || item.slug, lang);
           return `
             <div role="button" tabindex="0" data-guide-action="openart" data-guide-slug="${esc(slug)}" class="group cursor-pointer bg-slate-50/90 dark:bg-[#111217] border border-slate-200 dark:border-white/10 hover:border-indigo-400 dark:hover:border-indigo-500 rounded-2xl p-4 flex items-center justify-between gap-4 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md shadow-xs">
               <div class="min-w-0 flex-1 space-y-1">
-                ${tabName ? `<div class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">${esc(tabName)}</div>` : ''}
-                <div class="text-sm md:text-[15px] font-extrabold text-slate-800 dark:text-white leading-snug break-words group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">${esc(item.name || item.slug)}</div>
+                ${dispTab ? `<div class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">${esc(dispTab)}</div>` : ''}
+                <div class="text-sm md:text-[15px] font-extrabold text-slate-800 dark:text-white leading-snug break-words group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">${esc(dispName)}</div>
                 ${excerpt ? `<p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-2 font-medium m-0">${esc(excerpt)}</p>` : ''}
               </div>
               <span class="w-8 h-8 rounded-xl bg-white dark:bg-black/60 border border-slate-200 dark:border-white/10 text-indigo-600 dark:text-indigo-400 group-hover:bg-indigo-600 group-hover:text-white group-hover:border-indigo-600 flex items-center justify-center shrink-0 transition-colors">
@@ -1529,7 +1198,7 @@ function pubScrollToHeadingText(txt) {
 }
 
 function buildQuickTocCard(title, itemsHtml) {
-  return `<div class="guide-toc-box bg-[#f8faff] dark:bg-[#0a0a0c] border border-slate-200 dark:border-white/15 rounded-2xl p-4 md:p-5 mb-5 shadow-sm"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-2 min-w-0"><i class="fas fa-list-ul text-indigo-600 text-sm shrink-0"></i><span class="font-extrabold text-indigo-700 dark:text-white text-sm md:text-base truncate">${esc(title || 'Xem nhanh')}</span></div><button type="button" data-guide-action="toggle-toc" aria-expanded="true" aria-label="Thu gọn hoặc mở rộng mục lục" title="Thu gọn / Mở rộng mục lục" class="guide-toc-toggle w-7 h-7 min-h-[28px] rounded-lg flex items-center justify-center text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 dark:text-zinc-300 dark:hover:text-white dark:hover:bg-white/10 transition shrink-0"><i class="fas fa-chevron-up text-xs guide-toc-chevron transition-transform duration-200" aria-hidden="true"></i></button></div><div class="guide-toc-body flex flex-col gap-2 mt-3">${itemsHtml}</div></div>`;
+  return `<div class="guide-toc-box bg-[#f8faff] dark:bg-[#0a0a0c] border border-slate-200 dark:border-white/15 rounded-2xl p-4 md:p-5 mb-5 shadow-sm"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-2 min-w-0"><i class="fas fa-list-ul text-indigo-600 text-sm shrink-0"></i><span class="font-extrabold text-indigo-700 dark:text-white text-sm md:text-base truncate">${esc(title || t('guide_toc_default', lang))}</span></div><button type="button" data-guide-action="toggle-toc" aria-expanded="true" aria-label="${esc(t('guide_toc_toggle_aria', lang))}" title="${esc(t('guide_toc_toggle_title', lang))}" class="guide-toc-toggle w-7 h-7 min-h-[28px] rounded-lg flex items-center justify-center text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 dark:text-zinc-300 dark:hover:text-white dark:hover:bg-white/10 transition shrink-0"><i class="fas fa-chevron-up text-xs guide-toc-chevron transition-transform duration-200" aria-hidden="true"></i></button></div><div class="guide-toc-body flex flex-col gap-2 mt-3">${itemsHtml}</div></div>`;
 }
 
 const GUIDE_PURIFY_CONFIG = {
@@ -1640,7 +1309,7 @@ function renderRichGuideHtml(rawHtml, showToc, gid) {
       }
       return `<a href="#${esc(h.id)}" data-guide-action="scroll" data-guide-id="${esc(h.id)}" class="cursor-pointer text-slate-700 dark:text-zinc-300 hover:text-indigo-600 dark:hover:text-white font-semibold text-xs md:text-[13px] pl-5 flex items-start gap-2 leading-relaxed"><span class="text-indigo-500 font-bold text-xs shrink-0">❯</span><span>${esc(h.label)}</span></a>`;
     }).join('');
-    tocHtml = buildQuickTocCard('Xem nhanh', itemsHtml);
+    tocHtml = buildQuickTocCard(t('guide_toc_default', lang), itemsHtml);
   }
   return tocHtml + temp.innerHTML;
 }
@@ -1671,11 +1340,11 @@ function showGuide(dev, slug) {
     $('guideDetailView').classList.add('hidden');
     $('guideCategoryList').classList.remove('hidden');
     syncActivePageH1('guideListHeading');
-    const devLabel = dev ? String(dev).toUpperCase() : 'đa thiết bị';
+    const devLabel = dev ? String(dev).toUpperCase() : (lang === 'en' ? 'all devices' : lang === 'zh' ? '多设备' : 'đa thiết bị');
     const guideCanonical = dev ? `${appRoutes.guide}/${encodeURIComponent(dev)}` : appRoutes.guide;
     updatePageSeoMeta({
-      title: dev ? `Hướng dẫn cài đặt VPN cho ${devLabel} – VPNTrinhHg` : 'Hướng dẫn cài đặt VPN iOS, Android, Windows, macOS – VPNTrinhHg',
-      description: `Hướng dẫn cài đặt và nhập Link Sub VPNTrinhHg cho ${devLabel} qua Shadowrocket, Hiddify, FlClash, Karing, v2rayN chỉ trong 2 phút.`,
+      title: dev ? t('seo_guide_dev_title', lang, { dev: devLabel }) : t('seo_guide_all_title', lang),
+      description: t('seo_guide_desc', lang, { dev: devLabel }),
       canonicalPath: guideCanonical,
       robots: oCache ? 'noindex, nofollow' : 'index, follow'
     });
@@ -1754,6 +1423,7 @@ async function loadConfig() {
       }
       // Nếu có danh sách gói động do Admin cấu hình từ tab Giá gói, thay thế mảng pkgs tĩnh
       if (Array.isArray(cfgCache.packages) && cfgCache.packages.length) {
+        const mkTag = (on, val) => (on !== undefined ? (on && val) : val) ? (typeof val === 'object' ? val : { vi: val }) : null;
         pkgs = cfgCache.packages.map(p => {
           return {
             id: p.id,
@@ -1780,11 +1450,11 @@ async function loadConfig() {
             dev: p.dev || 'unlimited',
             time: p.time !== undefined ? p.time : (p.m === 0 ? 'lifetime' : (p.m || 1)),
             isCustom: !!p.isCustom,
-            tag1: (p.tag1On !== undefined ? (p.tag1On && p.tag1) : p.tag1) ? { vi: p.tag1, en: p.tag1, zh: p.tag1 } : null,
-            tag: (p.tag1On !== undefined ? (p.tag1On && p.tag1) : p.tag1) ? { vi: p.tag1, en: p.tag1, zh: p.tag1 } : null,
-            tag2: (p.tag2On !== undefined ? (p.tag2On && p.tag2) : p.tag2) ? { vi: p.tag2, en: p.tag2, zh: p.tag2 } : null,
-            tag3: (p.tag3On !== undefined ? (p.tag3On && p.tag3) : p.tag3) ? { vi: p.tag3, en: p.tag3, zh: p.tag3 } : null,
-            tag4: (p.tag4On !== undefined ? (p.tag4On && p.tag4) : p.tag4) ? { vi: p.tag4, en: p.tag4, zh: p.tag4 } : null,
+            tag1: mkTag(p.tag1On, p.tag1),
+            tag: mkTag(p.tag1On, p.tag1),
+            tag2: mkTag(p.tag2On, p.tag2),
+            tag3: mkTag(p.tag3On, p.tag3),
+            tag4: mkTag(p.tag4On, p.tag4),
             features: p.features || ['Băng thông lên đến 3Gbps']
           };
         });
@@ -1880,17 +1550,17 @@ function renderDynamicFooter(ft) {
   }
   const wrap = $('footerDynCols');
   if (wrap) {
-    let colsHtml = footerColsOf(ft).filter(c => c && Array.isArray(c.links) && c.links.length).map(c => `<div class="space-y-2"><div class="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider">${esc(c.title||'')}</div><ul class="space-y-1.5 text-slate-600 dark:text-slate-300 font-medium">${c.links.map(l=>{
-        const raw=String(l.url||''), rel=toRelativeAppUrl(raw), ext=/^https?:\/\//i.test(rel);
+    let colsHtml = footerColsOf(ft).filter(c => c && Array.isArray(c.links) && c.links.length).map(c => `<div class="space-y-2"><div class="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider">${esc(trCms(c.title || '', lang))}</div><ul class="space-y-1.5 text-slate-600 dark:text-slate-300 font-medium">${c.links.map(l => {
+        const raw = String(l.url || ''), rel = toRelativeAppUrl(raw), ext = /^https?:\/\//i.test(rel);
         const hrefVal = ext ? rel : (rel.startsWith('modal:') ? `${appRoutes.policy}/${rel.slice(6) || 'terms'}` : (rel || '/'));
-        return `<li><a href="${esc(hrefVal)}" ${ext?'target="_blank" rel="noopener noreferrer"':''} data-u="${esc(raw)}" onclick="return footerLinkClick(event,this)" class="hover:text-indigo-600 transition flex items-center gap-1.5 text-left"><span>›</span> ${esc(l.title||'')}</a></li>`;
+        return `<li><a href="${esc(hrefVal)}" ${ext ? 'target="_blank" rel="noopener noreferrer"' : ''} data-u="${esc(raw)}" onclick="return footerLinkClick(event,this)" class="hover:text-indigo-600 transition flex items-center gap-1.5 text-left"><span>›</span> ${esc(trCms(l.title || '', lang))}</a></li>`;
       }).join('')}</ul></div>`).join('');
 
     // Đưa danh sách Web dự phòng thành cột danh mục liên kết thứ 4 trong footer
     if (Array.isArray(ft.backups)) {
       const bl = ft.backups.filter(b => b && b.url);
       if (bl.length) {
-        colsHtml += `<div class="space-y-2"><div class="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider">Web dự phòng</div><ul class="space-y-1.5 text-slate-600 dark:text-slate-300 font-medium">${bl.map(b=>`<li><a href="${esc(b.url)}" target="_blank" rel="noopener noreferrer nofollow" class="hover:text-indigo-600 transition flex items-center gap-1.5 text-left"><span>›</span> ${esc(b.name||b.url)}</a></li>`).join('')}</ul></div>`;
+        colsHtml += `<div class="space-y-2"><div class="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider">${esc(t('footer_col_backups', lang))}</div><ul class="space-y-1.5 text-slate-600 dark:text-slate-300 font-medium">${bl.map(b => `<li><a href="${esc(b.url)}" target="_blank" rel="noopener noreferrer nofollow" class="hover:text-indigo-600 transition flex items-center gap-1.5 text-left"><span>›</span> ${esc(b.name || b.url)}</a></li>`).join('')}</ul></div>`;
       }
     }
     wrap.innerHTML = colsHtml;
@@ -1936,7 +1606,7 @@ function toggleTopNoticeDetail() {
   det.classList.toggle('hidden', !topNoticeDetailOpen);
   if (btn) {
     btn.setAttribute('aria-expanded', topNoticeDetailOpen ? 'true' : 'false');
-    btn.textContent = topNoticeDetailOpen ? 'Thu gọn' : 'Chi tiết';
+    btn.textContent = t(topNoticeDetailOpen ? 'top_notice_collapse' : 'top_notice_expand', lang);
   }
   requestAnimationFrame(syncTopHeaderSpacer);
 }
@@ -1951,8 +1621,8 @@ function renderTopNoticeBar(noticeCfg) {
   }
 
   const cfg = noticeCfg || (cfgCache && (cfgCache.headerDrawer || (cfgCache.settings && cfgCache.settings.headerDrawer))) || {};
-  const title = String(cfg.title || '').trim();
-  const text = String(cfg.text || '').trim();
+  const title = trCms(String(cfg.title || '').trim(), lang);
+  const text = trCms(String(cfg.text || '').trim(), lang);
   let dismissed = false;
   try {
     dismissed = sessionStorage.getItem(getTopNoticeSig(cfg)) === '1';
@@ -1979,21 +1649,21 @@ function renderTopNoticeBar(noticeCfg) {
       bar: 'bg-gradient-to-r from-indigo-600 via-indigo-500 to-purple-600 text-white border-indigo-400/30',
       badge: 'bg-white/20 text-white border border-white/25',
       icon: 'fas fa-bolt text-[9px]',
-      label: 'Ưu đãi',
+      label: t('top_notice_badge_promo', lang),
       cta: 'bg-white text-indigo-700 hover:bg-indigo-50 shadow-xs'
     },
     info: {
       bar: 'bg-indigo-50/95 dark:bg-[#0d1124]/95 text-indigo-950 dark:text-indigo-100 border-indigo-200/80 dark:border-white/10 backdrop-blur-md',
       badge: 'bg-indigo-600 text-white',
       icon: 'fas fa-circle-info text-[9px]',
-      label: 'Thông báo',
+      label: t('top_notice_badge_info', lang),
       cta: 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs'
     },
     warning: {
       bar: 'bg-amber-50/95 dark:bg-amber-950/95 text-amber-950 dark:text-amber-100 border-amber-200/80 dark:border-amber-700/40 backdrop-blur-md',
       badge: 'bg-amber-500 text-white',
       icon: 'fas fa-triangle-exclamation text-[9px]',
-      label: 'Lưu ý',
+      label: t('top_notice_badge_warning', lang),
       cta: 'bg-amber-600 text-white hover:bg-amber-700 shadow-xs'
     }
   }[type];
@@ -2027,7 +1697,7 @@ function renderTopNoticeBar(noticeCfg) {
   if (expandBtn) {
     expandBtn.classList.toggle('hidden', !hasSeparateDetail);
     expandBtn.setAttribute('aria-expanded', topNoticeDetailOpen ? 'true' : 'false');
-    expandBtn.textContent = topNoticeDetailOpen ? 'Thu gọn' : 'Chi tiết';
+    expandBtn.textContent = t(topNoticeDetailOpen ? 'top_notice_collapse' : 'top_notice_expand', lang);
   }
 
   const hasCta = cfg.showCta !== false && String(cfg.btnText || '').trim() !== '';
@@ -2035,7 +1705,7 @@ function renderTopNoticeBar(noticeCfg) {
     if (hasCta) {
       const rawLink = String(cfg.link || '#packages').trim() || '#packages';
       ctaEl.className = `inline-flex items-center gap-1 px-2.5 sm:px-3 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap transition active:scale-95 ${palette.cta}`;
-      if (ctaTextEl) ctaTextEl.textContent = cfg.btnText.trim();
+      if (ctaTextEl) ctaTextEl.textContent = trCms(cfg.btnText.trim(), lang);
       ctaEl.href = rawLink;
       ctaEl.onclick = (e) => {
         if (rawLink.startsWith('#')) {
@@ -2215,59 +1885,68 @@ function saveAndSwitchTabScroll(newTabId) {
   curActiveIndexTab = newTabId;
 }
 
-function restoreIndexScroll() {
-  applyRouteScroll(curActiveRouteKey, false);
-}
-
 async function changeLanguage(val) {
   const nextLang = ['vi', 'en', 'zh'].includes(val) ? val : 'vi';
   const cy = window.scrollY;
   lang = nextLang;
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.lang = nextLang === 'zh' ? 'zh-CN' : nextLang;
+  }
   try {
     localStorage.setItem('vpn_lang', nextLang);
   } catch (e) {}
   if ($('langSelectMobile')) $('langSelectMobile').value = nextLang;
   if ($('langSelectDesktop')) $('langSelectDesktop').value = nextLang;
   paintLangButtons(nextLang);
-  document.querySelectorAll('[data-i18n]').forEach(el => el.innerHTML = i18n[lang][el.getAttribute('data-i18n')] || el.innerHTML);
-  document.querySelectorAll('[data-i18n-placeholder]').forEach(el => el.placeholder = i18n[lang][el.getAttribute('data-i18n-placeholder')] || el.placeholder);
+  if (typeof document !== 'undefined') translateStaticDom(document, nextLang);
+
   renderPackages(currentPackageFilter || 'all');
+  renderDynamicFaqs(cfgCache && Array.isArray(cfgCache.faqs) && cfgCache.faqs.length ? cfgCache.faqs : null);
   if (cfgCache && cfgCache.footer && typeof cfgCache.footer === 'object') {
     renderDynamicFooter(cfgCache.footer);
   }
+  renderTopNoticeBar();
+
   const coEl = $('checkoutSection');
   if (coEl && !coEl.classList.contains('hidden') && currentPackage) {
     const rawPkg = pkgs.find(p => p.id === currentPackage.id) || currentPackage;
     renderCheckoutPackageSummary(rawPkg, currentPackage);
-    calculateTotal();
+    renderDurationSelector(currentPackage);
+    selectDuration(currentDurationMode || 1);
+    $('checkoutTitle').innerText = isUpgradeMode ? t('upgrade_confirm_title', nextLang) : (isRenewMode ? t('renew_confirm_title', nextLang) : t('checkout_title', nextLang));
   }
-  if ($('pendingWaitText')) $('pendingWaitText').innerText = i18n[lang].pending_wait;
-  if ($('pendingTimeoutTitle')) $('pendingTimeoutTitle').innerText = i18n[lang].pending_timeout;
-  if ($('pendingTimeoutDesc')) $('pendingTimeoutDesc').innerText = i18n[lang].pending_timeout_desc;
-  if ($('pendingSupportText')) $('pendingSupportText').innerText = i18n[lang].pending_support_text;
-  if ($('pendingZaloBtnTxt')) $('pendingZaloBtnTxt').innerText = i18n[lang].pending_zalo_btn;
-  if ($('securityAlertTitle')) $('securityAlertTitle').innerText = i18n[lang].security_alert;
-  if ($('securityAlertDesc')) $('securityAlertDesc').innerHTML = i18n[lang].security_desc;
   if (oCache) updatePortalInfo(oCache);
+  if ($('view-policy')?.classList.contains('active')) {
+    showPolicyPage(curActivePolicySection || 'terms', true);
+  } else if ($('view-notfound')?.classList.contains('active')) {
+    updatePageSeoMeta({ title: t('seo_404_title', nextLang), description: t('seo_404_desc', nextLang), robots: 'noindex, nofollow' });
+  } else if ($('p-guide')?.classList.contains('active')) {
+    if (!($('guideDetailView') && !$('guideDetailView').classList.contains('hidden') && curGuide && curGuideSlug)) {
+      showGuide(curGuide || 'android');
+    }
+  } else if ($('view-portal')?.classList.contains('active') && oCache?.id) {
+    updatePageSeoMeta({ title: t('seo_portal_title', nextLang, { id: normOrderIdClean(oCache.id) }), description: t('seo_portal_desc', nextLang), canonicalPath: `/portal/order/${encodeURIComponent(normOrderIdClean(oCache.id))}`, robots: 'noindex, nofollow' });
+  } else if ($('view-store')?.classList.contains('active')) {
+    updatePageSeoMeta({ title: t('seo_default_title', nextLang), description: t('seo_default_desc', nextLang), canonicalPath: '/' });
+  }
+
   window.scrollTo(0, cy);
-  await applyLangSafe(nextLang);
-  const coElAfter = $('checkoutSection');
-  if (coElAfter && !coElAfter.classList.contains('hidden') && currentPackage) {
-    const rawPkg = pkgs.find(p => p.id === currentPackage.id) || currentPackage;
-    renderCheckoutPackageSummary(rawPkg, currentPackage);
-    calculateTotal();
+  await TR_READY;
+  if (nextLang !== 'vi' && !Object.keys(TR[nextLang] || {}).length) await fetchTR();
+  if (nextLang !== lang) return;
+
+  if ($('guideDetailView') && !$('guideDetailView').classList.contains('hidden') && curGuide && curGuideSlug) {
+    await openGuideArticle(curGuide, curGuideSlug, true);
+  } else if ($('p-guide')?.classList.contains('active')) {
+    showGuide(curGuide || 'android');
+  } else {
+    renderGuideCategories();
   }
   if (nextLang !== 'vi') {
-    const phFallback = {
-      en: { search_placeholder: 'Enter Order ID (DH...)...', btn_install_app: 'Install App' },
-      zh: { search_placeholder: '输入订单号 (DH...)...', btn_install_app: '安装应用' }
-    }[nextLang];
-    if (phFallback) {
-      const li = $('loginInput');
-      if (li && hasVi(li.placeholder)) li.placeholder = phFallback.search_placeholder;
-      const pwaSpan = document.querySelector('#pwaHeaderBtnDesktop [data-i18n="btn_install_app"]');
-      if (pwaSpan && hasVi(pwaSpan.textContent)) pwaSpan.textContent = phFallback.btn_install_app;
-    }
+    renderDynamicFaqs(cfgCache && Array.isArray(cfgCache.faqs) && cfgCache.faqs.length ? cfgCache.faqs : null);
+    if (cfgCache && cfgCache.footer && typeof cfgCache.footer === 'object') renderDynamicFooter(cfgCache.footer);
+    renderTopNoticeBar();
+    renderPackages(currentPackageFilter || 'all');
   }
   window.scrollTo(0, cy);
 }
@@ -2293,11 +1972,11 @@ function buildFaqHtmlList(faqsList) {
   return faqsList.map(item => `
     <details class="bg-white dark:bg-[#0a0a0a] rounded-2xl shadow-sm border border-slate-100 dark:border-white/10 group w-full transition-all">
       <summary class="font-bold text-indigo-700 dark:text-indigo-300 dark:drop-shadow-[0_0_8px_rgba(165,180,252,0.3)] text-sm flex justify-between items-center outline-none p-4 md:p-5 select-none cursor-pointer">
-        <span>${esc(item.q || '')}</span>
+        <span>${esc(trCms(item.q || '', lang))}</span>
         <span class="transition group-open:rotate-180 text-slate-400 dark:text-slate-500"><i class="fas fa-chevron-down"></i></span>
       </summary>
       <div class="px-4 pb-4 md:px-5 md:pb-5">
-        <p class="text-slate-600 dark:text-slate-200 text-xs font-medium leading-relaxed">${esc(item.a || '')}</p>
+        <p class="text-slate-600 dark:text-slate-200 text-xs font-medium leading-relaxed">${esc(trCms(item.a || '', lang))}</p>
       </div>
     </details>
   `).join('');
@@ -2395,7 +2074,7 @@ function getActiveGiftRuleForPkg(pkg) {
 }
 
 function calcCheckoutDaysAndExp(pkg, qty = 1) {
-  if (!pkg || pkg.time === 'lifetime') return { baseDays: 0, bonusDays: 0, totalDays: 0, expText: 'Vĩnh viễn' };
+  if (!pkg || pkg.time === 'lifetime') return { baseDays: 0, bonusDays: 0, totalDays: 0, expText: t('lifetime_lbl', lang) };
   const mult = Math.max(1, Number(qty) || 1);
   const months = Number(pkg.time) || 1;
   const baseDays = (months === 12 ? 365 : 30 * months) * mult;
@@ -2500,26 +2179,26 @@ function getEffectivePkg(pkg) {
 
 function genHTML(rawPkg) {
   const pkg = getEffectivePkg(rawPkg);
-  const l = i18n[lang], p = pkg[lang] || pkg.vi;
+  const p = pkg[lang] || pkg.vi;
   const pkgDisplayName = resolvePkgDisplayName(pkg, lang);
   const pkgDataDisplay = formatPkgDataLabel(pkg.data || '', lang);
 
   let displayTime = pkg.time === 'lifetime'
-    ? tx('Vĩnh viễn')
-    : `${pkg.time} ${lang === 'en' ? (Number(pkg.time) > 1 ? 'Months' : 'Month') : tx('Tháng')}`;
-  if ((pkg.category || []).includes('usage') && !pkg.isCustom) displayTime = tx('Vĩnh viễn');
+    ? t('lifetime_lbl', lang)
+    : `${pkg.time} ${Number(pkg.time) > 1 ? t('months_lbl', lang) : t('month_lbl', lang)}`;
+  if ((pkg.category || []).includes('usage') && !pkg.isCustom) displayTime = t('lifetime_lbl', lang);
 
   let devText = '';
   const devRaw = String(pkg.dev ?? '').trim();
   if (devRaw.toLowerCase().includes('unlimited') || devRaw.toLowerCase().includes('không giới hạn')) {
-    devText = tx('Không giới hạn thiết bị');
+    devText = t('dev_unlimited_label', lang);
   } else if (devRaw.toLowerCase() === 'custom' || devRaw.toLowerCase().includes('tùy chọn')) {
-    devText = tx('Tùy chọn');
+    devText = t('dev_custom', lang);
   } else {
     const devNum = devRaw.replace(/\D/g, '');
     devText = devNum
-      ? `${devNum} ${lang === 'en' ? (Number(devNum) > 1 ? 'Devices' : 'Device') : tx('Thiết bị')}`
-      : tx(devRaw);
+      ? `${devNum} ${Number(devNum) === 1 ? t('dev_unit_one', lang) : t('dev_unit_many', lang)}`
+      : trCms(devRaw, lang);
   }
 
   const isDisabled = isUpgradeMode && (pkg.vnd <= baseOrderPriceVnd || (oCache && pkg.id === oCache.pkgId)) && !pkg.isCustom;
@@ -2527,17 +2206,27 @@ function genHTML(rawPkg) {
   let realPriceDisplay = formatPkgDisplayPrice(pkg, true);
 
   // Nút hành động đăng ký / liên hệ
-  const btn = isDisabled ? `<button disabled class="w-full bg-slate-100 dark:bg-slate-700 text-slate-400 dark:text-slate-500 font-bold py-3 rounded-xl text-sm cursor-not-allowed">Không khả dụng</button>` : pkg.isCustom ? `<a href="#footerArea" class="w-full block text-center bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-400 font-bold py-3 rounded-xl text-sm hover:bg-red-600 hover:text-white transition">Liên hệ Admin</a>` : `<button onclick="openCheckout('${pkg.id}')" class="w-full bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 font-bold py-3 rounded-xl text-sm hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-500 dark:hover:text-white dark:hover:shadow-[0_0_15px_rgba(99,102,241,0.5)] transition">Đăng ký Gói Này</button>`;
+  const btn = isDisabled ? `<button disabled class="w-full bg-slate-100 dark:bg-slate-700 text-slate-400 dark:text-slate-500 font-bold py-3 rounded-xl text-sm cursor-not-allowed">${esc(t('unavailable', lang))}</button>` : pkg.isCustom ? `<a href="#footerArea" class="w-full block text-center bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-400 font-bold py-3 rounded-xl text-sm hover:bg-red-600 hover:text-white transition">${esc(t('btn_contact', lang))}</a>` : `<button onclick="openCheckout('${pkg.id}')" class="w-full bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 font-bold py-3 rounded-xl text-sm hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-500 dark:hover:text-white dark:hover:shadow-[0_0_15px_rgba(99,102,241,0.5)] transition">${esc(t('btn_buy', lang))}</button>`;
+
+  const resolveTagText = tagObj => {
+    if (!tagObj) return '';
+    if (typeof tagObj === 'object') {
+      const cand = tagObj[lang];
+      if (cand && (lang === 'vi' || normWs(cand) !== normWs(tagObj.vi || ''))) return cand;
+      return trCms(tagObj.vi || cand || '', lang);
+    }
+    return trCms(tagObj, lang);
+  };
 
   // Bố cục các Tag góc thẻ: Góc Trái và Góc Phải độc lập
-  const leftBadges = [pkg.tag2 ? `<span class="bg-blue-500 text-white text-[10px] px-2.5 py-0.5 rounded-full font-black shadow-sm">${esc(pkg.tag2[lang] || pkg.tag2.vi || pkg.tag2)}</span>` : '', pkg.tag4 ? `<span class="bg-purple-600 text-white text-[10px] px-2.5 py-0.5 rounded-full font-black shadow-sm">${esc(pkg.tag4[lang] || pkg.tag4.vi || pkg.tag4)}</span>` : ''].filter(Boolean).join('');
+  const leftBadges = [pkg.tag2 ? `<span class="bg-blue-500 text-white text-[10px] px-2.5 py-0.5 rounded-full font-black shadow-sm">${esc(resolveTagText(pkg.tag2))}</span>` : '', pkg.tag4 ? `<span class="bg-purple-600 text-white text-[10px] px-2.5 py-0.5 rounded-full font-black shadow-sm">${esc(resolveTagText(pkg.tag4))}</span>` : ''].filter(Boolean).join('');
 
-  const rightBadges = [pkg.tag1 ? `<span class="bg-red-500 text-white text-[10px] px-2.5 py-0.5 rounded-full font-black shadow-sm">${esc(pkg.tag1[lang] || pkg.tag1.vi || pkg.tag1)}</span>` : '', pkg.tag3 ? `<span class="bg-amber-500 text-white text-[10px] px-2.5 py-0.5 rounded-full font-black shadow-sm">${esc(pkg.tag3[lang] || pkg.tag3.vi || pkg.tag3)}</span>` : ''].filter(Boolean).join('');
+  const rightBadges = [pkg.tag1 ? `<span class="bg-red-500 text-white text-[10px] px-2.5 py-0.5 rounded-full font-black shadow-sm">${esc(resolveTagText(pkg.tag1))}</span>` : '', pkg.tag3 ? `<span class="bg-amber-500 text-white text-[10px] px-2.5 py-0.5 rounded-full font-black shadow-sm">${esc(resolveTagText(pkg.tag3))}</span>` : ''].filter(Boolean).join('');
 
   const hasCornerBadges = leftBadges || rightBadges;
 
   // Badge Flash Sale: Hiệu ứng heartbeat xung quanh, không nhấp nháy mờ rõ
-  const flashSaleBadge = pkg.isFlashSale ? `<div class="inline-flex items-center gap-1 bg-gradient-to-r from-red-600 via-rose-600 to-amber-500 text-white font-black text-[10px] md:text-[11px] px-2.5 py-0.5 rounded-full shadow-md btn-heartbeat shrink-0"><i class="fas fa-bolt text-[9px] text-yellow-300" aria-hidden="true"></i><span>${esc(pkg.flashSaleTitle || 'Flash Sale')} -${pkg.flashSalePercent}%</span></div>` : '';
+  const flashSaleBadge = pkg.isFlashSale ? `<div class="inline-flex items-center gap-1 bg-gradient-to-r from-red-600 via-rose-600 to-amber-500 text-white font-black text-[10px] md:text-[11px] px-2.5 py-0.5 rounded-full shadow-md btn-heartbeat shrink-0"><i class="fas fa-bolt text-[9px] text-yellow-300" aria-hidden="true"></i><span>${esc(trCms(pkg.flashSaleTitle || 'Flash Sale', lang))} -${pkg.flashSalePercent}%</span></div>` : '';
 
   // Tra cứu Gift Rule đang có hiệu lực cho gói này từ cfgCache (dùng chung parseVnDateLimit cấp module)
   const giftRules = Array.isArray(cfgCache?.giftRules) ? cfgCache.giftRules : [];
@@ -2553,7 +2242,7 @@ function genHTML(rawPkg) {
 
   // Tem sticker quà tặng (Ưu tiên Gift Rule -> fallback dữ liệu cũ nếu có)
   const promoStickerText = matchedGift ? (matchedGift.sticker || matchedGift.name) : (pkg.promo_sticker || '');
-  const promoStickerBadge = promoStickerText ? `<div class="inline-flex items-center gap-1 bg-gradient-to-r from-rose-500 to-pink-500 text-white font-black text-[10px] md:text-[11px] px-2.5 py-0.5 rounded-full shadow-sm shrink-0"><i class="fas fa-gift text-[9px]" aria-hidden="true"></i><span>${esc(promoStickerText)}</span></div>` : '';
+  const promoStickerBadge = promoStickerText ? `<div class="inline-flex items-center gap-1 bg-gradient-to-r from-rose-500 to-pink-500 text-white font-black text-[10px] md:text-[11px] px-2.5 py-0.5 rounded-full shadow-sm shrink-0"><i class="fas fa-gift text-[9px]" aria-hidden="true"></i><span>${esc(trCms(promoStickerText, lang))}</span></div>` : '';
 
   const inlineBadges = (flashSaleBadge || promoStickerBadge) ? `<div class="flex items-center gap-1.5 flex-wrap justify-end mb-1">${flashSaleBadge}${promoStickerBadge}</div>` : '';
 
@@ -2566,19 +2255,22 @@ function genHTML(rawPkg) {
     }
   }
 
-  const priceHTML = pkg.isCustom ? `<div class="text-xl font-black text-red-600 dark:text-red-400 mb-4 border-b border-slate-100 dark:border-white/10 pb-4 mt-2">${p.price || ''}</div>` : `<div class="mb-4 border-b border-slate-100 dark:border-white/10 pb-3 mt-1.5 flex flex-wrap items-baseline"><span class="text-2xl md:text-3xl font-black text-indigo-600 dark:text-white price-glow">${realPriceDisplay}</span>${originalPriceDisplay}</div>`;
+  const priceHTML = pkg.isCustom ? `<div class="text-xl font-black text-red-600 dark:text-red-400 mb-4 border-b border-slate-100 dark:border-white/10 pb-4 mt-2">${esc(trCms(p.price || '', lang))}</div>` : `<div class="mb-4 border-b border-slate-100 dark:border-white/10 pb-3 mt-1.5 flex flex-wrap items-baseline"><span class="text-2xl md:text-3xl font-black text-indigo-600 dark:text-white price-glow">${realPriceDisplay}</span>${originalPriceDisplay}</div>`;
 
   // Chữ hiển thị cạnh thời hạn: Ưu tiên Gift Rule
-  const fmtBonusDays = d => `(+${d} ${lang === 'en' ? (Number(d) === 1 ? 'day' : 'days') : lang === 'zh' ? '天' : 'ngày'})`;
+  const fmtBonusDays = d => {
+    const dayWord = Number(d) === 1 ? t('day_word_one', lang) : t('day_word_many', lang);
+    return lang === 'zh' ? `(+${d}${dayWord})` : `(+${d} ${dayWord})`;
+  };
   let bonusLabel = '';
   if (matchedGift) {
     if (matchedGift.bonusText) {
-      bonusLabel = ` <span class="text-rose-500 dark:text-rose-400 font-extrabold text-xs">(${esc(matchedGift.bonusText)})</span>`;
+      bonusLabel = ` <span class="text-rose-500 dark:text-rose-400 font-extrabold text-xs">(${esc(trCms(matchedGift.bonusText, lang))})</span>`;
     } else if (Number(matchedGift.bonusDays) > 0) {
       bonusLabel = ` <span class="text-rose-500 dark:text-rose-400 font-extrabold text-xs">${fmtBonusDays(matchedGift.bonusDays)}</span>`;
     }
   } else if (pkg.bonus_text) {
-    bonusLabel = ` <span class="text-rose-500 dark:text-rose-400 font-extrabold text-xs">(${esc(pkg.bonus_text)})</span>`;
+    bonusLabel = ` <span class="text-rose-500 dark:text-rose-400 font-extrabold text-xs">(${esc(trCms(pkg.bonus_text, lang))})</span>`;
   } else if (Number(pkg.bonus_days) > 0 && !pkg.promo_sticker) {
     bonusLabel = ` <span class="text-rose-500 dark:text-rose-400 font-extrabold text-xs">${fmtBonusDays(pkg.bonus_days)}</span>`;
   }
@@ -2587,7 +2279,7 @@ function genHTML(rawPkg) {
   const featsHtml = extraFeats.map(f => `
    <li class="flex items-center gap-2">
      <i class="fas fa-check-circle text-green-500 shrink-0"></i>
-     <span class="feat-text">${esc(tx(f))}</span>
+     <span class="feat-text">${esc(trCms(f, lang))}</span>
    </li>
  `).join('');
 
@@ -2613,11 +2305,11 @@ function genHTML(rawPkg) {
        <!-- TÁCH RỜI NHÃN VÀ GIÁ TRỊ THÀNH 2 THẺ ĐỘC LẬP ĐỂ KHÔNG BỊ LỖI BĂM THẺ [[1]] -->
        <li class="flex items-center gap-2">
          <i class="fas fa-check-circle text-green-500 shrink-0"></i>
-         <span>Dung lượng:</span> <b class="dark:text-white font-black">${esc(pkgDataDisplay)}</b>
+         <span>${esc(t('data_label', lang))}</span> <b class="dark:text-white font-black">${esc(pkgDataDisplay)}</b>
        </li>
        <li class="flex items-center gap-2">
          <i class="fas fa-check-circle text-green-500 shrink-0"></i>
-         <span>Giới hạn thiết bị:</span> <b class="dark:text-white font-black">${esc(devText)}</b>
+         <span>${esc(t('dev_label', lang))}</span> <b class="dark:text-white font-black">${esc(devText)}</b>
        </li>
        ${featsHtml}
      </ul>
@@ -2658,14 +2350,14 @@ function startUpgrade() {
   baseOrderPriceCny = cur ? cur.cny : (Number(oCache.totalCny) > 0 ? Number(oCache.totalCny) / Math.max(1, Number(oCache.qty) || 1) : 0);
   switchPortalTab('p-store', true);
   renderPackages('all');
-  showToast(i18n[lang].select_higher, 'info');
+  showToast(t('select_higher', lang), 'info');
 }
 
 function startRenew() {
   disableUpgradeMode();
   isRenewMode = true;
   switchPortalTab('p-store', true);
-  showToast(i18n[lang].select_renew_pkg, 'info');
+  showToast(t('select_renew_pkg', lang), 'info');
 }
 
 function openCheckout(id, overridePkgs) {
@@ -2690,7 +2382,7 @@ function openCheckout(id, overridePkgs) {
   }
   $('emailBlock').classList.toggle('hidden', hideEmail);
   $('cusEmail').required = !hideEmail;
-  $('checkoutTitle').innerText = isUpgradeMode ? i18n[lang].upgrade_confirm_title : (isRenewMode ? (i18n[lang].renew_confirm_title || 'Xác nhận gia hạn') : i18n[lang].checkout_title);
+  $('checkoutTitle').innerText = isUpgradeMode ? t('upgrade_confirm_title', lang) : (isRenewMode ? t('renew_confirm_title', lang) : t('checkout_title', lang));
   $('upgradePriceNote').classList.toggle('hidden', !isUpgradeMode);
   currentOrderId = '';
   upgradeConfirmed = false;
@@ -2719,14 +2411,14 @@ function openCheckout(id, overridePkgs) {
         index: eff.index,
         url: `ORDER_REF:${oCache.id}`,
         orderId: oCache.id,
-        name: `Link Sub #${eff.index} (Đơn ${oCache.id})`
+        name: `Link Sub #${eff.index} (${t('sub_order_ref', lang, { id: oCache.id })})`
       }];
       existingCustomerLinks = links;
       populateTargetLinks(links);
-      lockSubDecisionUI('KEEP_EXISTING', isUpgradeMode ? 'Nâng cấp dung lượng trên cùng link sub hiện tại (Không đổi link)' : 'Gia hạn chính gói cước và link sub này trong portal (Tự động giữ link cũ)');
+      lockSubDecisionUI('KEEP_EXISTING', isUpgradeMode ? 'sub_lock_upgrade_msg' : 'sub_lock_renew_msg');
     } else {
       // Mặc định luôn hiện sẵn cả hai lựa chọn ở trạng thái KHÓA khi mới mở checkout
-      lockSubDecisionUI('CREATE_NEW', 'Vui lòng nhập email để hệ thống kiểm tra lịch sử link sub.');
+      lockSubDecisionUI('CREATE_NEW', 'sub_lock_enter_email');
       const multiWrap = $('multiLinkSelectorWrap');
       if (multiWrap) multiWrap.classList.add('hidden');
     }
@@ -2756,10 +2448,10 @@ function renderDurationSelector(pkg) {
   // 1. Gói Vĩnh viễn (lifetime)
   if (pkg.time === 'lifetime') {
     block.innerHTML = `
-   <label class="block font-bold text-xs text-slate-700 dark:text-slate-200 mb-2">Thời hạn gói:</label>
+   <label class="block font-bold text-xs text-slate-700 dark:text-slate-200 mb-2" data-i18n="pkg_duration_label">${esc(t('pkg_duration_label', lang))}</label>
    <div class="grid grid-cols-1 gap-2 text-center">
     <button type="button" id="dur-btn-1" class="dur-btn active !bg-indigo-600 !text-white font-bold py-2.5 rounded-xl text-sm shadow-md">
-     <i class="fas fa-infinity mr-1.5"></i>Thời hạn: Vĩnh viễn
+     <i class="fas fa-infinity mr-1.5" aria-hidden="true"></i><span data-i18n="pkg_duration_lifetime">${esc(t('pkg_duration_lifetime', lang))}</span>
     </button>
    </div>
    <div id="priceCalculation" class="mt-3 text-sm font-black text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-100 dark:border-indigo-500/30 p-2.5 rounded-lg text-center"></div>
@@ -2771,10 +2463,10 @@ function renderDurationSelector(pkg) {
   // 2. Gói 1 Năm (time: 12) - Gán ID chuẩn dur-btn-1 để luôn sáng viền tím / nền tím đúng chuẩn
   if (pkg.time === 12) {
     block.innerHTML = `
-   <label class="block font-bold text-xs text-slate-700 dark:text-slate-200 mb-2">Thời hạn gói:</label>
+   <label class="block font-bold text-xs text-slate-700 dark:text-slate-200 mb-2" data-i18n="pkg_duration_label">${esc(t('pkg_duration_label', lang))}</label>
    <div class="grid grid-cols-1 gap-2 text-center">
-    <button type="button" id="dur-btn-1" class="dur-btn active !bg-indigo-600 !text-white font-bold py-2.5 rounded-xl text-sm shadow-md">
-     12 Tháng (1 Năm)
+    <button type="button" id="dur-btn-1" class="dur-btn active !bg-indigo-600 !text-white font-bold py-2.5 rounded-xl text-sm shadow-md" data-i18n="pkg_duration_year">
+     ${esc(t('pkg_duration_year', lang))}
     </button>
    </div>
    <div id="priceCalculation" class="mt-3 text-sm font-black text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-100 dark:border-indigo-500/30 p-2.5 rounded-lg text-center"></div>
@@ -2785,16 +2477,17 @@ function renderDurationSelector(pkg) {
 
   // 3. Gói chu kỳ 3 tháng (ví dụ Combo)
   if (pkg.time === 3) {
+    const mUnit = lang === 'en' ? 'M' : (lang === 'zh' ? '月' : 'T');
     block.innerHTML = `
-   <label class="block font-bold text-xs text-slate-700 dark:text-slate-200 mb-2">Chọn chu kỳ thanh toán:</label>
+   <label class="block font-bold text-xs text-slate-700 dark:text-slate-200 mb-2" data-i18n="choose_cycle">${esc(t('choose_cycle', lang))}</label>
    <div class="grid grid-cols-5 gap-1 sm:gap-2 text-center">
-    <button type="button" onclick="selectDuration(1)" id="dur-btn-1" class="dur-btn min-w-0 px-0.5 active bg-indigo-600 text-white border border-indigo-600 font-bold py-2 rounded-lg text-xs md:text-sm">3T <span class="text-[9px] font-normal block sm:inline leading-tight">(x1)</span></button>
-    <button type="button" onclick="selectDuration(2)" id="dur-btn-2" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-[#0a0a0c] border border-slate-200 dark:border-white/15 text-slate-600 dark:text-zinc-300 font-bold py-2 rounded-lg text-xs md:text-sm">6T <span class="text-[9px] font-normal block sm:inline leading-tight">(x2)</span></button>
-    <button type="button" onclick="selectDuration(3)" id="dur-btn-3" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-[#0a0a0c] border border-slate-200 dark:border-white/15 text-slate-600 dark:text-zinc-300 font-bold py-2 rounded-lg text-xs md:text-sm">9T <span class="text-[9px] font-normal block sm:inline leading-tight">(x3)</span></button>
-    <button type="button" onclick="selectDuration(4)" id="dur-btn-4" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-[#0a0a0c] border border-slate-200 dark:border-white/15 text-slate-600 dark:text-zinc-300 font-bold py-2 rounded-lg text-xs md:text-sm">12T <span class="text-[9px] font-normal block sm:inline leading-tight">(x4)</span></button>
-    <button type="button" onclick="selectDuration('custom')" id="dur-btn-custom" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-[#0a0a0c] border border-slate-200 dark:border-white/15 text-slate-600 dark:text-zinc-300 font-bold py-2 rounded-lg text-xs md:text-sm">XT <span class="text-[9px] font-normal block sm:inline leading-tight">(Tùy chọn)</span></button>
+    <button type="button" onclick="selectDuration(1)" id="dur-btn-1" class="dur-btn min-w-0 px-0.5 active bg-indigo-600 text-white border border-indigo-600 font-bold py-2 rounded-lg text-xs md:text-sm">3${mUnit} <span class="text-[9px] font-normal block sm:inline leading-tight">(x1)</span></button>
+    <button type="button" onclick="selectDuration(2)" id="dur-btn-2" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-[#0a0a0c] border border-slate-200 dark:border-white/15 text-slate-600 dark:text-zinc-300 font-bold py-2 rounded-lg text-xs md:text-sm">6${mUnit} <span class="text-[9px] font-normal block sm:inline leading-tight">(x2)</span></button>
+    <button type="button" onclick="selectDuration(3)" id="dur-btn-3" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-[#0a0a0c] border border-slate-200 dark:border-white/15 text-slate-600 dark:text-zinc-300 font-bold py-2 rounded-lg text-xs md:text-sm">9${mUnit} <span class="text-[9px] font-normal block sm:inline leading-tight">(x3)</span></button>
+    <button type="button" onclick="selectDuration(4)" id="dur-btn-4" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-[#0a0a0c] border border-slate-200 dark:border-white/15 text-slate-600 dark:text-zinc-300 font-bold py-2 rounded-lg text-xs md:text-sm">12${mUnit} <span class="text-[9px] font-normal block sm:inline leading-tight">(x4)</span></button>
+    <button type="button" onclick="selectDuration('custom')" id="dur-btn-custom" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-[#0a0a0c] border border-slate-200 dark:border-white/15 text-slate-600 dark:text-zinc-300 font-bold py-2 rounded-lg text-xs md:text-sm">X${mUnit} <span class="text-[9px] font-normal block sm:inline leading-tight" data-i18n="cycle_custom_hint">${esc(t('cycle_custom_hint', lang))}</span></button>
    </div>
-   <div id="customDurWrap" class="hidden mt-3"><div class="flex items-center gap-2 bg-indigo-50 dark:bg-indigo-900/30 p-2 rounded-lg border border-indigo-100 dark:border-indigo-500/30"><label class="text-xs font-bold text-indigo-800 dark:text-indigo-300 whitespace-nowrap pl-1">Nhập số chu kỳ (mỗi chu kỳ 3 tháng):</label><input type="number" id="customDurInput" min="1" max="40" value="2" oninput="calculateTotal()" class="w-full p-2 text-sm border border-slate-300 dark:border-white/20 rounded outline-none font-bold bg-white dark:bg-black text-center text-slate-800 dark:text-white"></div></div>
+   <div id="customDurWrap" class="hidden mt-3"><div class="flex items-center gap-2 bg-indigo-50 dark:bg-indigo-900/30 p-2 rounded-lg border border-indigo-100 dark:border-indigo-500/30"><label class="text-xs font-bold text-indigo-800 dark:text-indigo-300 whitespace-nowrap pl-1" data-i18n="input_cycles_quarter">${esc(t('input_cycles_quarter', lang))}</label><input type="number" id="customDurInput" min="1" max="40" value="2" oninput="calculateTotal()" class="w-full p-2 text-sm border border-slate-300 dark:border-white/20 rounded outline-none font-bold bg-white dark:bg-black text-center text-slate-800 dark:text-white"></div></div>
    <div id="priceCalculation" class="mt-3 text-sm font-black text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-100 dark:border-indigo-500/30 p-2.5 rounded-lg text-center"></div>
   `;
     currentDurationMode = 1;
@@ -2803,15 +2496,15 @@ function renderDurationSelector(pkg) {
 
   // 4. Gói 1 tháng thông thường (mặc định)
   block.innerHTML = `
-  <label class="block font-bold text-xs text-slate-700 dark:text-slate-200 mb-2" data-i18n="choose_dur">Chọn thời gian:</label>
+  <label class="block font-bold text-xs text-slate-700 dark:text-slate-200 mb-2" data-i18n="choose_dur">${esc(t('choose_dur', lang))}</label>
   <div class="grid grid-cols-5 gap-1.5 sm:gap-2 text-center">
-    <button type="button" onclick="selectDuration(1)" id="dur-btn-1" class="dur-btn min-w-0 px-0.5 active bg-indigo-600 text-white border border-indigo-600 font-bold py-2 rounded-lg text-xs sm:text-sm">1 <span class="block sm:inline text-[9px] font-normal leading-tight" data-i18n="month_lbl">Tháng</span></button>
-    <button type="button" onclick="selectDuration(3)" id="dur-btn-3" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-[#0a0a0c] border border-slate-200 dark:border-white/15 text-slate-600 dark:text-zinc-300 font-bold py-2 rounded-lg text-xs sm:text-sm hover:bg-slate-50 dark:hover:bg-white/10">3 <span class="block sm:inline text-[9px] font-normal leading-tight" data-i18n="month_lbl">Tháng</span></button>
-    <button type="button" onclick="selectDuration(6)" id="dur-btn-6" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-[#0a0a0c] border border-slate-200 dark:border-white/15 text-slate-600 dark:text-zinc-300 font-bold py-2 rounded-lg text-xs sm:text-sm hover:bg-slate-50 dark:hover:bg-white/10">6 <span class="block sm:inline text-[9px] font-normal leading-tight" data-i18n="month_lbl">Tháng</span></button>
-    <button type="button" onclick="selectDuration(12)" id="dur-btn-12" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-[#0a0a0c] border border-slate-200 dark:border-white/15 text-slate-600 dark:text-zinc-300 font-bold py-2 rounded-lg text-xs sm:text-sm hover:bg-slate-50 dark:hover:bg-white/10">12 <span class="block sm:inline text-[9px] font-normal leading-tight" data-i18n="month_lbl">Tháng</span></button>
-    <button type="button" onclick="selectDuration('custom')" id="dur-btn-custom" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-[#0a0a0c] border border-slate-200 dark:border-white/15 text-slate-600 dark:text-zinc-300 font-bold py-2 rounded-lg text-xs sm:text-sm hover:bg-slate-50 dark:hover:bg-white/10">X <span class="block sm:inline text-[9px] font-normal leading-tight" data-i18n="month_lbl">Tháng</span></button>
+    <button type="button" onclick="selectDuration(1)" id="dur-btn-1" class="dur-btn min-w-0 px-0.5 active bg-indigo-600 text-white border border-indigo-600 font-bold py-2 rounded-lg text-xs sm:text-sm">1 <span class="block sm:inline text-[9px] font-normal leading-tight" data-i18n="month_lbl">${esc(t('month_lbl', lang))}</span></button>
+    <button type="button" onclick="selectDuration(3)" id="dur-btn-3" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-[#0a0a0c] border border-slate-200 dark:border-white/15 text-slate-600 dark:text-zinc-300 font-bold py-2 rounded-lg text-xs sm:text-sm hover:bg-slate-50 dark:hover:bg-white/10">3 <span class="block sm:inline text-[9px] font-normal leading-tight" data-i18n="months_lbl">${esc(t('months_lbl', lang))}</span></button>
+    <button type="button" onclick="selectDuration(6)" id="dur-btn-6" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-[#0a0a0c] border border-slate-200 dark:border-white/15 text-slate-600 dark:text-zinc-300 font-bold py-2 rounded-lg text-xs sm:text-sm hover:bg-slate-50 dark:hover:bg-white/10">6 <span class="block sm:inline text-[9px] font-normal leading-tight" data-i18n="months_lbl">${esc(t('months_lbl', lang))}</span></button>
+    <button type="button" onclick="selectDuration(12)" id="dur-btn-12" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-[#0a0a0c] border border-slate-200 dark:border-white/15 text-slate-600 dark:text-zinc-300 font-bold py-2 rounded-lg text-xs sm:text-sm hover:bg-slate-50 dark:hover:bg-white/10">12 <span class="block sm:inline text-[9px] font-normal leading-tight" data-i18n="months_lbl">${esc(t('months_lbl', lang))}</span></button>
+    <button type="button" onclick="selectDuration('custom')" id="dur-btn-custom" class="dur-btn min-w-0 px-0.5 bg-white dark:bg-[#0a0a0c] border border-slate-200 dark:border-white/15 text-slate-600 dark:text-zinc-300 font-bold py-2 rounded-lg text-xs sm:text-sm hover:bg-slate-50 dark:hover:bg-white/10">X <span class="block sm:inline text-[9px] font-normal leading-tight" data-i18n="month_lbl">${esc(t('month_lbl', lang))}</span></button>
   </div>
-  <div id="customDurWrap" class="hidden mt-3"><div class="flex items-center gap-2 bg-indigo-50 dark:bg-indigo-900/30 p-2 rounded-lg border border-indigo-100 dark:border-indigo-500/30"><label class="text-xs font-bold text-indigo-800 dark:text-indigo-300 whitespace-nowrap pl-1" data-i18n="input_months">Nhập số tháng:</label><input type="number" id="customDurInput" min="1" max="120" value="2" oninput="calculateTotal()" class="w-full p-2 text-sm border border-slate-300 dark:border-white/20 rounded outline-none focus:border-indigo-500 font-bold bg-white dark:bg-black text-center text-slate-800 dark:text-white"></div></div>
+  <div id="customDurWrap" class="hidden mt-3"><div class="flex items-center gap-2 bg-indigo-50 dark:bg-indigo-900/30 p-2 rounded-lg border border-indigo-100 dark:border-indigo-500/30"><label class="text-xs font-bold text-indigo-800 dark:text-indigo-300 whitespace-nowrap pl-1" data-i18n="input_months">${esc(t('input_months', lang))}</label><input type="number" id="customDurInput" min="1" max="120" value="2" oninput="calculateTotal()" class="w-full p-2 text-sm border border-slate-300 dark:border-white/20 rounded outline-none focus:border-indigo-500 font-bold bg-white dark:bg-black text-center text-slate-800 dark:text-white"></div></div>
   <div id="priceCalculation" class="mt-3 text-sm font-black text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-100 dark:border-indigo-500/30 p-2.5 rounded-lg text-center"></div>
  `;
   currentDurationMode = 1;
@@ -2879,11 +2572,11 @@ function applyCouponCode() {
   if (!c || c.enabled === false) {
     currentAppliedCoupon = null;
     if (msg) {
-      msg.textContent = 'Mã giảm giá không tồn tại hoặc đã bị tắt!';
+      msg.textContent = t('coupon_not_found', lang);
       msg.className = 'mt-1.5 text-[11px] font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1';
       msg.classList.remove('hidden');
     }
-    showToast('Mã giảm giá không tồn tại!', 'error');
+    showToast(t('coupon_not_found_toast', lang), 'error');
     calculateTotal();
     return;
   }
@@ -2894,11 +2587,11 @@ function applyCouponCode() {
     if (!isNaN(sTs) && now < sTs) {
       currentAppliedCoupon = null;
       if (msg) {
-        msg.textContent = 'Mã giảm giá chưa đến thời gian áp dụng!';
+        msg.textContent = t('coupon_not_started', lang);
         msg.className = 'mt-1.5 text-[11px] font-bold text-amber-600 flex items-center gap-1';
         msg.classList.remove('hidden');
       }
-      showToast('Mã giảm giá chưa đến thời gian áp dụng!', 'warn');
+      showToast(t('coupon_not_started', lang), 'warn');
       calculateTotal();
       return;
     }
@@ -2909,11 +2602,11 @@ function applyCouponCode() {
     if (!isNaN(eTs) && now > eTs) {
       currentAppliedCoupon = null;
       if (msg) {
-        msg.textContent = 'Mã giảm giá đã hết hạn sử dụng!';
+        msg.textContent = t('coupon_expired', lang);
         msg.className = 'mt-1.5 text-[11px] font-bold text-rose-600 flex items-center gap-1';
         msg.classList.remove('hidden');
       }
-      showToast('Mã giảm giá đã hết hạn sử dụng!', 'warn');
+      showToast(t('coupon_expired', lang), 'warn');
       calculateTotal();
       return;
     }
@@ -2922,11 +2615,11 @@ function applyCouponCode() {
   if (limit > 0 && Number(c.usedCount || 0) >= limit) {
     currentAppliedCoupon = null;
     if (msg) {
-      msg.textContent = 'Mã giảm giá đã hết lượt sử dụng!';
+      msg.textContent = t('coupon_exhausted', lang);
       msg.className = 'mt-1.5 text-[11px] font-bold text-rose-600 flex items-center gap-1';
       msg.classList.remove('hidden');
     }
-    showToast('Mã giảm giá đã hết lượt sử dụng!', 'warn');
+    showToast(t('coupon_exhausted', lang), 'warn');
     calculateTotal();
     return;
   }
@@ -2934,12 +2627,13 @@ function applyCouponCode() {
   const minSpend = Number(c.minSpend || c.minOrder) || 0;
   if (minSpend > 0 && baseVnd < minSpend) {
     currentAppliedCoupon = null;
+    const minStr = minSpend.toLocaleString('en-US');
     if (msg) {
-      msg.textContent = `Đơn hàng tối thiểu phải từ ${minSpend.toLocaleString('en-US')}đ!`;
+      msg.textContent = t('coupon_min_spend', lang, { min: minStr });
       msg.className = 'mt-1.5 text-[11px] font-bold text-amber-600 flex items-center gap-1';
       msg.classList.remove('hidden');
     }
-    showToast(`Đơn hàng tối thiểu phải từ ${minSpend.toLocaleString('en-US')}đ!`, 'warn');
+    showToast(t('coupon_min_spend', lang, { min: minStr }), 'warn');
     calculateTotal();
     return;
   }
@@ -2949,11 +2643,11 @@ function applyCouponCode() {
   if (msg) {
     const isPct = c.type === 'percent';
     const valText = isPct ? `${c.value}%` : `${c.value.toLocaleString('en-US')}đ`;
-    msg.innerHTML = `<i class="fas fa-check-circle"></i>Đã áp dụng mã <b>${esc(c.code)}</b>: Giảm ${valText}!`;
+    msg.innerHTML = t('coupon_applied_html', lang, { code: esc(c.code), val: esc(valText) });
     msg.className = 'mt-1.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1';
     msg.classList.remove('hidden');
   }
-  showToast(`Áp dụng mã ${c.code} thành công!`);
+  showToast(t('coupon_applied_toast', lang, { code: c.code }));
 }
 window.applyCouponCode = applyCouponCode;
 
@@ -2971,8 +2665,8 @@ function calculateTotal() {
     const noteStr = isCnyPay ? `¥${dpCny}` : `${dpVnd.toLocaleString('en-US')}VND`;
     const calcStr = isCnyPay ? `¥${currentTotalCny}` : `${currentTotalVnd.toLocaleString('en-US')}VND`;
     const upNote = $('upgradePriceNote');
-    if (upNote) upNote.innerHTML = `Đơn giá nâng cấp: <b>${noteStr} / Tháng</b>`;
-    if (pCalc) pCalc.textContent = `Thanh toán chênh lệch (${currentMultiplier} tháng): ${calcStr}`;
+    if (upNote) upNote.innerHTML = t('upgrade_unit_note', lang, { rate: esc(noteStr) });
+    if (pCalc) pCalc.textContent = t('upgrade_diff_calc', lang, { months: currentMultiplier, amount: calcStr });
   } else {
     currentTotalVnd = currentPackage.vnd * currentMultiplier;
     currentTotalCny = parseFloat((currentPackage.cny * currentMultiplier).toFixed(2));
@@ -2992,11 +2686,12 @@ function calculateTotal() {
     }
 
     const durInfo = calcCheckoutDaysAndExp(currentPackage, currentMultiplier);
-    const durT = lang === 'en'
-      ? { total: 'Total:', day: 'days', bonus: 'bonus days', couponPaid: 'Payable:' }
-      : (lang === 'zh'
-        ? { total: '总计：', day: '天', bonus: '天赠送', couponPaid: '实付：' }
-        : { total: 'Tổng:', day: 'ngày', bonus: 'ngày tặng', couponPaid: 'Thực thu:' });
+    const durT = {
+      total: t('calc_total_label', lang),
+      day: t('calc_day_unit', lang),
+      bonus: t('calc_bonus_unit', lang),
+      couponPaid: t('calc_coupon_paid', lang)
+    };
     const durSummaryHtml = durInfo.totalDays > 0
       ? `<div class="mt-1 text-[11px] font-bold text-slate-600 dark:text-slate-300 flex flex-wrap items-center justify-center gap-1"><span>${durT.total} <b>${durInfo.baseDays} ${durT.day}</b>${durInfo.bonusDays > 0 ? ` <span class="text-rose-600 dark:text-rose-400 font-black">+ ${durInfo.bonusDays} ${durT.bonus} = ${durInfo.totalDays} ${durT.day}</span>` : ''}</span></div>`
       : '';
@@ -3049,13 +2744,13 @@ function toggleZalo() {
   z.required = showZalo && !(isUpgradeMode || isRenewMode);
 }
 
-async function copyText(t) {
+async function copyText(text) {
   try {
-    await navigator.clipboard.writeText(t);
+    await navigator.clipboard.writeText(text);
   } catch (e) {
     try {
       const ta = document.createElement('textarea');
-      ta.value = t;
+      ta.value = text;
       ta.style.position = 'fixed';
       ta.style.opacity = '0';
       document.body.appendChild(ta);
@@ -3065,7 +2760,7 @@ async function copyText(t) {
       document.body.removeChild(ta);
     } catch (e2) {}
   }
-  showToast(i18n[lang].copy_success);
+  showToast(t('copy_success', lang));
 }
 const EMAIL_VERIFY_STORAGE_KEY = 'vpn_email_verify_tokens';
 let pendingEmailVerifyAction = null; // { idx, mode: 'copy' | 'qr' | 'import', app?: 'hiddify' | 'flclash' | 'karing' }
@@ -3147,13 +2842,14 @@ function openAppImportModal(app, deepLink, ttlSec = 0) {
   const titleEl = $('appImportModalTitle');
   const descEl = $('appImportModalDesc');
   const actionEl = $('appImportModalAction');
-  if (titleEl) titleEl.textContent = `Xác minh thành công!`;
+  if (titleEl) titleEl.textContent = t('app_import_title', lang);
   if (descEl) {
-    descEl.innerHTML = `Đã mở quyền nhập 1 chạm${ttlSec > 0 ? ` trong <b>${ttlSec} giây</b>` : ''}. Bấm nút bên dưới để mở <b>${esc(meta.label)}</b> và tự động nạp link VPN:`;
+    const ttlPart = ttlSec > 0 ? t('app_import_ttl_part', lang, { sec: ttlSec }) : '';
+    descEl.innerHTML = t('app_import_desc_ttl', lang, { ttl: ttlPart, app: esc(meta.label) });
   }
   if (actionEl) {
     actionEl.href = deepLink;
-    actionEl.textContent = `Nhập vào ${meta.label} ngay`;
+    actionEl.textContent = t('app_import_btn_app', lang, { app: meta.label });
   }
   m.classList.remove('hidden');
   lockBodyScroll();
@@ -3254,13 +2950,13 @@ async function submitEmailVerifyModal(e) {
   const orig = btn ? btn.innerHTML : '';
   if (btn) {
     btn.disabled = true;
-    btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1.5"></i>ĐANG XÁC MINH...';
+    btn.innerHTML = `<i class="fas fa-spinner fa-spin mr-1.5" aria-hidden="true"></i>${esc(t('verifying_btn', lang))}`;
   }
   const { idx, mode, app } = pendingEmailVerifyAction;
   try {
     const res = await wpost('/api/public/verify_email', { orderId: oCache.id, infoIndex: idx, email: emailVal });
     if (!res || !res.ok || !res.data || !res.data.token) {
-      showToast((res && res.data && res.data.error) || 'Email không khớp với đơn hàng này!', 'error');
+      showToast(resolveApiError(res, lang, 'ERR_EMAIL_MISMATCH'), 'error');
       return;
     }
     const token = res.data.token;
@@ -3279,7 +2975,7 @@ async function submitEmailVerifyModal(e) {
       await executeCopySubLinkWithToken(idx, token);
     }
   } catch (err) {
-    showToast(i18n[lang].req_err, 'error');
+    showToast(t('req_err', lang), 'error');
   } finally {
     if (btn) {
       btn.disabled = false;
@@ -3303,22 +2999,22 @@ async function executeImportAppWithToken(idx, app, verifyToken, justVerified = f
       return;
     }
     if (!res || !res.ok || !res.data || !res.data.url) {
-      showToast((res && res.data && res.data.error) || 'Không thể lấy Link Sub, vui lòng thử lại!', 'error');
+      showToast(resolveApiError(res, lang, 'cannot_get_sub_link'), 'error');
       return;
     }
     const deepLink = buildAppImportUrl(app, res.data.url);
     if (!deepLink) {
-      showToast('Link Sub không hợp lệ để nhập vào ứng dụng!', 'error');
+      showToast(t('invalid_sub_for_import', lang), 'error');
       return;
     }
     triggerAppDeepLink(deepLink);
     if (justVerified) {
       openAppImportModal(app, deepLink, ttlSec);
     } else {
-      showToast(`Đang mở ${meta.label} để nhập link...`);
+      showToast(t('opening_app_import', lang, { app: meta.label }));
     }
   } catch (err) {
-    showToast(i18n[lang].req_err, 'error');
+    showToast(t('req_err', lang), 'error');
   }
 }
 
@@ -3329,11 +3025,11 @@ async function importToApp(id, app) {
   const idx = resolveSlotIndex(id);
   const slotData = getEffectiveSubLink(oCache, idx);
   if (slotData.isLock) {
-    showToast("Link này sẽ được admin mở khi website thực hiện bảo trì. Xin cảm ơn!", "error");
+    showToast(t('web3_maintenance', lang), 'error');
     return;
   }
   if (!slotData.hasLink) {
-    showToast("Link chưa được khởi tạo hoặc đang chờ cấp, vui lòng thử lại sau!", "error");
+    showToast(t('link_generating', lang), 'error');
     return;
   }
   let token = '';
@@ -3361,12 +3057,12 @@ async function executeCopySubLinkWithToken(idx, verifyToken) {
       return;
     }
     if (!res || !res.ok || !res.data || !res.data.url) {
-      showToast((res && res.data && res.data.error) || 'Không thể lấy Link Sub, vui lòng thử lại!', 'error');
+      showToast(resolveApiError(res, lang, 'cannot_get_sub_link'), 'error');
       return;
     }
     await copyText(res.data.url);
   } catch (err) {
-    showToast(i18n[lang].req_err, 'error');
+    showToast(t('req_err', lang), 'error');
   }
 }
 
@@ -3375,11 +3071,11 @@ async function copyToClipboard(id) {
   const idx = resolveSlotIndex(id);
   const slotData = getEffectiveSubLink(oCache, idx);
   if (slotData.isLock) {
-    showToast("Link này sẽ được admin mở khi website thực hiện bảo trì. Xin cảm ơn!", "error");
+    showToast(t('web3_maintenance', lang), 'error');
     return;
   }
   if (!slotData.hasLink) {
-    showToast("Link chưa được khởi tạo hoặc đang chờ cấp, vui lòng thử lại sau!", "error");
+    showToast(t('link_generating', lang), 'error');
     return;
   }
   let token = '';
@@ -3441,7 +3137,7 @@ function drawQrCenterLogo(box) {
 async function executeOpenQrWithToken(idx, verifyToken) {
   if (!oCache || !oCache.id) return;
   if (typeof QRCode === 'undefined') {
-    showToast("Không tải được bộ tạo mã QR, vui lòng thử lại!", "error");
+    showToast(t('qr_lib_missing', lang), 'error');
     return;
   }
   const box = $('qrCanvasBox');
@@ -3449,8 +3145,8 @@ async function executeOpenQrWithToken(idx, verifyToken) {
   if (!box || !modal) return;
 
   const totalSec = Math.max(5, Number(cfgCache.qrExpireSeconds) || 30);
-  box.innerHTML = '<div class="text-xs font-bold text-slate-400"><i class="fas fa-spinner fa-spin mr-1"></i>Đang tạo mã QR bảo mật...</div>';
-  $('qrSubModalTitle').innerText = idx ? `Mã QR Link Sub #${idx}` : 'Mã QR Link Sub #1';
+  box.innerHTML = `<div class="text-xs font-bold text-slate-400"><i class="fas fa-spinner fa-spin mr-1" aria-hidden="true"></i>${esc(t('qr_generating', lang))}</div>`;
+  $('qrSubModalTitle').innerText = t('qr_modal_title', lang, { idx: idx || 1 });
   $('qrCountdownText').innerText = totalSec + 's';
   $('qrProgressBar').style.width = '100%';
   modal.classList.remove('hidden');
@@ -3473,7 +3169,7 @@ async function executeOpenQrWithToken(idx, verifyToken) {
     }
     if (!res || !res.ok || !res.data || !res.data.qrUrl) {
       closeQrModal(true);
-      showToast((res && res.data && res.data.error) || 'Không thể tạo mã QR, vui lòng thử lại!', 'error');
+      showToast(resolveApiError(res, lang, 'cannot_create_qr'), 'error');
       return;
     }
     qrPayload = res.data.qrUrl;
@@ -3481,7 +3177,7 @@ async function executeOpenQrWithToken(idx, verifyToken) {
     currentQrTicket = res.data.ticket || '';
   } catch (err) {
     closeQrModal(true);
-    showToast(i18n[lang].req_err, 'error');
+    showToast(t('req_err', lang), 'error');
     return;
   }
 
@@ -3508,7 +3204,7 @@ async function executeOpenQrWithToken(idx, verifyToken) {
     if (qrSubTimeLeft <= 0) {
       clearInterval(qrSubTimer);
       qrSubTimer = null;
-      showToast(`Mã QR đã tự hủy sau ${activeSec}s!`, 'info');
+      showToast(t('qr_expired_toast', lang, { sec: activeSec }), 'info');
       closeQrModal();
       return;
     }
@@ -3522,11 +3218,11 @@ async function openQrModal(id, idx) {
   const slotIdx = resolveSlotIndex(id, idx);
   const slotData = getEffectiveSubLink(oCache, slotIdx);
   if (slotData.isLock) {
-    showToast("Link này sẽ được admin mở khi website thực hiện bảo trì. Xin cảm ơn!", "error");
+    showToast(t('web3_maintenance', lang), 'error');
     return;
   }
   if (!slotData.hasLink) {
-    showToast("Link chưa được khởi tạo hoặc đang chờ cấp, vui lòng thử lại sau!", "error");
+    showToast(t('link_generating', lang), 'error');
     return;
   }
   let token = '';
@@ -3752,10 +3448,7 @@ async function preparePaymentCardSnapshot(expectedKey) {
         }
       } catch (_) {}
 
-      const l = i18n[lang] || i18n.vi;
-      const memoHint = lang === 'en'
-        ? 'Please enter the exact order code as transfer note'
-        : (lang === 'zh' ? '请务必填写正确订单号作为转账备注' : 'VUI LÒNG NHẬP ĐÚNG MÃ ĐƠN VÀO NỘI DUNG CHUYỂN KHOẢN');
+      const memoHint = t('pay_card_memo_warn', lang);
 
       const bgCard = isDark ? '#0a0a0a' : '#ffffff';
       const bgRow = isDark ? '#000000' : '#ffffff';
@@ -3771,14 +3464,14 @@ async function preparePaymentCardSnapshot(expectedKey) {
       const memoNoteCol = isDark ? '#a5b4fc' : '#854d0e';
 
       const infoRowsHtml = [
-        [l.bank_owner || 'Chủ TK:', 'TRINH THI XUAN HUONG', txtMain],
+        [t('bank_owner', lang), 'TRINH THI XUAN HUONG', txtMain],
         ...(m === 'bank'
           ? [
-              [l.bank_name || 'Ngân hàng:', 'MB BANK', txtMain],
-              [l.bank_num || 'Số TK:', '0917678211', isDark ? '#a5b4fc' : '#4f46e5']
+              [t('bank_name', lang), 'MB BANK', txtMain],
+              [t('bank_num', lang), '0917678211', isDark ? '#a5b4fc' : '#4f46e5']
             ]
           : []),
-        [l.copy_amount || 'Số tiền:', fp, isDark ? '#f87171' : '#ef4444']
+        [t('copy_amount', lang), fp, isDark ? '#f87171' : '#ef4444']
       ].map(([kLbl, vVal, vCol]) => `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border-radius:12px;background:${bgRow};border:1px solid ${borderCol};box-sizing:border-box;width:100%;">
           <span style="font-size:12px;color:${txtMuted};font-weight:500;white-space:nowrap;">${esc(kLbl)}</span>
@@ -3802,7 +3495,7 @@ async function preparePaymentCardSnapshot(expectedKey) {
           ${infoRowsHtml}
         </div>
         <div style="width:100%;box-sizing:border-box;background:${memoBg};border:1px solid ${memoBorder};border-radius:14px;padding:14px 12px;text-align:center;">
-          <div style="font-size:11px;font-weight:900;text-transform:uppercase;color:${memoTitleCol};margin-bottom:8px;">${esc(l.copy_memo || 'NỘI DUNG CHUYỂN KHOẢN:')}</div>
+          <div style="font-size:11px;font-weight:900;text-transform:uppercase;color:${memoTitleCol};margin-bottom:8px;">${esc(t('copy_memo', lang))}</div>
           <div style="background:${memoCodeBg};border:2px solid ${memoCodeBorder};border-radius:12px;padding:11px 12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:24px;font-weight:900;letter-spacing:0.8px;color:${memoTitleCol};">${esc(dispId || '')}</div>
           <div style="font-size:10px;font-style:italic;font-weight:700;color:${memoNoteCol};opacity:0.85;margin-top:8px;">(${esc(memoHint)})</div>
         </div>
@@ -3876,29 +3569,28 @@ if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') 
 }
 
 function renderPaymentBox() {
-  const col = $('checkoutRightCol'), m = $('payMethod').value, btn = $('btnConfirm'), l = i18n[lang];
+  const col = $('checkoutRightCol'), m = $('payMethod').value, btn = $('btnConfirm');
   const fp = m === 'bank' ? `${currentTotalVnd.toLocaleString('en-US')}VND` : `¥${currentTotalCny}`;
-  btn.innerHTML = l.btn_create_order;
+  btn.innerHTML = t('btn_create_order', lang);
 
-  // Mục 3 hướng dẫn thanh toán: chuẩn hóa theo chính sách nghiệp vụ, loại bỏ hoàn toàn nội dung trùng lặp với cột trái
   let step3Html = '';
   if (isUpgradeMode) {
-    step3Html = `<br><br><b>3. Nâng cấp gói cước:</b><br>${l.guide_desc_upgrade || 'Nâng gói chỉ nâng số GB và giới hạn thiết bị trên cùng Link Sub hiện tại, không kéo dài hạn sử dụng và không đổi link.'}`;
+    step3Html = `<br><br><b>${esc(t('guide_step3_upgrade_title', lang))}</b><br>${t('guide_desc_upgrade', lang)}`;
   } else if (isRenewMode) {
-    step3Html = `<br><br><b>3. Phương án Link Sub:</b><br>Gia hạn chính gói cước và Link Sub hiện tại trong portal (Hệ thống tự động giữ link cũ, không đổi link).`;
+    step3Html = `<br><br><b>${esc(t('guide_step3_title', lang))}</b><br>${t('guide_step3_renew_desc', lang)}`;
   } else if (emailLookupState === 'found' && existingCustomerLinks.length === 1 && !isRenewMode && !isUpgradeMode) {
-    step3Html = `<br><br><b>3. Chọn phương án Link Sub (nếu khả dụng)</b><br>Nếu hệ thống cho phép lựa chọn, hãy chọn một trong hai phương án ở cột bên trái trước khi tạo mã QR:<br>• <b>Lựa chọn 1 — Giữ link cũ:</b> Tiếp tục sử dụng Link Sub hiện tại.<br>• <b>Lựa chọn 2 — Cấp link mới:</b> Sử dụng Link Sub mới sau khi thanh toán và kích hoạt thành công.`;
+    step3Html = `<br><br><b>${esc(t('guide_step3_choose_title', lang))}</b><br>${t('guide_step3_single_desc', lang)}`;
   } else if (emailLookupState === 'found' && existingCustomerLinks.length > 1) {
-    step3Html = `<br><br><b>3. Phương án Link Sub:</b><br>Email có nhiều gói cước đang hoạt động cùng lúc. Hệ thống tự động cấp một Link Sub mới độc lập để không ảnh hưởng các link hiện tại.`;
+    step3Html = `<br><br><b>${esc(t('guide_step3_title', lang))}</b><br>${t('guide_step3_multi_desc', lang)}`;
   } else if (emailLookupState === 'none') {
-    step3Html = `<br><br><b>3. Phương án Link Sub:</b><br>Email mới chưa từng có đơn hàng trên hệ thống. Hệ thống sẽ tự động cấp Link Sub mới sau khi thanh toán và kích hoạt thành công.`;
+    step3Html = `<br><br><b>${esc(t('guide_step3_title', lang))}</b><br>${t('guide_step3_none_desc', lang)}`;
   } else if (emailLookupState === 'found') {
-    step3Html = `<br><br><b>3. Phương án Link Sub:</b><br>Tất cả gói cước trước đây của email này đã hết hạn. Hệ thống sẽ tự động cấp Link Sub mới sau khi thanh toán và kích hoạt thành công.`;
+    step3Html = `<br><br><b>${esc(t('guide_step3_title', lang))}</b><br>${t('guide_step3_expired_desc', lang)}`;
   } else {
-    step3Html = `<br><br><b>3. Chọn phương án Link Sub (nếu khả dụng)</b><br>Vui lòng nhập Email để hệ thống kiểm tra lịch sử và hiển thị phương án Link Sub phù hợp.`;
+    step3Html = `<br><br><b>${esc(t('guide_step3_choose_title', lang))}</b><br>${t('guide_step3_idle_desc', lang)}`;
   }
 
-  let guideHtml = l.guide_desc + step3Html;
+  let guideHtml = t('guide_desc', lang) + step3Html;
 
   const pName = resolvePkgDisplayName(currentPackage, lang);
   const pData = currentPackage ? formatPkgDataLabel(currentPackage.data || (currentPackage.vi && currentPackage.vi.data) || '', lang) : '';
@@ -3906,16 +3598,17 @@ function renderPaymentBox() {
 
   if (!currentOrderId && !(isUpgradeMode && upgradeConfirmed)) {
     col.classList.remove('relative');
-    col.innerHTML = `<div><h4 class="font-extrabold text-base mb-2 text-indigo-700 dark:text-indigo-400 border-b dark:border-slate-700 pb-2"><i class="fas fa-info-circle mr-2"></i>${l.guide_title}</h4>${pkgSummaryHtml}<p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">${guideHtml}</p></div>`;
-    if (lang !== 'vi' && typeof walkTr === 'function') walkTr(col);
+    col.innerHTML = `<div><h4 class="font-extrabold text-base mb-2 text-indigo-700 dark:text-indigo-400 border-b dark:border-slate-700 pb-2"><i class="fas fa-info-circle mr-2" aria-hidden="true"></i>${esc(t('guide_title', lang))}</h4>${pkgSummaryHtml}<p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">${guideHtml}</p></div>`;
     return;
   }
   col.classList.add('relative');
   const dispId = isUpgradeMode ? (oCache?.id || '') : (currentOrderId || '');
-  const dlBtnHtml = `<button type="button" onclick="downloadPaymentCard()" title="${l.download_qr || 'Tải ảnh thanh toán'}" aria-label="${l.download_qr || 'Tải ảnh thanh toán'}" class="export-ignore absolute top-4 left-4 md:top-5 md:left-5 z-10 w-9 h-9 flex items-center justify-center rounded-xl bg-slate-100/90 hover:bg-slate-200 text-slate-500 hover:text-indigo-600 dark:bg-white/10 dark:hover:bg-white/20 dark:text-slate-300 dark:hover:text-white transition-all duration-200 active:scale-90 shadow-sm"><svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3" /></svg></button>`;
-  const decisionBadgeHtml = currentSubDecision ? `<div class="flex-1 flex items-center justify-center py-4 w-full"><div class="w-fit mx-auto py-2 px-3.5 rounded-xl bg-[#eef2ff] dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/40 text-center text-xs font-bold text-slate-600 dark:text-slate-300 inline-flex items-center justify-center gap-1.5 shadow-xs"><i class="fas fa-info-circle text-[#6366f1]"></i>Phương án link: <span class="text-[#4f46e5] dark:text-indigo-400 font-extrabold">${currentSubDecision === 'KEEP_EXISTING' ? 'Gia hạn Link cũ' : 'Cấp Link mới'}</span></div></div>` : '<div class="flex-1 min-h-[16px]"></div>';
-  const paidBtnHtml = `<div class="w-full"><button type="button" onclick="confirmPaid()" id="btnPaidConfirm" class="w-full bg-green-600 hover:bg-green-700 text-white font-black py-3.5 md:py-4 rounded-xl text-sm uppercase transition shadow-md flex justify-center items-center btn-heartbeat"><i class="fas fa-check-circle mr-2"></i>${l.btn_paid}</button></div>`;
-  const memo = (cls, extra) => `<div class="highlight-copy w-full py-4 px-3 rounded-xl text-center cursor-pointer" onclick="copyText('${dispId}')"><span class="block text-[11px] font-black mb-2 uppercase text-[#854d0e] dark:text-indigo-200">${l.copy_memo}</span><strong class="block w-full bg-white dark:bg-black font-mono ${cls} py-3 rounded-xl shadow-inner border-2 border-yellow-400 dark:border-indigo-500 text-[#854d0e] dark:text-indigo-100 flex items-center justify-center gap-2">${dispId} <i class="far fa-copy opacity-50"></i></strong><p class="text-[10px] mt-2 italic font-bold opacity-80 ${extra} text-[#854d0e] dark:text-indigo-300">${extra ? l.input_manual : l.click_copy}</p></div>`;
+  const dlLabel = esc(t('download_qr', lang));
+  const dlBtnHtml = `<button type="button" onclick="downloadPaymentCard()" title="${dlLabel}" aria-label="${dlLabel}" class="export-ignore absolute top-4 left-4 md:top-5 md:left-5 z-10 w-9 h-9 flex items-center justify-center rounded-xl bg-slate-100/90 hover:bg-slate-200 text-slate-500 hover:text-indigo-600 dark:bg-white/10 dark:hover:bg-white/20 dark:text-slate-300 dark:hover:text-white transition-all duration-200 active:scale-90 shadow-sm"><svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3" /></svg></button>`;
+  const decisionText = currentSubDecision === 'KEEP_EXISTING' ? t('pay_link_keep', lang) : t('pay_link_new', lang);
+  const decisionBadgeHtml = currentSubDecision ? `<div class="flex-1 flex items-center justify-center py-4 w-full"><div class="w-fit mx-auto py-2 px-3.5 rounded-xl bg-[#eef2ff] dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/40 text-center text-xs font-bold text-slate-600 dark:text-slate-300 inline-flex items-center justify-center gap-1.5 shadow-xs"><i class="fas fa-info-circle text-[#6366f1]" aria-hidden="true"></i>${esc(t('pay_link_mode_label', lang))} <span class="text-[#4f46e5] dark:text-indigo-400 font-extrabold">${esc(decisionText)}</span></div></div>` : '<div class="flex-1 min-h-[16px]"></div>';
+  const paidBtnHtml = `<div class="w-full"><button type="button" onclick="confirmPaid()" id="btnPaidConfirm" class="w-full bg-green-600 hover:bg-green-700 text-white font-black py-3.5 md:py-4 rounded-xl text-sm uppercase transition shadow-md flex justify-center items-center btn-heartbeat"><i class="fas fa-check-circle mr-2" aria-hidden="true"></i>${esc(t('btn_paid', lang))}</button></div>`;
+  const memo = (cls, extra) => `<div class="highlight-copy w-full py-4 px-3 rounded-xl text-center cursor-pointer" onclick="copyText('${dispId}')"><span class="block text-[11px] font-black mb-2 uppercase text-[#854d0e] dark:text-indigo-200">${esc(t('copy_memo', lang))}</span><strong class="block w-full bg-white dark:bg-black font-mono ${cls} py-3 rounded-xl shadow-inner border-2 border-yellow-400 dark:border-indigo-500 text-[#854d0e] dark:text-indigo-100 flex items-center justify-center gap-2">${dispId} <i class="far fa-copy opacity-50"></i></strong><p class="text-[10px] mt-2 italic font-bold opacity-80 ${extra} text-[#854d0e] dark:text-indigo-300">${esc(extra ? t('input_manual', lang) : t('click_copy', lang))}</p></div>`;
 
   if (m === 'bank') {
     const isLocalHost = typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1)$/i.test(location.hostname || '');
@@ -3923,13 +3616,12 @@ function renderPaymentBox() {
     const prodProxyQr = `https://vpntrinhhg3.pages.dev/api/vietqr-image?amount=${currentTotalVnd}&addInfo=${encodeURIComponent(dispId)}`;
     const directFallbackQr = `https://img.vietqr.io/image/mbbank-0917678211-compact.png?amount=${currentTotalVnd}&addInfo=${encodeURIComponent(dispId)}&accountName=${encodeURIComponent('TRINH THI XUAN HUONG')}`;
     const vietQrSrc = isLocalHost ? prodProxyQr : sameOriginQr;
-    col.innerHTML = `${dlBtnHtml}<div class="text-center w-full flex flex-col flex-1 h-full"><div id="paymentExportArea" class="w-full"><div class="vietqr-frame bg-indigo-50 p-2 rounded-2xl inline-block mb-4 border border-indigo-100 shadow-sm"><img id="paymentQrImg" src="${vietQrSrc}" crossorigin="anonymous" data-fallback-src="${directFallbackQr}" onerror="if(!this.dataset.fbTried){this.dataset.fbTried='1';this.src=this.dataset.fallbackSrc;}" class="w-40 h-40 md:w-52 md:h-52 rounded-xl mx-auto object-contain bg-white mix-blend-multiply dark:mix-blend-normal"></div><div class="text-left text-xs space-y-2 mb-4 w-full"><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${l.bank_owner}</span><strong class="dark:text-white">TRINH THI XUAN HUONG</strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${l.bank_name}</span><strong class="dark:text-white">MB BANK</strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${l.bank_num}</span><strong class="text-indigo-600 dark:text-indigo-300 cursor-pointer" onclick="copyText('0917678211')">0917678211 <i class="far fa-copy ml-1"></i></strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${l.copy_amount}</span><strong class="text-red-500 dark:text-red-400 font-black text-base">${fp}</strong></div></div>${memo('text-2xl md:text-3xl', '')}</div>${decisionBadgeHtml}${paidBtnHtml}</div>`;
+    col.innerHTML = `${dlBtnHtml}<div class="text-center w-full flex flex-col flex-1 h-full"><div id="paymentExportArea" class="w-full"><div class="vietqr-frame bg-indigo-50 p-2 rounded-2xl inline-block mb-4 border border-indigo-100 shadow-sm"><img id="paymentQrImg" src="${vietQrSrc}" crossorigin="anonymous" data-fallback-src="${directFallbackQr}" onerror="if(!this.dataset.fbTried){this.dataset.fbTried='1';this.src=this.dataset.fallbackSrc;}" class="w-40 h-40 md:w-52 md:h-52 rounded-xl mx-auto object-contain bg-white mix-blend-multiply dark:mix-blend-normal"></div><div class="text-left text-xs space-y-2 mb-4 w-full"><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('bank_owner', lang))}</span><strong class="dark:text-white">TRINH THI XUAN HUONG</strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('bank_name', lang))}</span><strong class="dark:text-white">MB BANK</strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('bank_num', lang))}</span><strong class="text-indigo-600 dark:text-indigo-300 cursor-pointer" onclick="copyText('0917678211')">0917678211 <i class="far fa-copy ml-1"></i></strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('copy_amount', lang))}</span><strong class="text-red-500 dark:text-red-400 font-black text-base">${fp}</strong></div></div>${memo('text-2xl md:text-3xl', '')}</div>${decisionBadgeHtml}${paidBtnHtml}</div>`;
   } else {
     const ali = m === 'alipay';
     const staticQrSrc = ali ? '/assets/qr/alipay.jpg' : '/assets/qr/weixin.jpg';
-    col.innerHTML = `${dlBtnHtml}<div class="text-center w-full flex flex-col flex-1 h-full"><div id="paymentExportArea" class="w-full"><div class="bg-slate-50 dark:bg-white p-2 rounded-xl inline-block mb-4 border border-slate-100 dark:border-indigo-500/40 shadow-sm"><img id="paymentQrImg" src="${staticQrSrc}" class="w-44 md:w-52 max-w-full h-auto mx-auto rounded-lg object-contain mix-blend-multiply dark:mix-blend-normal"></div><div class="text-left text-xs space-y-2 mb-4 w-full"><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${l.bank_owner}</span><strong class="dark:text-white">TRINH THI XUAN HUONG</strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${l.copy_amount}</span><strong class="text-red-500 dark:text-red-400 font-black text-base">${fp}</strong></div></div>${memo('text-2xl', 'uppercase')}</div>${decisionBadgeHtml}${paidBtnHtml}</div>`;
+    col.innerHTML = `${dlBtnHtml}<div class="text-center w-full flex flex-col flex-1 h-full"><div id="paymentExportArea" class="w-full"><div class="bg-slate-50 dark:bg-white p-2 rounded-xl inline-block mb-4 border border-slate-100 dark:border-indigo-500/40 shadow-sm"><img id="paymentQrImg" src="${staticQrSrc}" class="w-44 md:w-52 max-w-full h-auto mx-auto rounded-lg object-contain mix-blend-multiply dark:mix-blend-normal"></div><div class="text-left text-xs space-y-2 mb-4 w-full"><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('bank_owner', lang))}</span><strong class="dark:text-white">TRINH THI XUAN HUONG</strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('copy_amount', lang))}</span><strong class="text-red-500 dark:text-red-400 font-black text-base">${fp}</strong></div></div>${memo('text-2xl', 'uppercase')}</div>${decisionBadgeHtml}${paidBtnHtml}</div>`;
   }
-  if (lang !== 'vi' && typeof walkTr === 'function') walkTr(col);
 
   invalidatePaymentCardCache();
   const nextKey = getPaymentCardCacheKey();
@@ -3943,13 +3635,13 @@ function renderPaymentBox() {
 async function downloadPaymentCard() {
   const exportArea = document.getElementById('paymentExportArea');
   if (!exportArea) {
-    showToast('Chưa có thẻ thanh toán để tải ảnh!', 'error');
+    showToast(t('pay_card_no_card', lang), 'error');
     return;
   }
   const dispId = isUpgradeMode ? (oCache?.id || '') : (currentOrderId || '');
   const qrImg = exportArea.querySelector('#paymentQrImg');
   if (!qrImg || !qrImg.src) {
-    showToast('Chưa có mã QR để tải ảnh!', 'error');
+    showToast(t('pay_card_no_qr', lang), 'error');
     return;
   }
 
@@ -3963,7 +3655,7 @@ async function downloadPaymentCard() {
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    showToast('Đã tải ảnh thanh toán thành công!', 'ok');
+    showToast(t('pay_card_saved', lang), 'ok');
   };
 
   if (paymentCardCache.key === currentKey && paymentCardCache.blobUrl) {
@@ -3971,7 +3663,7 @@ async function downloadPaymentCard() {
     return;
   }
 
-  showToast('Đang tạo ảnh thanh toán...', 'info');
+  showToast(t('pay_card_creating', lang), 'info');
 
   try {
     let url = null;
@@ -3988,7 +3680,7 @@ async function downloadPaymentCard() {
     }
   } catch (err) {
     console.error('Lỗi xuất ảnh thanh toán:', err);
-    showToast('Không thể xuất ảnh tự động. Vui lòng chụp màn hình hoặc lưu ảnh QR!', 'error');
+    showToast(t('pay_card_export_err', lang), 'error');
   }
 }
 
@@ -4051,10 +3743,12 @@ function lockSubDecisionUI(selectedVal, reasonNotice = '', lockMode = 'all') {
     noticeEl.className = 'text-[11px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/30 p-2 rounded-lg border border-indigo-200 dark:border-indigo-900/40 mt-2 flex items-center justify-between gap-1.5';
     $('subLinkLifecycleWrap')?.appendChild(noticeEl);
   }
-  const retryBtnHtml = emailLookupState === 'error' ? `<button type="button" onclick="retryEmailCheck()" class="shrink-0 underline text-xs font-bold text-rose-600 dark:text-rose-400 hover:opacity-80">Thử lại</button>` : '';
+  const msgKey = reasonNotice && Object.prototype.hasOwnProperty.call(DICT.vi, reasonNotice) ? reasonNotice : '';
+  const msgText = msgKey ? t(msgKey, lang) : reasonNotice;
+  const retryBtnHtml = emailLookupState === 'error' ? `<button type="button" onclick="retryEmailCheck()" data-i18n="retry" class="shrink-0 underline text-xs font-bold text-rose-600 dark:text-rose-400 hover:opacity-80">${esc(t('retry', lang))}</button>` : '';
   const iconCls = emailLookupState === 'error' ? 'fa-circle-exclamation text-rose-500' : 'fa-info-circle text-indigo-500';
-  noticeEl.innerHTML = `<div class="flex items-center gap-1.5 flex-1 min-w-0"><i class="fas ${iconCls} shrink-0"></i><span class="break-words">${esc(reasonNotice)}</span></div>${retryBtnHtml}`;
-  noticeEl.classList.toggle('hidden', !reasonNotice);
+  noticeEl.innerHTML = `<div class="flex items-center gap-1.5 flex-1 min-w-0"><i class="fas ${iconCls} shrink-0"></i><span${msgKey ? ` data-i18n="${msgKey}"` : ''} class="break-words">${esc(msgText)}</span></div>${retryBtnHtml}`;
+  noticeEl.classList.toggle('hidden', !msgText);
   clearSubDecisionWarning();
 }
 
@@ -4078,8 +3772,9 @@ function showSubDecisionWarning(msg) {
     valEl.className = 'bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/50 p-3 rounded-xl mt-2 flex items-start gap-2';
     subWrap.appendChild(valEl);
   }
-  const text = msg || (lang === 'vi' ? 'Vui lòng chọn 1 trong 2 phương án (Giữ link cũ hoặc Cấp link mới) trước khi tiếp tục thanh toán.' : 'Please select one of the two options (Keep existing link or Create new link) before continuing.');
-  valEl.innerHTML = `<i class="fas fa-exclamation-triangle text-red-500 mt-0.5 shrink-0"></i><p class="text-[11px] md:text-xs text-red-700 dark:text-red-400 font-bold m-0">${esc(text)}</p>`;
+  const msgKey = msg ? (Object.prototype.hasOwnProperty.call(DICT.vi, msg) ? msg : '') : 'sub_warn_choose_option';
+  const text = msgKey ? t(msgKey, lang) : msg;
+  valEl.innerHTML = `<i class="fas fa-exclamation-triangle text-red-500 mt-0.5 shrink-0"></i><p${msgKey ? ` data-i18n="${msgKey}"` : ''} class="text-[11px] md:text-xs text-red-700 dark:text-red-400 font-bold m-0">${esc(text)}</p>`;
   valEl.classList.remove('hidden');
   subWrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
@@ -4120,7 +3815,7 @@ function populateTargetLinks(links) {
     const opt = document.createElement('option');
     opt.value = l.url;
     const isRef = String(l.url || '').startsWith('ORDER_REF:');
-    const dispLabel = isRef ? `Đơn #${l.orderId || l.url.slice(10)}` : (l.url.length > 40 ? l.url.slice(0, 35) + '...' : l.url);
+    const dispLabel = isRef ? t('sub_order_ref', lang, { id: l.orderId || l.url.slice(10) }) : (l.url.length > 40 ? l.url.slice(0, 35) + '...' : l.url);
     opt.textContent = `${l.name || ('Link ' + (idx + 1))} — ${dispLabel}`;
     sel.appendChild(opt);
   });
@@ -4159,7 +3854,7 @@ async function checkEmailExistingLinks(email) {
     detectedRenewOf = '';
     $('subLinkLifecycleWrap')?.classList.remove('hidden');
     $('multiLinkSelectorWrap')?.classList.add('hidden');
-    lockSubDecisionUI('CREATE_NEW', 'Vui lòng nhập email để hệ thống kiểm tra lịch sử link sub.', 'all');
+    lockSubDecisionUI('CREATE_NEW', 'sub_lock_enter_email', 'all');
     renderPaymentBox();
     return;
   }
@@ -4167,7 +3862,7 @@ async function checkEmailExistingLinks(email) {
   const seq = ++emailLookupSeq;
   emailLookupState = 'checking';
   $('subLinkLifecycleWrap')?.classList.remove('hidden');
-  lockSubDecisionUI('CREATE_NEW', 'Đang kiểm tra lịch sử đơn hàng và link sub của email...', 'all');
+  lockSubDecisionUI('CREATE_NEW', 'sub_lock_checking', 'all');
   renderPaymentBox();
   try {
     const res = await wpost('/api/public/lookup', { q: targetEmail });
@@ -4188,7 +3883,7 @@ async function checkEmailExistingLinks(email) {
         emailLookupState = 'none';
         $('subLinkLifecycleWrap')?.classList.remove('hidden');
         $('multiLinkSelectorWrap')?.classList.add('hidden');
-        lockSubDecisionUI('CREATE_NEW', 'Email mới chưa từng có đơn hàng trên hệ thống. Tự động chọn Cấp link mới.', 'keep_only');
+        lockSubDecisionUI('CREATE_NEW', 'sub_lock_new_email', 'keep_only');
         renderPaymentBox();
         return;
       }
@@ -4215,7 +3910,7 @@ async function checkEmailExistingLinks(email) {
         emailLookupState = 'found';
         $('subLinkLifecycleWrap')?.classList.remove('hidden');
         $('multiLinkSelectorWrap')?.classList.add('hidden');
-        lockSubDecisionUI('CREATE_NEW', 'Email có nhiều gói cước đang hoạt động cùng lúc. Hệ thống tự động cấp link mới độc lập.', 'all');
+        lockSubDecisionUI('CREATE_NEW', 'sub_lock_multi_active', 'all');
         renderPaymentBox();
         return;
       } else if (activeCount === 1) {
@@ -4233,7 +3928,7 @@ async function checkEmailExistingLinks(email) {
         } else {
           // Trường hợp B: Có 1 đơn đang hoạt động nhưng website hiện tại CHƯA có Link Sub -> Mặc định CREATE_NEW, khóa riêng KEEP_EXISTING
           $('multiLinkSelectorWrap')?.classList.add('hidden');
-          lockSubDecisionUI('CREATE_NEW', 'Website hiện tại chưa có Link Sub cũ để giữ. Tự động chọn Cấp link mới.', 'keep_only');
+          lockSubDecisionUI('CREATE_NEW', 'sub_lock_no_old_link', 'keep_only');
           renderPaymentBox();
           return;
         }
@@ -4245,7 +3940,7 @@ async function checkEmailExistingLinks(email) {
         emailLookupState = 'found';
         $('subLinkLifecycleWrap')?.classList.remove('hidden');
         $('multiLinkSelectorWrap')?.classList.add('hidden');
-        lockSubDecisionUI('CREATE_NEW', 'Email chưa có gói cước còn hạn. Không có link cũ để giữ.', 'keep_only');
+        lockSubDecisionUI('CREATE_NEW', 'sub_lock_expired_email', 'keep_only');
         renderPaymentBox();
         return;
       }
@@ -4258,7 +3953,7 @@ async function checkEmailExistingLinks(email) {
       emailLookupState = 'none';
       $('subLinkLifecycleWrap')?.classList.remove('hidden');
       $('multiLinkSelectorWrap')?.classList.add('hidden');
-      lockSubDecisionUI('CREATE_NEW', 'Email mới chưa từng có đơn hàng trên hệ thống. Tự động chọn Cấp link mới.', 'keep_only');
+      lockSubDecisionUI('CREATE_NEW', 'sub_lock_new_email', 'keep_only');
       renderPaymentBox();
       return;
     }
@@ -4269,7 +3964,7 @@ async function checkEmailExistingLinks(email) {
     emailLookupState = 'error';
     $('subLinkLifecycleWrap')?.classList.remove('hidden');
     $('multiLinkSelectorWrap')?.classList.add('hidden');
-    lockSubDecisionUI('', 'Không thể xác minh lịch sử đơn hàng và Link Sub của email này. Hai lựa chọn đang khóa để tránh cấp nhầm link.', 'all');
+    lockSubDecisionUI('', 'sub_lock_lookup_err', 'all');
     renderPaymentBox();
   } catch (e) {
     if (seq !== emailLookupSeq) return;
@@ -4278,7 +3973,7 @@ async function checkEmailExistingLinks(email) {
     emailLookupState = 'error';
     $('subLinkLifecycleWrap')?.classList.remove('hidden');
     $('multiLinkSelectorWrap')?.classList.add('hidden');
-    lockSubDecisionUI('', 'Không thể xác minh lịch sử đơn hàng và Link Sub của email này. Hai lựa chọn đang khóa để tránh cấp nhầm link.', 'all');
+    lockSubDecisionUI('', 'sub_lock_lookup_err', 'all');
     renderPaymentBox();
   }
 }
@@ -4296,11 +3991,11 @@ function submitOrder(e) {
   if (!currentPackage) return;
 
   if (emailLookupState === 'checking') {
-    showToast(lang === 'vi' ? 'Đang kiểm tra lịch sử link của email, vui lòng đợi trong giây lát...' : 'Checking email link history, please wait a moment...', 'warn');
+    showToast(t('sub_checking_history', lang), 'warn');
     return;
   }
   if (emailLookupState === 'error') {
-    showToast(lang === 'vi' ? 'Không thể kiểm tra lịch sử email. Vui lòng bấm Thử lại để đảm bảo không bị cấp nhầm link!' : 'Cannot verify email link history. Please click Retry!', 'error');
+    showToast(t('sub_history_err_retry', lang), 'error');
     return;
   }
 
@@ -4309,21 +4004,21 @@ function submitOrder(e) {
   if (isSubWrapVisible) {
     const checkedRadio = document.querySelector('input[name="subLinkDecisionRadio"]:checked');
     if (!checkedRadio || !checkedRadio.value) {
-      showToast(lang === 'vi' ? 'Vui lòng chọn Giữ link cũ hoặc Cấp link mới trước khi thanh toán!' : 'Please select Keep existing link or Create new link before paying!', 'error');
+      showToast(t('sub_choose_before_pay', lang), 'error');
       showSubDecisionWarning();
       return;
     }
     currentSubDecision = checkedRadio.value;
     clearSubDecisionWarning();
     if (currentSubDecision === 'KEEP_EXISTING' && existingCustomerLinks.length === 0) {
-      showToast(lang === 'vi' ? 'Website hiện tại chưa có Link Sub cũ để giữ. Vui lòng chọn Cấp link mới!' : 'No existing subscription link found. Please choose Create new link!', 'error');
-      showSubDecisionWarning('Website hiện tại chưa có Link Sub cũ để giữ. Vui lòng chọn Cấp link mới.');
+      showToast(t('sub_no_old_choose_new', lang), 'error');
+      showSubDecisionWarning('sub_warn_no_old_link');
       return;
     }
     if (currentSubDecision === 'KEEP_EXISTING' && existingCustomerLinks.length > 1) {
       const targetSel = $('targetLinkSubSelect');
       if (!targetSel || !targetSel.value) {
-        showToast(lang === 'vi' ? 'Vui lòng chọn link sub cần giữ từ danh sách!' : 'Please select the subscription link to keep!', 'error');
+        showToast(t('sub_select_keep_list', lang), 'error');
         $('multiLinkSelectorWrap')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         return;
       }
@@ -4343,22 +4038,21 @@ function submitOrder(e) {
 async function confirmPaid() {
   const btn = $('btnPaidConfirm');
   if (!btn || btn.disabled) return;
-  const l = i18n[lang];
 
   if (!isUpgradeMode && !isRenewMode) {
     const emVal = ($('cusEmail')?.value || '').trim();
     if (!emVal || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emVal)) {
-      showToast(lang === 'vi' ? 'Vui lòng nhập Email hợp lệ trước khi thanh toán!' : 'Please enter a valid email before paying!', 'error');
+      showToast(t('enter_valid_email_pay', lang), 'error');
       $('cusEmail')?.focus();
       $('emailBlock')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
     if (emailLookupState === 'checking') {
-      showToast(lang === 'vi' ? 'Đang kiểm tra lịch sử link của email, vui lòng đợi trong giây lát...' : 'Checking email link history, please wait...', 'warn');
+      showToast(t('sub_checking_history', lang), 'warn');
       return;
     }
     if (emailLookupState === 'error') {
-      showToast(lang === 'vi' ? 'Không thể kiểm tra lịch sử email. Vui lòng bấm Thử lại!' : 'Cannot verify email history. Please click Retry!', 'error');
+      showToast(t('sub_history_err_retry', lang), 'error');
       $('subLinkLifecycleWrap')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
@@ -4371,20 +4065,20 @@ async function confirmPaid() {
 
   if (isSubWrapVisible) {
     if (!decision || (decision !== 'KEEP_EXISTING' && decision !== 'CREATE_NEW')) {
-      showToast(lang === 'vi' ? 'Vui lòng chọn Giữ link cũ hoặc Cấp link mới trước khi thanh toán!' : 'Please select Keep existing link or Create new link before paying!', 'error');
+      showToast(t('sub_choose_before_pay', lang), 'error');
       showSubDecisionWarning();
       return;
     }
     clearSubDecisionWarning();
     if (decision === 'KEEP_EXISTING' && existingCustomerLinks.length === 0) {
-      showToast(lang === 'vi' ? 'Website hiện tại chưa có Link Sub cũ để giữ. Vui lòng chọn Cấp link mới!' : 'No existing subscription link found. Please choose Create new link!', 'error');
-      showSubDecisionWarning('Website hiện tại chưa có Link Sub cũ để giữ. Vui lòng chọn Cấp link mới.');
+      showToast(t('sub_no_old_choose_new', lang), 'error');
+      showSubDecisionWarning('sub_warn_no_old_link');
       return;
     }
     if (decision === 'KEEP_EXISTING' && existingCustomerLinks.length > 1) {
       const targetSel = $('targetLinkSubSelect');
       if (!targetSel || !targetSel.value) {
-        showToast(lang === 'vi' ? 'Vui lòng chọn link sub cần giữ từ danh sách!' : 'Please select the subscription link to keep!', 'error');
+        showToast(t('sub_select_keep_list', lang), 'error');
         $('multiLinkSelectorWrap')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         return;
       }
@@ -4398,7 +4092,7 @@ async function confirmPaid() {
   const effectiveRenewOf = (isRenewMode && oCache && oCache.id) ? oCache.id : undefined;
 
   const orig = btn.innerHTML;
-  btn.innerHTML = `<i class="fas fa-spinner fa-spin mr-2"></i>${l.sending}`;
+  btn.innerHTML = `<i class="fas fa-spinner fa-spin mr-2" aria-hidden="true"></i>${esc(t('sending', lang))}`;
   btn.disabled = true;
   const mn = $('payMethod').value, mname = mn === 'bank' ? 'Ngân hàng VN' : mn === 'alipay' ? 'Alipay' : 'Weixin';
 
@@ -4425,14 +4119,14 @@ async function confirmPaid() {
     couponCode: currentAppliedCoupon ? currentAppliedCoupon.code : undefined
   });
   if (!res || !res.ok) {
-    showToast((res && res.data && res.data.error) || l.req_err, 'error');
+    showToast(resolveApiError(res, lang, 'req_err'), 'error');
     btn.innerHTML = orig;
     btn.disabled = false;
     return;
   }
   const o = res.data.order;
   const wasInActiveSuccessPortal = !isUpgradeMode && oCache && normSt(oCache.status) === 'success' && $('view-portal')?.classList.contains('active');
-  showToast(lang === 'vi' ? `Đã ghi nhận đơn hàng #${o.id}! Vui lòng lưu lại Mã đơn hàng này.` : `Order #${o.id} recorded!`);
+  showToast(t('order_recorded_toast', lang, { id: o.id }));
   $('checkoutSection').classList.add('hidden');
   $('orderForm').reset();
   if ($('needSupport')) $('needSupport').checked = true;
@@ -4446,7 +4140,7 @@ async function confirmPaid() {
   detectedRenewOf = '';
   existingCustomerLinks = [];
   emailLookupState = 'idle';
-  if ($('subLinkLifecycleWrap')) lockSubDecisionUI('CREATE_NEW', 'Vui lòng nhập email để hệ thống kiểm tra lịch sử link sub.');
+  if ($('subLinkLifecycleWrap')) lockSubDecisionUI('CREATE_NEW', 'sub_lock_enter_email');
   if (wasInActiveSuccessPortal) {
     btn.innerHTML = orig;
     btn.disabled = false;
@@ -4467,10 +4161,6 @@ async function confirmPaid() {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-function maskLink(v) {
-  return v;
-}
-
 function ensurePortalStatusDom() {
   if (typeof document === 'undefined') return;
   const mount = $('portalStatusMount');
@@ -4479,64 +4169,64 @@ function ensurePortalStatusDom() {
     <div id="portalContentPending" class="hidden bg-gradient-to-br from-indigo-50 via-white to-purple-50 dark:from-[#1E293B] dark:via-[#1E293B] dark:to-[#1E293B] border border-indigo-200 dark:border-indigo-500/50 p-5 md:p-7 rounded-2xl flex flex-col items-center text-center mb-5 shadow-sm dark:shadow-[0_0_15px_rgba(99,102,241,0.15)]">
       <div id="pendingActiveState" class="w-full">
         <div class="loader-ring"><i class="fas fa-shield-halved"></i></div>
-        <h4 id="pendingTitleUI" class="font-extrabold text-indigo-800 dark:text-indigo-400 text-sm md:text-lg uppercase">Đang kiểm tra giao dịch...</h4>
+        <h4 id="pendingTitleUI" class="font-extrabold text-indigo-800 dark:text-indigo-400 text-sm md:text-lg uppercase" data-i18n="checking_tx">${esc(t('checking_tx', lang))}</h4>
         <div class="countdown-wrap my-4">
           <span id="countdownTimer" class="font-mono text-4xl md:text-6xl font-black text-indigo-600 dark:text-indigo-400 bg-white dark:bg-slate-900 px-6 py-2 md:py-3 rounded-2xl shadow-inner border-2 border-indigo-100 dark:border-slate-700">05:00</span>
           <div class="w-full max-w-xs mx-auto h-2 bg-indigo-100 dark:bg-slate-700 rounded-full overflow-hidden mt-3 mb-3">
             <div id="pendingBar" class="h-full bg-gradient-to-r from-indigo-500 to-purple-500 rounded-full transition-all duration-1000" style="width:100%"></div>
           </div>
         </div>
-        <p id="pendingWaitText" class="text-indigo-700 dark:text-indigo-300 text-sm md:text-base font-bold mb-1">Hệ thống xử lý tự động, vui lòng đợi trong ít phút.</p>
+        <p id="pendingWaitText" class="text-indigo-700 dark:text-indigo-300 text-sm md:text-base font-bold mb-1" data-i18n="pending_wait">${esc(t('pending_wait', lang))}</p>
         <div class="dots text-indigo-400 dark:text-indigo-500 text-xl leading-none"><span>•</span><span>•</span><span>•</span></div>
       </div>
       <div id="pendingTimeoutState" class="hidden w-full mb-2">
         <div class="flex flex-col items-center">
           <div class="relative w-16 h-16 flex items-center justify-center rounded-full bg-orange-100 dark:bg-orange-900/30 border-4 border-white dark:border-slate-800 shadow-sm mb-4 mx-auto"><i class="fas fa-clock-rotate-left text-3xl text-orange-500 dark:text-orange-400"></i> <span class="absolute -top-1 -right-1 flex h-4 w-4"> <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75"></span> <span class="relative inline-flex rounded-full h-4 w-4 bg-orange-500 border-2 border-white dark:border-slate-800"></span> </span></div>
-          <h4 id="pendingTimeoutTitle" class="font-extrabold text-orange-700 dark:text-orange-400 text-sm md:text-lg uppercase">Chưa nhận được thanh toán</h4>
-          <p id="pendingTimeoutDesc" class="text-orange-600 dark:text-orange-300 text-sm md:text-base font-bold mt-1 mb-4">Đã quá thời gian tự động duyệt. Bạn đã chuyển khoản chưa?</p>
+          <h4 id="pendingTimeoutTitle" class="font-extrabold text-orange-700 dark:text-orange-400 text-sm md:text-lg uppercase" data-i18n="pending_timeout">${esc(t('pending_timeout', lang))}</h4>
+          <p id="pendingTimeoutDesc" class="text-orange-600 dark:text-orange-300 text-sm md:text-base font-bold mt-1 mb-4" data-i18n="pending_timeout_desc">${esc(t('pending_timeout_desc', lang))}</p>
           <div class="w-full max-w-md mx-auto bg-white/80 dark:bg-black border border-orange-200 dark:border-orange-500/50 rounded-2xl px-4 py-3 shadow-sm text-left">
             <div class="flex items-start gap-3">
               <i class="fas fa-circle-info text-orange-400 mt-0.5"></i>
-              <p class="text-orange-800 dark:text-orange-300 text-xs md:text-sm font-medium">Nếu bạn đã chuyển khoản, hệ thống có thể đang xử lý chậm. Vui lòng gửi biên lai cho Admin để được duyệt tay nhanh chóng.</p>
+              <p class="text-orange-800 dark:text-orange-300 text-xs md:text-sm font-medium" data-i18n="pending_timeout_hint">${esc(t('pending_timeout_hint', lang))}</p>
             </div>
           </div>
         </div>
       </div>
       <div class="w-full flex flex-col items-center mt-3 border-t border-indigo-100 dark:border-slate-700 pt-4">
-        <p id="pendingSupportText" class="text-slate-500 dark:text-slate-400 text-[11px] md:text-sm mb-3 font-medium px-4">Cần hỗ trợ? Hãy nhắn cho Admin.</p>
-        <a href="https://zalo.me/0917678211" target="_blank" id="pendingZaloBtn" class="mx-auto bg-[#0068ff]/85 dark:bg-[#0068ff]/30 text-white dark:text-[#66a3ff] font-bold py-3 px-8 rounded-xl flex items-center justify-center gap-2 text-sm w-fit hover:scale-105 transition shadow-md"> <i class="fas fa-comment-dots text-lg"></i><span id="pendingZaloBtnTxt">Nhắn Zalo Admin</span> </a>
+        <p id="pendingSupportText" class="text-slate-500 dark:text-slate-400 text-[11px] md:text-sm mb-3 font-medium px-4" data-i18n="pending_support_text">${esc(t('pending_support_text', lang))}</p>
+        <a href="https://zalo.me/0917678211" target="_blank" id="pendingZaloBtn" class="mx-auto bg-[#0068ff]/85 dark:bg-[#0068ff]/30 text-white dark:text-[#66a3ff] font-bold py-3 px-8 rounded-xl flex items-center justify-center gap-2 text-sm w-fit hover:scale-105 transition shadow-md"> <i class="fas fa-comment-dots text-lg"></i><span id="pendingZaloBtnTxt" data-i18n="pending_zalo_btn">${esc(t('pending_zalo_btn', lang))}</span> </a>
       </div>
     </div>
     <div id="portalContentManual" class="hidden bg-gradient-to-br from-amber-50 via-white to-orange-50 dark:from-black dark:via-black dark:to-black border border-amber-200 dark:border-amber-500/80 p-6 md:p-8 rounded-3xl flex flex-col items-center text-center mb-6 shadow-sm dark:shadow-[0_0_15px_rgba(245,158,11,0.2)]">
       <div class="loader-ring amber"><i class="fas fa-hourglass-half"></i></div>
-      <h4 class="font-extrabold text-amber-800 dark:text-amber-400 text-sm md:text-lg uppercase" data-i18n="pending_manual_title">Đơn hàng đang chờ Admin duyệt</h4>
-      <p class="text-amber-700 dark:text-amber-300 text-xs md:text-sm font-bold mt-1 mb-4 max-w-md" data-i18n="pending_manual_desc">Vui lòng nhắn tin cho Admin cùng với biên lai để được kích hoạt sớm nhất.</p>
+      <h4 class="font-extrabold text-amber-800 dark:text-amber-400 text-sm md:text-lg uppercase" data-i18n="pending_manual_title">${esc(t('pending_manual_title', lang))}</h4>
+      <p class="text-amber-700 dark:text-amber-300 text-xs md:text-sm font-bold mt-1 mb-4 max-w-md" data-i18n="pending_manual_desc">${esc(t('pending_manual_desc', lang))}</p>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full max-w-2xl mb-5">
-        <div class="flex items-center gap-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-amber-800 dark:text-amber-400 text-left"><b class="bg-amber-500 text-white w-[22px] h-[22px] rounded-full flex items-center justify-center shrink-0">1</b><span>Gửi biên lai cho Admin</span></div>
-        <div class="flex items-center gap-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-amber-800 dark:text-amber-400 text-left"><b class="bg-amber-500 text-white w-[22px] h-[22px] rounded-full flex items-center justify-center shrink-0">2</b><span>Admin kiểm tra & duyệt</span></div>
-        <div class="flex items-center gap-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-amber-800 dark:text-amber-400 text-left"><b class="bg-amber-500 text-white w-[22px] h-[22px] rounded-full flex items-center justify-center shrink-0">3</b><span>Nhận link, tự cập nhật</span></div>
+        <div class="flex items-center gap-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-amber-800 dark:text-amber-400 text-left"><b class="bg-amber-500 text-white w-[22px] h-[22px] rounded-full flex items-center justify-center shrink-0">1</b><span data-i18n="manual_step_1">${esc(t('manual_step_1', lang))}</span></div>
+        <div class="flex items-center gap-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-amber-800 dark:text-amber-400 text-left"><b class="bg-amber-500 text-white w-[22px] h-[22px] rounded-full flex items-center justify-center shrink-0">2</b><span data-i18n="manual_step_2">${esc(t('manual_step_2', lang))}</span></div>
+        <div class="flex items-center gap-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-amber-800 dark:text-amber-400 text-left"><b class="bg-amber-500 text-white w-[22px] h-[22px] rounded-full flex items-center justify-center shrink-0">3</b><span data-i18n="manual_step_3">${esc(t('manual_step_3', lang))}</span></div>
       </div>
       <div class="flex gap-3 flex-wrap justify-center"><a href="https://zalo.me/0917678211" target="_blank" class="bg-[#0068ff]/85 dark:bg-[#0068ff]/30 text-white dark:text-[#66a3ff] font-bold py-2.5 px-6 rounded-xl flex items-center gap-2 text-sm shadow-md hover:scale-105 transition"><i class="fas fa-comment-dots"></i> Zalo Admin</a> <button type="button" onclick="openWechatModal()" class="bg-[#07C160]/85 dark:bg-[#07C160]/30 text-white dark:text-[#20d877] font-bold py-2.5 px-6 rounded-xl flex items-center gap-2 text-sm shadow-md hover:scale-105 transition"><i class="fab fa-weixin"></i> WeChat</button></div>
     </div>
     <div id="portalContentFailed" class="hidden relative overflow-hidden bg-gradient-to-br from-red-100 via-rose-50 to-red-100 dark:from-red-900/60 dark:via-red-800/40 dark:to-rose-900/60 border border-red-200 dark:border-red-500 p-6 md:p-8 rounded-3xl flex flex-col items-center text-center mb-6 shadow-lg dark:shadow-[0_0_20px_rgba(239,68,68,0.3)]">
       <div class="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-red-500 to-rose-500"></div>
       <div class="relative w-20 h-20 flex items-center justify-center rounded-2xl bg-white dark:bg-slate-800 border border-red-200 dark:border-red-900/50 shadow-md mb-5 mx-auto transform rotate-3 hover:rotate-0 transition-transform duration-300"><i class="fas fa-file-circle-xmark text-4xl text-red-500"></i> <span class="absolute -top-2 -right-2 flex h-5 w-5"> <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span> <span class="relative inline-flex rounded-full h-5 w-5 bg-red-500 border-2 border-white dark:border-slate-800 items-center justify-center shadow-sm"> <i class="fas fa-exclamation text-[10px] text-white"></i> </span> </span></div>
-      <h4 class="font-black text-red-800 dark:text-red-400 text-base md:text-xl uppercase tracking-wide" data-i18n="failed_title">Giao dịch bị từ chối</h4>
-      <p class="text-red-600 dark:text-red-400 text-sm md:text-base font-semibold mt-1 mb-5">Hệ thống không thể xác minh thanh toán của bạn.</p>
+      <h4 class="font-black text-red-800 dark:text-red-400 text-base md:text-xl uppercase tracking-wide" data-i18n="failed_title">${esc(t('failed_title', lang))}</h4>
+      <p class="text-red-600 dark:text-red-400 text-sm md:text-base font-semibold mt-1 mb-5" data-i18n="failed_subtitle">${esc(t('failed_subtitle', lang))}</p>
       <div class="w-full max-w-sm mx-auto bg-white dark:bg-slate-900 border-2 border-red-100 dark:border-red-900/50 rounded-2xl p-5 shadow-inner mb-6 text-left relative mt-2">
-        <div class="absolute -top-3.5 left-4 bg-gradient-to-r from-red-500 to-rose-500 text-white text-[11px] font-black uppercase px-3 py-1 rounded-lg shadow-sm tracking-wider flex items-center gap-1.5 border border-white dark:border-slate-900"><i class="fas fa-triangle-exclamation"></i> Lý do</div>
-        <span id="failReasonText" class="font-mono text-slate-700 dark:text-slate-300 font-bold text-sm md:text-base block mt-2 whitespace-normal break-words">Chưa nhận được thanh toán</span>
+        <div class="absolute -top-3.5 left-4 bg-gradient-to-r from-red-500 to-rose-500 text-white text-[11px] font-black uppercase px-3 py-1 rounded-lg shadow-sm tracking-wider flex items-center gap-1.5 border border-white dark:border-slate-900"><i class="fas fa-triangle-exclamation"></i> <span data-i18n="failed_reason_badge">${esc(t('failed_reason_badge', lang))}</span></div>
+        <span id="failReasonText" class="font-mono text-slate-700 dark:text-slate-300 font-bold text-sm md:text-base block mt-2 whitespace-normal break-words" data-i18n="pending_timeout">${esc(t('pending_timeout', lang))}</span>
       </div>
       <div class="w-full flex flex-col items-center mt-2 pt-5 border-t border-red-200/60 dark:border-red-900/30">
-        <p class="text-slate-600 dark:text-slate-400 text-xs md:text-sm mb-4 font-medium px-4">Đừng lo lắng! Hãy nhắn cho Admin kèm ảnh chụp giao dịch để được hỗ trợ kiểm tra tay.</p>
-        <a href="https://zalo.me/0917678211" target="_blank" class="mx-auto bg-gradient-to-r from-[#0068ff] to-[#0055d4] dark:from-[#0068ff]/30 dark:to-[#0055d4]/30 text-white dark:text-[#66a3ff] font-bold py-3.5 px-8 rounded-xl flex items-center justify-center gap-2 text-sm w-fit hover:scale-105 transition-all shadow-lg shadow-blue-500/30 dark:shadow-none"> <i class="fas fa-comment-dots text-lg"></i> Nhắn Zalo Admin ngay </a>
+        <p class="text-slate-600 dark:text-slate-400 text-xs md:text-sm mb-4 font-medium px-4" data-i18n="failed_support_hint">${esc(t('failed_support_hint', lang))}</p>
+        <a href="https://zalo.me/0917678211" target="_blank" class="mx-auto bg-gradient-to-r from-[#0068ff] to-[#0055d4] dark:from-[#0068ff]/30 dark:to-[#0055d4]/30 text-white dark:text-[#66a3ff] font-bold py-3.5 px-8 rounded-xl flex items-center justify-center gap-2 text-sm w-fit hover:scale-105 transition-all shadow-lg shadow-blue-500/30 dark:shadow-none"> <i class="fas fa-comment-dots text-lg"></i> <span data-i18n="failed_zalo_now">${esc(t('failed_zalo_now', lang))}</span> </a>
       </div>
     </div>
     <div id="portalContentLoadError" class="hidden bg-slate-50 dark:bg-[#0a0a0a] border border-slate-200 dark:border-white/10 p-6 md:p-8 rounded-3xl flex flex-col items-center text-center mb-5 shadow-sm">
       <div class="w-14 h-14 rounded-2xl bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 flex items-center justify-center text-2xl mb-3"><i class="fas fa-wifi"></i></div>
-      <h4 id="portalLoadErrorTitle" class="font-extrabold text-slate-800 dark:text-white text-base md:text-lg">Không thể tải thông tin đơn hàng</h4>
-      <p id="portalLoadErrorDesc" class="text-xs md:text-sm text-slate-500 dark:text-slate-400 mt-1 mb-4 max-w-md">Kết nối mạng bị gián đoạn hoặc máy chủ đang bận. Đường dẫn đơn hàng của bạn vẫn được giữ nguyên.</p>
-      <button type="button" onclick="retryPortalOrderLoad()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-6 py-2.5 rounded-xl text-xs md:text-sm shadow-sm transition flex items-center gap-2"> <i class="fas fa-rotate-right"></i><span>Thử lại ngay</span> </button>
+      <h4 id="portalLoadErrorTitle" class="font-extrabold text-slate-800 dark:text-white text-base md:text-lg" data-i18n="portal_load_err_title">${esc(t('portal_load_err_title', lang))}</h4>
+      <p id="portalLoadErrorDesc" class="text-xs md:text-sm text-slate-500 dark:text-slate-400 mt-1 mb-4 max-w-md" data-i18n="portal_load_err_desc">${esc(t('portal_load_err_desc', lang))}</p>
+      <button type="button" onclick="retryPortalOrderLoad()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-6 py-2.5 rounded-xl text-xs md:text-sm shadow-sm transition flex items-center gap-2"> <i class="fas fa-rotate-right"></i><span data-i18n="retry_now">${esc(t('retry_now', lang))}</span> </button>
     </div>
   `;
 }
@@ -4553,11 +4243,11 @@ function ensureNotFoundView() {
   nf.innerHTML = `
     <div class="max-w-xl mx-auto bg-white dark:bg-[#0a0a0a] p-6 md:p-10 rounded-3xl border border-slate-200 dark:border-white/10 shadow-sm text-center space-y-4">
       <div class="w-16 h-16 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto text-3xl font-black">404</div>
-      <h2 id="notFoundHeading" class="text-2xl md:text-3xl font-extrabold text-slate-800 dark:text-white">Không tìm thấy trang</h2>
-      <p class="text-xs md:text-sm text-slate-500 dark:text-slate-400 leading-relaxed">Đường dẫn bạn truy cập không tồn tại hoặc đã được di chuyển. Vui lòng quay lại trang chủ để xem bảng giá gói VPN hoặc tra cứu đơn hàng.</p>
+      <h2 id="notFoundHeading" class="text-2xl md:text-3xl font-extrabold text-slate-800 dark:text-white" data-i18n="notfound_heading">${esc(t('notfound_heading', lang))}</h2>
+      <p class="text-xs md:text-sm text-slate-500 dark:text-slate-400 leading-relaxed" data-i18n="notfound_desc">${esc(t('notfound_desc', lang))}</p>
       <div class="flex flex-wrap items-center justify-center gap-2.5 pt-2">
-        <a href="/" onclick="if(window.router){event.preventDefault();window.router.navigate('/');}" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-5 py-2.5 rounded-xl text-xs md:text-sm transition shadow-sm">Về trang chủ</a>
-        <a href="/portal/guide" onclick="if(window.router){event.preventDefault();window.router.navigate('/portal/guide');}" class="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold px-5 py-2.5 rounded-xl text-xs md:text-sm transition">Xem hướng dẫn</a>
+        <a href="/" onclick="if(window.router){event.preventDefault();window.router.navigate('/');}" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-5 py-2.5 rounded-xl text-xs md:text-sm transition shadow-sm" data-i18n="notfound_home">${esc(t('notfound_home', lang))}</a>
+        <a href="/portal/guide" onclick="if(window.router){event.preventDefault();window.router.navigate('/portal/guide');}" class="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold px-5 py-2.5 rounded-xl text-xs md:text-sm transition" data-i18n="notfound_guides">${esc(t('notfound_guides', lang))}</a>
       </div>
     </div>`;
   main.appendChild(nf);
@@ -4568,7 +4258,6 @@ function updatePortalInfo(o) {
   ensurePortalStatusDom();
   oCache = o;
   skew = (o.serverTime || Date.now()) - Date.now();
-  const L = i18n[lang];
   if (typeof document !== 'undefined') document.documentElement.classList.remove('portal-boot-route');
   ['portalContentPending', 'portalContentManual', 'pendingActiveState', 'pendingTimeoutState', 'portalContentSuccess', 'portalContentFailed', 'portalContentLoadError', 'portalContentLoading'].forEach(id => {
     const el = $(id);
@@ -4583,7 +4272,8 @@ function updatePortalInfo(o) {
   const manual = /alipay|weixin|wechat/i.test(o.method || ''), now = Date.now() + skew;
   if (st === 'failed') {
     $('portalContentFailed').classList.remove('hidden');
-    $('failReasonText').innerText = o.reason || L.admin_rejected;
+    const rText = o.reason === 'Chưa nhận được thanh toán' ? t('pending_timeout', lang) : (o.reason ? trCms(o.reason, lang) : t('admin_rejected', lang));
+    $('failReasonText').innerText = rText;
     return;
   }
   if (st === 'pending') {
@@ -4592,7 +4282,7 @@ function updatePortalInfo(o) {
       return;
     }
     $('portalContentPending').classList.remove('hidden');
-    $('pendingTitleUI').innerText = L.checking_tx;
+    $('pendingTitleUI').innerText = t('checking_tx', lang);
     let orderStartTs = Number(o.createdTs) || 0;
     if (!orderStartTs && o.date) {
       const dParts = String(o.date).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
@@ -4621,24 +4311,25 @@ function updatePortalInfo(o) {
   const up = o.pendingUpgrade;
   const activePendingOrder = pendingChildOrder && normId(pendingChildOrder.id) !== normId(o.id) ? pendingChildOrder : null;
   if (activePendingOrder) {
-    renderPendingStatusBlock(activePendingOrder, now, L, false);
+    renderPendingStatusBlock(activePendingOrder, now, false);
   } else if (up) {
     renderPendingStatusBlock({
       id: o.id,
       status: 'pending',
       method: up.method || o.method,
       createdTs: up.ts
-    }, now, L, true);
+    }, now, true);
   }
   if (o.upgradeStatus === 'success' && o.upgradedAt && now - o.upgradedAt < 864e5) $('upgradeSuccessBadge').classList.remove('hidden');
 }
 
-function renderPendingStatusBlock(targetOrd, now, L, isUpg) {
+function renderPendingStatusBlock(targetOrd, now, isUpg) {
   const manual = /alipay|weixin|wechat/i.test(targetOrd.method || '');
   const st = normSt(targetOrd.status);
   if (st === 'failed') {
     $('portalContentFailed').classList.remove('hidden');
-    $('failReasonText').innerText = targetOrd.reason || L.admin_rejected;
+    const rText = targetOrd.reason === 'Chưa nhận được thanh toán' ? t('pending_timeout', lang) : (targetOrd.reason ? trCms(targetOrd.reason, lang) : t('admin_rejected', lang));
+    $('failReasonText').innerText = rText;
     return;
   }
   if (manual) {
@@ -4646,7 +4337,7 @@ function renderPendingStatusBlock(targetOrd, now, L, isUpg) {
     return;
   }
   $('portalContentPending').classList.remove('hidden');
-  $('pendingTitleUI').innerText = isUpg ? L.checking_upgrade : `${L.checking_tx} (#${targetOrd.id})`;
+  $('pendingTitleUI').innerText = isUpg ? t('checking_upgrade', lang) : `${t('checking_tx', lang)} (#${targetOrd.id})`;
   const startTs = Number(targetOrd.createdTs) || Date.now();
   const end = startTs + 300000;
   if (now >= end) {
@@ -4674,7 +4365,7 @@ async function pollChildOrderLoop() {
         const st = normSt(co.status);
         if (st === 'success') {
           pendingChildOrder = null;
-          showToast(i18n[lang].active + ` #${co.id} ✔`);
+          showToast(t('active', lang) + ` #${co.id} ✔`);
           enterPortal(co, false);
           router.navigate(`/portal/order/${encodeURIComponent(normOrderIdClean(co.id))}`);
           return;
@@ -4693,10 +4384,10 @@ async function pollChildOrderLoop() {
   }
 }
 
-const sc = t => t ? t.charAt(0) + t.slice(1).toLowerCase() : '';
+const sc = txt => txt ? txt.charAt(0) + txt.slice(1).toLowerCase() : '';
 function pkgLine(o) {
   const p = pkgs.find(x => x.id === o.pkgId) || pkgs.find(x => x.vi.name === o.pkgName && x.data === o.pkgData);
-  if (!p) return o.pkgName ? tx(sc(o.pkgName)) : tx('Gói VPN');
+  if (!p) return o.pkgName ? trCms(sc(o.pkgName), lang) : 'VPN';
   const priceStr = (lang === 'en' || lang === 'zh') ? `¥${p.cny || 0}` : `${Number(p.vnd || 0).toLocaleString('en-US')}VND`;
   return `${resolvePkgDisplayName(p, lang)} – ${priceStr}`;
 }
@@ -4745,32 +4436,31 @@ function isPortalOrderExpired(o) {
 }
 
 function fillDashboard(o) {
-  const L = i18n[lang];
   $('displayOrderId').innerText = o.id;
   $('displayEmail').innerText = o.email || '—';
   $('displayPkg').innerText = pkgLine(o);
-  $('displayExp').innerText = o.expDate || L.unknown;
+  $('displayExp').innerText = /vĩnh viễn|lifetime|永久/i.test(o.expDate || '') ? t('lifetime_lbl', lang) : (o.expDate || t('unknown', lang));
   const exp = isPortalOrderExpired(o);
-  $('displayStatus').innerText = exp ? L.expired_lbl : L.active;
+  $('displayStatus').innerText = exp ? t('expired_lbl', lang) : t('active', lang);
   $('displayStatus').className = 'text-[9px] md:text-[10px] font-black px-2 py-0.5 rounded uppercase whitespace-nowrap ' + (exp ? 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400' : 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400');
-  let ut = L.upg_none, uc = 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400';
+  let ut = t('upg_none', lang), uc = 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400';
   if (o.pendingUpgrade) {
-    ut = L.upg_pending;
+    ut = t('upg_pending', lang);
     uc = 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400';
   } else if (o.upgradeStatus === 'failed') {
-    ut = L.upg_failed;
+    ut = t('upg_failed', lang);
     uc = 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400';
   } else if (o.isUpgrade) {
-    ut = L.upg_ok;
+    ut = t('upg_ok', lang);
     uc = 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400';
   }
   $('displayUpgradeStatus').innerText = ut;
   $('displayUpgradeStatus').className = 'text-[9px] md:text-[10px] font-black px-2 py-0.5 rounded uppercase whitespace-nowrap ' + uc;
   let fallbackNoticeHtml = '';
   if (o.fulfillResult === 'fallback_new' || o.fallbackNew) {
-    fallbackNoticeHtml = `<div class="mb-3 p-3 bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-300 dark:border-amber-700/50 rounded-xl text-amber-900 dark:text-amber-200 text-xs font-bold leading-relaxed flex items-start gap-2.5"><i class="fas fa-triangle-exclamation text-amber-500 text-sm mt-0.5 shrink-0"></i><div><div class="font-black text-amber-800 dark:text-amber-300">Thông báo đổi Link Sub:</div><div>Không thể giữ link cũ theo yêu cầu do link cũ đã hết hiệu lực hoặc đã bị xóa. Hệ thống đã tự động cấp link sub mới.</div><div class="mt-1 font-semibold text-rose-600 dark:text-rose-400">👉 Quý khách vui lòng COPY hoặc quét mã QR bên dưới để thêm lại link mới vào ứng dụng VPN để tiếp tục sử dụng.</div></div></div>`;
+    fallbackNoticeHtml = `<div class="mb-3 p-3 bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-300 dark:border-amber-700/50 rounded-xl text-amber-900 dark:text-amber-200 text-xs font-bold leading-relaxed flex items-start gap-2.5"><i class="fas fa-triangle-exclamation text-amber-500 text-sm mt-0.5 shrink-0"></i><div><div class="font-black text-amber-800 dark:text-amber-300">${esc(t('sub_fallback_title', lang))}</div><div>${esc(t('sub_fallback_desc', lang))}</div><div class="mt-1 font-semibold text-rose-600 dark:text-rose-400">${esc(t('sub_fallback_cta', lang))}</div></div></div>`;
   } else if (o.fulfillResult === 'multi_active_new') {
-    fallbackNoticeHtml = `<div class="mb-3 p-2.5 bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/40 rounded-xl text-sky-800 dark:text-sky-300 text-xs font-bold flex items-center gap-2"><i class="fas fa-info-circle text-sky-500"></i><span>Email có nhiều đơn hàng cùng hoạt động. Hệ thống đã cấp một Link Sub mới độc lập.</span></div>`;
+    fallbackNoticeHtml = `<div class="mb-3 p-2.5 bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/40 rounded-xl text-sky-800 dark:text-sky-300 text-xs font-bold flex items-center gap-2"><i class="fas fa-info-circle text-sky-500"></i><span>${esc(t('sub_multi_active_notice', lang))}</span></div>`;
   }
 
   // Khối Link Subscription chuẩn cho cả 3 slot routing (#1, #2, #3)
@@ -4787,7 +4477,7 @@ function fillDashboard(o) {
     <button type="button" id="btnImport${key}${i}" onclick="importToApp('subLink${i}', '${key.toLowerCase()}')" class="group flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-2 py-2.5 px-2 sm:px-3 rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#14161c] hover:border-indigo-300 dark:hover:border-indigo-500/50 hover:bg-slate-50/90 dark:hover:bg-[#1a1d26] shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition active:scale-[0.98]">
       <img src="${logoSrc}" alt="" aria-hidden="true" class="w-6 h-6 sm:w-7 sm:h-7 rounded-lg object-contain shrink-0 pointer-events-none select-none shadow-sm">
       <span class="flex flex-col items-center sm:items-start leading-tight text-center sm:text-left">
-        <span class="text-[10px] font-semibold text-slate-400 dark:text-slate-500">Nhập vào</span>
+        <span class="text-[10px] font-semibold text-slate-400 dark:text-slate-500">${esc(t('import_into_prefix', lang))}</span>
         <span class="text-[11.5px] sm:text-xs font-extrabold text-slate-800 dark:text-slate-100">${name}</span>
       </span>
     </button>
@@ -4799,18 +4489,18 @@ function fillDashboard(o) {
         <div class="relative w-full sm:flex-1 flex items-center overflow-hidden rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0a0a0a]">
           <input type="text" id="subLink${i}" aria-label="Subscription URL #${i}" readonly placeholder="" class="w-full bg-transparent text-green-600 dark:text-green-400 p-2.5 md:p-3 font-mono font-bold text-[10px] md:text-sm outline-none rounded-xl select-none">
           <div id="subBlurOverlay${i}" onclick="copyToClipboard('subLink${i}')" class="hidden absolute inset-0 z-10 flex items-center justify-start pl-3.5 pr-3 bg-white/65 dark:bg-black/65 backdrop-blur-[2px] cursor-not-allowed select-none">
-            <span class="text-amber-800 dark:text-amber-200 font-bold text-[11px] md:text-xs text-left leading-tight">Link này sẽ được admin mở khi website thực hiện bảo trì. Xin cảm ơn!</span>
+            <span class="text-amber-800 dark:text-amber-200 font-bold text-[11px] md:text-xs text-left leading-tight">${esc(t('web3_maintenance', lang))}</span>
           </div>
         </div>
         <div class="flex gap-2 shrink-0 w-full sm:w-auto">
           <button type="button" id="btnCopySub${i}" onclick="copyToClipboard('subLink${i}')" class="flex-1 sm:flex-none sm:w-[105px] bg-green-600 hover:bg-green-700 text-white font-extrabold px-2.5 sm:px-3 py-2 rounded-2xl text-xs md:text-sm transition flex items-center justify-center gap-1.5 z-10 shadow-sm"><i class="fas fa-copy" aria-hidden="true"></i><span>COPY</span></button>
-          <button type="button" id="btnQrSub${i}" onclick="openQrModal('subLink${i}', ${i})" class="flex-1 sm:flex-none sm:w-[105px] bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-2.5 sm:px-3 py-2 rounded-2xl text-xs md:text-sm transition flex items-center justify-center z-10 shadow-sm"><i class="fas fa-qrcode mr-1" aria-hidden="true"></i>LẤY QR</button>
+          <button type="button" id="btnQrSub${i}" onclick="openQrModal('subLink${i}', ${i})" class="flex-1 sm:flex-none sm:w-[105px] bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-2.5 sm:px-3 py-2 rounded-2xl text-xs md:text-sm transition flex items-center justify-center z-10 shadow-sm"><i class="fas fa-qrcode mr-1" aria-hidden="true"></i>${esc(t('btn_qr_get', lang))}</button>
         </div>
       </div>
     ` : `
       <div class="grid grid-cols-2 gap-2 w-full">
         <button type="button" id="btnCopySub${i}" onclick="copyToClipboard('subLink${i}')" class="bg-green-600 hover:bg-green-700 text-white font-extrabold px-3 py-2.5 rounded-2xl text-xs md:text-sm transition flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98]"><i class="fas fa-copy" aria-hidden="true"></i><span>COPY</span></button>
-        <button type="button" id="btnQrSub${i}" onclick="openQrModal('subLink${i}', ${i})" class="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-3 py-2.5 rounded-2xl text-xs md:text-sm transition flex items-center justify-center shadow-sm active:scale-[0.98]"><i class="fas fa-qrcode mr-1.5" aria-hidden="true"></i>LẤY QR</button>
+        <button type="button" id="btnQrSub${i}" onclick="openQrModal('subLink${i}', ${i})" class="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-3 py-2.5 rounded-2xl text-xs md:text-sm transition flex items-center justify-center shadow-sm active:scale-[0.98]"><i class="fas fa-qrcode mr-1.5" aria-hidden="true"></i>${esc(t('btn_qr_get', lang))}</button>
       </div>
     `;
 
@@ -4827,7 +4517,7 @@ function fillDashboard(o) {
             ${renderAppBtn(i, 'Karing', 'Karing', APP_IMPORT_META.karing.logo)}
           </div>
           ${showInput ? '' : `
-            <p id="subLockNotice${i}" class="hidden mt-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300/90 leading-snug">Link này sẽ được admin mở khi website thực hiện bảo trì. Xin cảm ơn!</p>
+            <p id="subLockNotice${i}" class="hidden mt-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300/90 leading-snug">${esc(t('web3_maintenance', lang))}</p>
           `}
         </div>
       </div>
@@ -4838,7 +4528,7 @@ function fillDashboard(o) {
   const extraHtml = collapsedSlots.length ? `
     <div class="pt-1 border-t border-dashed border-slate-200 dark:border-white/10">
       <button type="button" id="portalExtraSlotsToggle" onclick="togglePortalExtraSlots()" aria-expanded="${portalExtraSlotsExpanded ? 'true' : 'false'}" aria-controls="portalExtraSlotsBody" class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-slate-50 hover:bg-slate-100 dark:bg-white/5 dark:hover:bg-white/10 border border-slate-200/80 dark:border-white/10 text-xs font-extrabold text-slate-700 dark:text-slate-200 transition active:scale-[0.99]">
-        <span>Xem thêm Link dự phòng (#${collapsedSlots.join(', #')})</span>
+        <span>${esc(t('extra_slots_toggle', lang, { slots: '#' + collapsedSlots.join(', #') }))}</span>
         <i id="portalExtraSlotsChevron" class="fas fa-chevron-down text-[11px] text-slate-400 transition-transform duration-200 ${portalExtraSlotsExpanded ? 'rotate-180' : ''}" aria-hidden="true"></i>
       </button>
       <div id="portalExtraSlotsBody" class="${portalExtraSlotsExpanded ? '' : 'hidden '}mt-3 space-y-4">
@@ -4852,7 +4542,7 @@ function fillDashboard(o) {
   // Đưa 2 nút Nâng gói và Gia hạn ra ngoài khối linkBoxes
   const actBtns = $('portalActionButtons');
   if (actBtns) {
-    actBtns.innerHTML = `<button onclick="startUpgrade()" class="w-full bg-amber-500 hover:bg-amber-600 text-white font-extrabold py-3 rounded-xl text-xs md:text-sm transition flex items-center justify-center shadow-md active:scale-95"><i class="fas fa-arrow-up mr-1.5" aria-hidden="true"></i> NÂNG GÓI</button><button onclick="startRenew()" class="w-full bg-sky-500 hover:bg-sky-600 text-white font-extrabold py-3 rounded-xl text-xs md:text-sm transition flex items-center justify-center shadow-md active:scale-95"><i class="fas fa-redo-alt mr-1.5" aria-hidden="true"></i> ${L.btn_renew||'GIA HẠN'}</button>`;
+    actBtns.innerHTML = `<button onclick="startUpgrade()" class="w-full bg-amber-500 hover:bg-amber-600 text-white font-extrabold py-3 rounded-xl text-xs md:text-sm transition flex items-center justify-center shadow-md active:scale-95"><i class="fas fa-arrow-up mr-1.5" aria-hidden="true"></i> ${esc(t('btn_upgrade', lang))}</button><button onclick="startRenew()" class="w-full bg-sky-500 hover:bg-sky-600 text-white font-extrabold py-3 rounded-xl text-xs md:text-sm transition flex items-center justify-center shadow-md active:scale-95"><i class="fas fa-redo-alt mr-1.5" aria-hidden="true"></i> ${esc(t('btn_renew', lang))}</button>`;
   }
 
   [1, 2, 3].forEach(i => {
@@ -4903,17 +4593,17 @@ function fillDashboard(o) {
   });
   const cd = localStorage.getItem('data_req_' + o.id), btn = $('btnRequestData');
   if (exp) {
-    btn.innerHTML = `<i class="fas fa-chart-pie mr-1.5"></i><span>${L.btn_check_data}</span>`;
+    btn.innerHTML = `<i class="fas fa-chart-pie mr-1.5"></i><span>${esc(t('btn_check_data', lang))}</span>`;
     btn.disabled = true;
-    btn.title = L.expired_lbl || 'Hết hạn';
+    btn.title = t('expired_lbl', lang);
     btn.classList.add('opacity-50', 'grayscale', 'cursor-not-allowed', 'btn-heartbeat');
   } else if (cd && Date.now() - parseInt(cd) < 300000) {
-    btn.innerHTML = `<i class="fas fa-check-circle mr-1.5"></i> ${L.req_sent_btn}`;
+    btn.innerHTML = `<i class="fas fa-check-circle mr-1.5"></i> ${esc(t('req_sent_btn', lang))}`;
     btn.disabled = true;
     btn.title = '';
     btn.classList.remove('btn-heartbeat', 'opacity-50', 'grayscale', 'cursor-not-allowed');
   } else {
-    btn.innerHTML = `<i class="fas fa-chart-pie mr-1.5"></i><span>${L.btn_check_data}</span>`;
+    btn.innerHTML = `<i class="fas fa-chart-pie mr-1.5"></i><span>${esc(t('btn_check_data', lang))}</span>`;
     btn.disabled = false;
     btn.title = '';
     btn.classList.remove('opacity-50', 'grayscale', 'cursor-not-allowed');
@@ -4958,7 +4648,7 @@ async function refreshOrder() {
     if (r.status === 404 && r.data && (r.data.error === 'not_found' || r.data.found === false)) {
       // Đơn hàng thực sự đã bị xóa khỏi cơ sở dữ liệu -> tự động thoát Portal về trang chủ
       logout();
-      showToast(i18n[lang].not_found || 'Đơn hàng không tồn tại hoặc đã bị xóa!', 'error');
+      showToast(t('not_found', lang), 'error');
       return;
     }
     if (!r.ok || !r.data || !r.data.order) return;
@@ -4971,8 +4661,8 @@ async function refreshOrder() {
       lastSig = sig;
       const wasP = oCache.status === 'pending', up = !!oCache.pendingUpgrade;
       updatePortalInfo(o);
-      if (wasP && o.status === 'success') showToast(i18n[lang].active + ' ✔');
-      else if (up && !o.pendingUpgrade && o.isUpgrade) showToast(i18n[lang].upg_ok + ' ✔');
+      if (wasP && o.status === 'success') showToast(t('active', lang) + ' ✔');
+      else if (up && !o.pendingUpgrade && o.isUpgrade) showToast(t('upg_ok', lang) + ' ✔');
     }
   } catch (e) {}
 }
@@ -5076,8 +4766,8 @@ function enterPortal(o, auto) {
   $('view-portal')?.classList.add('active');
   if (nextCleanId) {
     updatePageSeoMeta({
-      title: `Cổng Đơn Hàng ${nextCleanId} – VPNTrinhHg`,
-      description: 'Tra cứu thông tin gói VPN và Link Subscription của đơn hàng trên VPNTrinhHg.',
+      title: t('seo_portal_title', lang, { id: nextCleanId }),
+      description: t('seo_portal_desc', lang),
       canonicalPath: `/portal/order/${encodeURIComponent(nextCleanId)}`,
       robots: 'noindex, nofollow'
     });
@@ -5105,7 +4795,7 @@ async function openPortalByOrderId(rawId, pushUrl = false) {
   if (!cleanId || String(rawId || '').includes('@') || !/^DH[A-Z0-9]{6,20}$/i.test(cleanId)) {
     document.documentElement.classList.remove('portal-boot-route');
     setPortalLoadingVisible(false);
-    showToast(i18n[lang].order_id_only || 'Vui lòng nhập Mã đơn hàng (bắt đầu bằng DH...) để mở Cổng Đơn Hàng!', 'error');
+    showToast(t('order_id_only', lang), 'error');
     return false;
   }
 
@@ -5178,7 +4868,7 @@ async function openPortalByOrderId(rawId, pushUrl = false) {
       showLandingPage();
       router.navigate('/');
     }
-    showToast(i18n[lang].not_found || 'Không tìm thấy thông tin đơn hàng này!', 'error');
+    showToast(t('not_found', lang), 'error');
     return false;
   }
 
@@ -5194,7 +4884,7 @@ async function openPortalByOrderId(rawId, pushUrl = false) {
       ['portalContentPending', 'portalContentManual', 'portalContentSuccess', 'portalContentFailed', 'portalContentLoading'].forEach(id => $(id)?.classList.add('hidden'));
       $('portalContentLoadError')?.classList.remove('hidden');
     }
-    showToast((res && res.data && res.data.error) || i18n[lang].req_err, 'error');
+    showToast(resolveApiError(res, lang, 'req_err'), 'error');
     return false;
   }
 
@@ -5225,7 +4915,7 @@ async function login(auto = false) {
   if (!input) return;
   const clean = normOrderIdClean(input);
   if (input.includes('@') || !/^DH[A-Z0-9]{6,20}$/i.test(clean)) {
-    showToast(i18n[lang].order_id_only || 'Vui lòng nhập Mã đơn hàng (bắt đầu bằng DH...) để mở Cổng Đơn Hàng!', 'error');
+    showToast(t('order_id_only', lang), 'error');
     return;
   }
   if (isSwitchingPortalOrder && clean === currentUrlOrderId) {
@@ -5233,12 +4923,12 @@ async function login(auto = false) {
   }
   const ok = await openPortalByOrderId(input, true);
   if (ok && !auto) {
-    showToast(i18n[lang].login_success, 'info');
+    showToast(t('login_success', lang), 'info');
   }
 }
 
 function openPortalAuthModal() {
-  $('guideAuthArtTitle').innerText = '🔒 Khu vực quản lý đơn hàng & Link Sub';
+  $('guideAuthArtTitle').innerText = t('guide_auth_subtitle', lang);
   $('guideAuthModal').classList.remove('hidden');
   lockBodyScroll();
   pushOverlayState('auth');
@@ -5277,8 +4967,8 @@ function showLandingPage() {
   $('mobileNavWrapper')?.classList.add('hidden');
   syncActivePageH1('storeHeroTitle');
   updatePageSeoMeta({
-    title: SEO_DEFAULT_TITLE,
-    description: SEO_DEFAULT_DESC,
+    title: t('seo_default_title', lang),
+    description: t('seo_default_desc', lang),
     canonicalPath: '/',
     robots: 'index, follow'
   });
@@ -5305,22 +4995,25 @@ function showPolicyPage(targetSection, skipPush = false) {
   $('mobileNavWrapper')?.classList.add('hidden');
   updatePwaVisibility();
   syncActivePageH1('policyPageTitle');
-  const policyTitles = {
-    terms: 'Điều khoản sử dụng – Chính sách VPNTrinhHg',
-    disclaimer: 'Miễn trừ trách nhiệm – Chính sách VPNTrinhHg',
-    refund: 'Quy định hoàn tiền – Chính sách VPNTrinhHg'
+  const policyTitleKeys = {
+    terms: 'seo_policy_terms_title',
+    disclaimer: 'seo_policy_disclaimer_title',
+    refund: 'seo_policy_refund_title'
   };
   updatePageSeoMeta({
-    title: policyTitles[sec] || 'Chính sách & Pháp lý – VPNTrinhHg',
-    description: 'Điều khoản sử dụng, miễn trừ trách nhiệm và quy định hoàn tiền chính thức của dịch vụ VPNTrinhHg.',
+    title: t(policyTitleKeys[sec] || 'seo_policy_default_title', lang),
+    description: t('seo_policy_desc', lang),
     canonicalPath: `${appRoutes.policy}/${sec}`,
     robots: 'index, follow'
   });
 
   const ft = cfgCache.footer || {};
-  if ($('policyBodyTerms')) $('policyBodyTerms').innerHTML = ft.terms ? `<p class="whitespace-pre-line leading-relaxed">${esc(ft.terms)}</p>` : "<p>Quý khách sử dụng dịch vụ VPN vui lòng tuân thủ quy định pháp luật nước sở tại, không sử dụng dịch vụ vào các mục đích vi phạm pháp luật.</p>";
-  if ($('policyBodyDisclaimer')) $('policyBodyDisclaimer').innerHTML = ft.disclaimer ? `<p class="whitespace-pre-line leading-relaxed">${esc(ft.disclaimer)}</p>` : "<p>Chúng tôi chỉ cung cấp giải pháp mạng kỹ thuật. Khách hàng chịu toàn bộ trách nhiệm về các hoạt động và nội dung truy cập cá nhân.</p>";
-  if ($('policyBodyRefund')) $('policyBodyRefund').innerHTML = ft.refund ? `<p class="whitespace-pre-line leading-relaxed">${esc(ft.refund)}</p>` : "<p>Website không áp dụng chính sách hoàn tiền cho các đơn hàng đã thanh toán và kích hoạt thành công. Quý khách vui lòng lưu ý và cân nhắc trước khi thanh toán.</p>";
+  const termsText = ft.terms ? trCms(ft.terms, lang) : '';
+  const discText = ft.disclaimer ? trCms(ft.disclaimer, lang) : '';
+  const refundText = ft.refund ? trCms(ft.refund, lang) : '';
+  if ($('policyBodyTerms')) $('policyBodyTerms').innerHTML = termsText ? `<p class="whitespace-pre-line leading-relaxed">${esc(termsText)}</p>` : `<p>${esc(t('policy_terms_default', lang))}</p>`;
+  if ($('policyBodyDisclaimer')) $('policyBodyDisclaimer').innerHTML = discText ? `<p class="whitespace-pre-line leading-relaxed">${esc(discText)}</p>` : `<p>${esc(t('policy_disclaimer_default', lang))}</p>`;
+  if ($('policyBodyRefund')) $('policyBodyRefund').innerHTML = refundText ? `<p class="whitespace-pre-line leading-relaxed">${esc(refundText)}</p>` : `<p>${esc(t('policy_refund_default', lang))}</p>`;
   if (!skipPush) {
     applyRouteScroll(`${appRoutes.policy}${sub || '/terms'}`, false);
   }
@@ -5472,60 +5165,28 @@ function handleBrandLogoClick() {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-function resetToGuest() {
-  ['guideAuthModal', 'policyModal', 'emailVerifyModal', 'pwaInstallGuideModal'].forEach(id => {
-    const m = $(id);
-    if (m && !m.classList.contains('hidden')) m.classList.add('hidden');
-  });
-  unlockBodyScroll();
-  oCache = null;
-  currentUrlOrderId = '';
-  setServerTestMode(null);
-  if ($('guideAuthInput')) $('guideAuthInput').value = '';
-  logout();
-}
-
 async function submitGuideAuth(e) {
   e.preventDefault();
   const qVal = ($('guideAuthInput').value || '').trim();
   if (!qVal) return;
   if (qVal.includes('@') || !/^DH[A-Z0-9]{6,20}$/i.test(normOrderIdClean(qVal))) {
-    showToast(i18n[lang].order_id_only || 'Vui lòng nhập Mã đơn hàng (bắt đầu bằng DH...) để mở Cổng Đơn Hàng!', 'error');
+    showToast(t('order_id_only', lang), 'error');
     return;
   }
   const btn = $('btnGuideAuthSubmit'), orig = btn.innerHTML;
   btn.disabled = true;
-  btn.innerHTML = `<i class="fas fa-spinner fa-spin mr-1.5"></i>ĐANG KIỂM TRA...`;
+  btn.innerHTML = `<i class="fas fa-spinner fa-spin mr-1.5" aria-hidden="true"></i>${esc(t('checking_btn', lang))}`;
   try {
     const ok = await openPortalByOrderId(qVal, true);
     if (ok) {
       closeGuideAuthModal(true);
-      showToast(i18n[lang].login_success, 'info');
+      showToast(t('login_success', lang), 'info');
     }
   } catch (err) {
-    showToast(i18n[lang].req_err, 'error');
+    showToast(t('req_err', lang), 'error');
   }
   btn.disabled = false;
   btn.innerHTML = orig;
-}
-
-function openPolicyModal(kind) {
-  const m = $('policyModal'), t = $('policyModalTitle'), c = $('policyModalContent');
-  if (!m || !t || !c) return;
-  const ft = cfgCache.footer || {};
-  if (kind === 'terms') {
-    t.innerText = "Chính sách sử dụng";
-    c.innerHTML = ft.terms ? `<p class="whitespace-pre-line">${esc(ft.terms)}</p>` : "<p>Quý khách sử dụng dịch vụ VPN vui lòng tuân thủ quy định pháp luật nước sở tại, không sử dụng dịch vụ vào các mục đích vi phạm pháp luật.</p>";
-  } else if (kind === 'disclaimer') {
-    t.innerText = "Miễn trừ trách nhiệm pháp lý";
-    c.innerHTML = ft.disclaimer ? `<p class="whitespace-pre-line">${esc(ft.disclaimer)}</p>` : "<p>Chúng tôi chỉ cung cấp giải pháp mạng kỹ thuật. Khách hàng chịu toàn bộ trách nhiệm về các hoạt động và nội dung truy cập cá nhân.</p>";
-  } else {
-    t.innerText = "Quy định hoàn tiền";
-    c.innerHTML = ft.refund ? `<p class="whitespace-pre-line">${esc(ft.refund)}</p>` : "<p>Website không áp dụng chính sách hoàn tiền cho các đơn hàng đã thanh toán và kích hoạt thành công. Quý khách vui lòng lưu ý và cân nhắc trước khi thanh toán.</p>";
-  }
-  m.classList.remove('hidden');
-  lockBodyScroll();
-  pushOverlayState('policy');
 }
 
 function closePolicyModal(fromPop) {
@@ -5534,33 +5195,6 @@ function closePolicyModal(fromPop) {
   m.classList.add('hidden');
   unlockBodyScroll();
   if (!fromPop && history.state && history.state.modal === 'policy') history.back();
-}
-
-function clickFooterServiceLink(type) {
-  if (type === 'pricing') {
-    if ($('view-store').classList.contains('active')) {
-      const target = ($('htab-all') && $('htab-all').parentElement) || $('packagesContainerHome');
-      if (target) target.style.scrollMarginTop = '90px';
-      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } else {
-      router.navigate(appRoutes.packages);
-    }
-    return;
-  }
-  if (type === 'data') {
-    if (oCache && oCache.id) {
-      router.navigate(`/portal/order/${encodeURIComponent(normOrderIdClean(oCache.id))}`);
-      requestDataCheck();
-    } else {
-      showToast('Vui lòng nhập Mã đơn hàng để kiểm tra dung lượng!', 'info');
-      $('loginInput')?.focus();
-    }
-    return;
-  }
-}
-
-function clickFooterGuideLink(tabName) {
-  router.navigate(`${appRoutes.guide}/${encodeURIComponent(tabName)}`);
 }
 
 // Lắng nghe nút Back chuột / Cử chỉ vuốt quay lại trên điện thoại
@@ -5839,8 +5473,8 @@ function setupAppRoutes(onlyCustom = false) {
     $('mobileNavWrapper')?.classList.add('hidden');
     syncActivePageH1('notFoundHeading');
     updatePageSeoMeta({
-      title: '404 – Không tìm thấy trang | VPNTrinhHg',
-      description: 'Đường dẫn bạn truy cập không tồn tại trên hệ thống VPNTrinhHg.',
+      title: t('seo_404_title', lang),
+      description: t('seo_404_desc', lang),
       canonicalPath: typeof location !== 'undefined' ? location.pathname : '/404',
       robots: 'noindex, nofollow'
     });
@@ -5866,12 +5500,12 @@ function bindCusEmailInputListener() {
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       lastCheckedEmail = '';
       emailLookupState = 'idle';
-      lockSubDecisionUI('CREATE_NEW', 'Vui lòng nhập email để hệ thống kiểm tra lịch sử link sub.', 'all');
+      lockSubDecisionUI('CREATE_NEW', 'sub_lock_enter_email', 'all');
       clearTimeout(emailDebounce);
       renderPaymentBox();
       return;
     }
-    lockSubDecisionUI('CREATE_NEW', 'Đang nhập email...', 'all');
+    lockSubDecisionUI('CREATE_NEW', 'sub_lock_checking', 'all');
     emailLookupState = 'checking';
     renderPaymentBox();
     clearTimeout(emailDebounce);
@@ -5958,26 +5592,26 @@ if (!IS_TEST_RUNTIME && typeof document !== 'undefined') {
 async function requestDataCheck() {
   if (!oCache) return;
   if (isPortalOrderExpired(oCache)) {
-    showToast('Đơn hàng đã hết hạn, không thể kiểm tra dung lượng!', 'info');
+    showToast(t('data_check_expired', lang), 'info');
     return;
   }
-  const L = i18n[lang], key = 'data_req_' + oCache.id, last = localStorage.getItem(key);
+  const key = 'data_req_' + oCache.id, last = localStorage.getItem(key);
   if (last && Date.now() - parseInt(last) < 300000) {
-    showToast(L.req_wait, 'info');
+    showToast(t('req_wait', lang), 'info');
     return;
   }
   const btn = $('btnRequestData'), orig = btn.innerHTML;
-  btn.innerHTML = `<i class="fas fa-spinner fa-spin mr-1.5"></i> ${L.sending}`;
+  btn.innerHTML = `<i class="fas fa-spinner fa-spin mr-1.5" aria-hidden="true"></i> ${esc(t('sending', lang))}`;
   btn.classList.remove('btn-heartbeat');
   btn.disabled = true;
   const r = await wpostRetry('/api/public/data_request', { orderId: oCache.id });
   if (r && r.ok) {
     localStorage.setItem(key, String(Date.now()));
-    showToast(L.req_sent);
-    btn.innerHTML = `<i class="fas fa-check-circle mr-1.5"></i> ${L.req_sent_btn}`;
+    showToast(t('req_sent', lang));
+    btn.innerHTML = `<i class="fas fa-check-circle mr-1.5" aria-hidden="true"></i> ${esc(t('req_sent_btn', lang))}`;
   }
   else {
-    showToast(L.req_err, 'error');
+    showToast(resolveApiError(r, lang, 'req_err'), 'error');
     btn.innerHTML = orig;
     btn.classList.add('btn-heartbeat');
     btn.disabled = false;
@@ -6065,7 +5699,6 @@ const EXPOSED_FNS = {
   tx: typeof tx !== 'undefined' ? tx : undefined,
   pkgLine: typeof pkgLine !== 'undefined' ? pkgLine : undefined,
   getEffectivePkg: typeof getEffectivePkg !== 'undefined' ? getEffectivePkg : undefined,
-  calculateTotal: typeof calculateTotal !== 'undefined' ? calculateTotal : undefined,
   handleBrandLogoClick: typeof handleBrandLogoClick !== 'undefined' ? handleBrandLogoClick : undefined,
   loadConfig: typeof loadConfig !== 'undefined' ? loadConfig : undefined,
   renderDynamicFooter: typeof renderDynamicFooter !== 'undefined' ? renderDynamicFooter : undefined,
@@ -6229,6 +5862,8 @@ export {
   renderDynamicFooter,
   extractGuideExcerpt,
   buildRelatedArticlesHtml,
+  setTR,
+  translateGuideTree,
   startUpgrade,
   startRenew,
   openPortalByOrderId,
