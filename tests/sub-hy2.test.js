@@ -267,4 +267,104 @@ describe('Hidden Subscription & Hysteria2 (hy2) Technical Audit (TDD)', () => {
       globalThis.fetch = origFetch;
     }
   });
+
+  it('TC-S09: Subscription response drops X-Profile-Update-Interval, detects Karing as Sing-box, and prepends #profile-update-interval to YAML & Base64', async () => {
+    const kvStore = new Map([
+      ['GLOBAL_ROUTER', JSON.stringify({
+        subtok123: {
+          origTok: 'origSub123',
+          origUrl: 'https://sub1.7777699.xyz/api/v1/owo?OwO=origSub123',
+          provider: 'lx',
+          protocol: 'v1',
+          expDate: '30/12/2026',
+        },
+        locktok123: {
+          origTok: 'origSub123',
+          origUrl: 'https://sub1.7777699.xyz/api/v1/owo?OwO=origSub123',
+          provider: 'lx',
+          protocol: 'v1',
+          expDate: '30/12/2026',
+          isLocked: true,
+        },
+      })],
+      ['GLOBAL_SUBS', '{}'],
+    ]);
+    const mockKV = {
+      get: async (k) => kvStore.get(k) ?? null,
+      put: async (k, v) => { kvStore.set(k, v); },
+      delete: async (k) => { kvStore.delete(k); },
+    };
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (u) => {
+      if (String(u).includes('origSub123')) {
+        return new Response(
+          'hysteria2://pw@s1.example.com:60000?sni=apple.com&insecure=1&pinSHA256=deadbeef#HK01',
+          { status: 200 }
+        );
+      }
+      return new Response('not found', { status: 404 });
+    };
+    try {
+      const env = { VPN_KV3: mockKV, ADMIN_PASSWORD: 'adm', WEB_API_SECRET2: 'sec2' };
+      const ctx = { waitUntil: () => {} };
+
+      // 1. Clash YAML (FlClash)
+      const resClash = await workerMod.default.fetch(
+        new Request('https://worker.example.com/v1/VPNTrinhHg?OwO=subtok123', {
+          headers: { 'User-Agent': 'FlClash/v0.9.5' },
+        }),
+        env,
+        ctx
+      );
+      expect(resClash.headers.get('profile-update-interval')).toBe('1');
+      expect(resClash.headers.get('x-profile-update-interval')).toBeNull();
+      const yamlBody = await resClash.text();
+      expect(yamlBody.startsWith('#profile-update-interval: 1\n')).toBe(true);
+      expect(yamlBody).toContain('s1.example.com');
+
+      // 2. Base64 (Shadowrocket)
+      const resB64 = await workerMod.default.fetch(
+        new Request('https://worker.example.com/v1/VPNTrinhHg?OwO=subtok123', {
+          headers: { 'User-Agent': 'Shadowrocket/2100' },
+        }),
+        env,
+        ctx
+      );
+      expect(resB64.headers.get('profile-update-interval')).toBe('1');
+      expect(resB64.headers.get('x-profile-update-interval')).toBeNull();
+      const b64Decoded = Buffer.from(await resB64.text(), 'base64').toString('utf8');
+      expect(b64Decoded.startsWith('#profile-update-interval: 1\n')).toBe(true);
+      expect(b64Decoded).toContain('s1.example.com');
+
+      // 3. Karing -> Sing-box JSON (not base64, not inline browser)
+      const resKaring = await workerMod.default.fetch(
+        new Request('https://worker.example.com/v1/VPNTrinhHg?OwO=subtok123', {
+          headers: { 'User-Agent': 'Mozilla/5.0 Karing/1.1.0' },
+        }),
+        env,
+        ctx
+      );
+      expect(resKaring.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(resKaring.headers.get('content-disposition')).toBe('attachment; filename="VPNTrinhHg"');
+      expect(resKaring.headers.get('profile-update-interval')).toBe('1');
+      expect(resKaring.headers.get('x-profile-update-interval')).toBeNull();
+      const karingJson = JSON.parse(await resKaring.text());
+      expect(Array.isArray(karingJson.outbounds)).toBe(true);
+      expect(karingJson.outbounds.some(o => o.server === 's1.example.com')).toBe(true);
+
+      // 4. Locked response keeps #profile-update-interval directive in YAML & Base64
+      const resLockedB64 = await workerMod.default.fetch(
+        new Request('https://worker.example.com/v1/VPNTrinhHg?OwO=locktok123', {
+          headers: { 'User-Agent': 'v2rayN/6.23' },
+        }),
+        env,
+        ctx
+      );
+      const lockedDecoded = Buffer.from(await resLockedB64.text(), 'base64').toString('utf8');
+      expect(lockedDecoded.startsWith('#profile-update-interval: 1\n')).toBe(true);
+      expect(decodeURIComponent(lockedDecoded)).toContain('Gói cước đã hết hạn');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
 });

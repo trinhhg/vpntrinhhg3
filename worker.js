@@ -2514,9 +2514,9 @@ export default {
         const rawTkt = ticket ? await KV.get("QR_TKT_" + ticket) : null;
         const tktData = safeJson(rawTkt, null);
         const ua = request.headers.get("User-Agent") || "";
-        const isVpnClient = /clash|meta|stash|surfboard|flclash|mihomo|clashmeta|hiddify|sing-box|singbox|nekobox|nekoray|singbox-legacy|shadowrocket|quantumult|surge|loon|v2ray|xray|streisand|subconverter/i.test(ua);
+        const isVpnClient = /clash|meta|stash|surfboard|flclash|mihomo|clashmeta|hiddify|sing-box|singbox|nekobox|nekoray|singbox-legacy|karing|shadowrocket|quantumult|surge|loon|v2ray|xray|streisand|subconverter/i.test(ua);
         const isBrowser = !isVpnClient && /mozilla|chrome|safari|firefox|edge|opera|msie|trident/i.test(ua);
-        const isSingbox = /hiddify|sing-box|singbox|nekobox|nekoray|singbox-legacy/i.test(ua);
+        const isSingbox = /hiddify|sing-box|singbox|nekobox|nekoray|singbox-legacy|karing/i.test(ua);
         const isClash = !isSingbox && /clash|meta|stash|surfboard|flclash|mihomo|clashmeta/i.test(ua);
         const VP = "vless://00000000-0000-0000-0000-000000000000@127.0.0.1:1?type=tcp#";
         if (!tktData || !tktData.url || Date.now() > Number(tktData.exp || 0)) {
@@ -2558,15 +2558,14 @@ export default {
         const reqToken = getP(url, "top", "liki", "lidj", "kidj", "OwO", "token", "oos", "hg");
         const routeVer = (p.match(/^\/(v[1-8])/i) || [])[1]?.toLowerCase() || "v1";
         const ua = request.headers.get("User-Agent") || "";
-        const isSingbox = /hiddify|sing-box|singbox|nekobox|nekoray|singbox-legacy/i.test(ua);
+        const SUB_UPDATE_INTERVAL_HOURS = "1";
+        const isSingbox = /hiddify|sing-box|singbox|nekobox|nekoray|singbox-legacy|karing/i.test(ua);
         const isClash = !isSingbox && /clash|meta|stash|surfboard|flclash|mihomo|clashmeta/i.test(ua);
         const rh = new Headers({ ...CORS });
         rh.set("profile-title", "VPNTrinhHg");
-        rh.set("profile-update-interval", "1");
-        rh.set("Profile-Update-Interval", "1");
-        rh.set("X-Profile-Update-Interval", "3600");
+        rh.set("profile-update-interval", SUB_UPDATE_INTERVAL_HOURS);
         rh.set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
-        rh.set("Access-Control-Expose-Headers", "profile-title,profile-update-interval,Profile-Update-Interval,X-Profile-Update-Interval,subscription-userinfo,Content-Disposition");
+        rh.set("Access-Control-Expose-Headers", "profile-title,profile-update-interval,subscription-userinfo,Content-Disposition");
 
         const VP = "vless://00000000-0000-0000-0000-000000000000@127.0.0.1:1?type=tcp#";
 
@@ -2583,9 +2582,19 @@ export default {
         const DEAD_SB = makeSimpleSingbox(DEAD_NODES);
 
         // Gắn DUY NHẤT tham số expire (Tuyệt đối KHÔNG có upload, download, total)
-        const isVpnClientSub = /clash|meta|stash|surfboard|flclash|mihomo|clashmeta|hiddify|sing-box|singbox|nekobox|nekoray|singbox-legacy|shadowrocket|quantumult|surge|loon|v2ray|xray|streisand|subconverter/i.test(ua);
+        const isVpnClientSub = /clash|meta|stash|surfboard|flclash|mihomo|clashmeta|hiddify|sing-box|singbox|nekobox|nekoray|singbox-legacy|karing|shadowrocket|quantumult|surge|loon|v2ray|xray|streisand|subconverter/i.test(ua);
         const isBrowserSub = !isVpnClientSub && /mozilla|chrome|safari|firefox|edge|opera|msie|trident/i.test(ua);
+        const intervalDirective = `#profile-update-interval: ${SUB_UPDATE_INTERVAL_HOURS}`;
         const respond = (b, fmt, expireSec = null) => {
+          let payload = b;
+          if (fmt === "yaml" && typeof payload === "string" && payload && !payload.startsWith("#profile-update-interval:")) {
+            payload = `${intervalDirective}\n${payload}`;
+          } else if (fmt === "b64" && typeof payload === "string" && payload) {
+            const dec = decB64(payload);
+            if (dec && !dec.startsWith("#profile-update-interval:")) {
+              payload = b64e(`${intervalDirective}\n${dec}`);
+            }
+          }
           if (expireSec !== null && expireSec !== undefined && Number(expireSec) > 0) {
             rh.set("subscription-userinfo", `expire=${expireSec}`);
           }
@@ -2604,7 +2613,7 @@ export default {
             rh.set("Content-Disposition", 'attachment; filename="VPNTrinhHg"');
             rh.set("Content-Type", "text/plain; charset=utf-8");
           }
-          return new Response(b, { status: 200, headers: rh });
+          return new Response(payload, { status: 200, headers: rh });
         };
         const getFmt = () => (isSingbox ? "singbox" : isClash ? "yaml" : "b64");
         const getDead = () => {
