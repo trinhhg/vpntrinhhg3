@@ -110,22 +110,26 @@ describe('Task 1: Expired Data Check Button (keep heartbeat), Pill Filter & Dark
     expect(css).toContain('min-height: 28px');
   });
 
-  it('Dark theme dùng token Monochrome Đen-Trắng (không nền xám xanh, viền card trắng neon, spotlight mượt, VietQR/Nội dung CK tím đầm)', async () => {
+  it('Dark theme Index dùng 4 tầng Prism UI (#111113 -> #242427 -> #323236 -> #414146, chữ #f5f5f7, VietQR/Nội dung CK tím khói)', async () => {
     const css = readSrc('src/customer.css');
     const js = readSrc('src/customer.js');
 
-    // Design tokens 3 lớp trung tính (không pha xanh slate)
-    expect(css).toContain('--dm-bg-page: #000000;');
-    expect(css).toContain('--dm-accent-bg: #ffffff;');
-    expect(css).toContain('--dm-accent-fg: #000000;');
+    // Design tokens 4 tầng bề mặt theo đặc tả prism_ui_design_and_theme_spec.md
+    expect(css).toContain('--dm-bg-page: #111113;');
+    expect(css).toContain('--dm-bg-card: #242427;');
+    expect(css).toContain('--dm-bg-block: #323236;');
+    expect(css).toContain('--dm-bg-inset: #414146;');
+    expect(css).toContain('--dm-t1: #f5f5f7;');
+    expect(css).toContain('--dm-accent-bg: #6366f1;');
+    expect(css).toContain('--dm-accent-fg: #ffffff;');
     expect(css).not.toContain('box-shadow: 0 0 0 2px #0f172a');
     expect(css).not.toContain('background: #1e293b !important');
 
-    // Viền card gói bình thường (không dùng viền trắng neon chói)
+    // Viền card gói bình thường theo Prism surface fill
     expect(css).toContain('html.dark .neon-animated-card');
     expect(css).not.toContain('--dm-bd-neon');
 
-    // Hiệu ứng đèn kính đầu trang mượt diện rộng (không u cục 0.44)
+    // Hiệu ứng đèn kính đầu trang mượt diện rộng
     const darkSpot = css.slice(css.indexOf('.dark #view-store::before'));
     expect(darkSpot).toContain('blur(80px)');
     expect(darkSpot).not.toContain('rgba(255, 255, 255, 0.44)');
@@ -136,7 +140,7 @@ describe('Task 1: Expired Data Check Button (keep heartbeat), Pill Filter & Dark
     expect(css).toContain('--dm-memo-bg: var(--dm-qr-bg);');
     expect(css).toContain('--dm-memo-bd: var(--dm-qr-bd);');
 
-    // Nút #mobileFabBtn giữ màu tím + fabHeartbeatPulse; nút #btnConfirm dùng tông obsidian dark nổi bật hài hòa
+    // Nút #mobileFabBtn giữ màu tím + fabHeartbeatPulse; nút #btnConfirm dùng tông Prism Indigo nổi bật
     expect(css).toContain('fabHeartbeatPulse');
     expect(css).toContain('html.dark #mobileFabBtn');
     expect(css).toContain('html.dark #btnConfirm');

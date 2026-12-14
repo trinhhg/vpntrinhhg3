@@ -4,11 +4,73 @@
 // Cron Trigger: thÃªm "*/2 * * * *" cho worker nÃ y (quÃ©t khá»p láº¡i giao dá»ch + thá»­ láº¡i cáº¥p link)
 
 // Há» thá»ng khÃ´ng fix cá»©ng báº£ng giÃ¡ gÃ³i cÆ°á»c. Má»i sá» tiá»n vÃ  mÃ£ gÃ³i Äá»u ÄÆ°á»£c nháº­n vÃ  so khá»p Äá»ng tá»« há» thá»ng.
+export const NEUTRAL_PAYMENT_NOTES = [
+  "chuyen tien",
+  "gui tien",
+  "chuyen khoan",
+  "ck",
+  "gui ban",
+  "gui",
+  "chuyen",
+  "gui tien nhe",
+  "chuyen tien nhe",
+  "chuyen khoan nhe",
+  "gui ban nhe",
+  "ck nhe",
+  "gui nhe",
+  "chuyen nhe",
+  "gui tien nha",
+  "chuyen tien nha",
+  "gui ban nha",
+  "ck nha",
+  "gui nha",
+  "chuyen nha"
+];
+export const PAYMENT_NOTE_TTL_MINUTES = 20;
+
 const normalizePkgCode = (v) => String(v || "").trim().toLowerCase();
 function extractPkgCodeFromContent(text) {
   if (!text) return null;
   const m = String(text).toUpperCase().match(/\b(T1|T2|C1|C2|C3|C4|C5|C6|D1|D2|D3|CUSTOM)\b/);
   return m ? m[1].toLowerCase() : null;
+}
+
+export function normalizeText(str) {
+  return String(str || "")
+    .replace(/[đĐ]/g, "d")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function escapeRegex(str) {
+  return String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function matchesPaymentNoteBoundary(cleanContent, paymentNote) {
+  const norm = normalizeText(paymentNote);
+  if (!norm || !cleanContent) return false;
+  return new RegExp("(?:^|\\s)" + escapeRegex(norm) + "(?:\\s|$)").test(cleanContent);
+}
+
+function formatSqlDatetimeOffsetMinutes(offsetMinutes = 0) {
+  const ms = Date.now() + 7 * 3600 * 1000 + (Number(offsetMinutes) || 0) * 60 * 1000;
+  return new Date(ms).toISOString().slice(0, 19).replace("T", " ");
+}
+
+function escHtml(v) {
+  return String(v || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function fmtVndPlain(v) {
+  const n = Math.round(Number(v) || 0);
+  return n.toLocaleString("vi-VN") + "đ";
 }
 
 const normalizeOrderId = (v) => String(v || "").trim().toUpperCase().replace(/[-_.\s]/g, "");
@@ -67,47 +129,30 @@ function parseBankNotification(notification) {
   }
   const cm = raw.match(/ND\s*[:|]\s*(.*)$/is) || raw.match(/\|ND\s*(.*)$/is);
   const om = raw.replace(/[-_.\s]/g, "").toUpperCase().match(/(DH[A-Z0-9]{10})/);
+  const sm = raw.match(/(?:nguoi chuyen|tu|from)\s*[:\-]\s*([^|\n\r]+)/i);
   return {
     amount,
     content: cm ? cm[1].trim() : raw,
     orderId: om ? normalizeOrderId(om[1]) : null,
+    senderName: sm ? sm[1].trim().slice(0, 120) : null,
     raw
   };
 }
 
 // ------------------------------------------------------------ schema (khá»p 100% vá»i SQL táº¡o báº£ng trong HUONG_DAN)
-let schemaPromise = null;
+const schemaPromises = new WeakMap();
 async function ensureSchema(env) {
-  if (schemaPromise) return schemaPromise;
-  schemaPromise = (async () => {
+  const db = env && env.DB;
+  if (!db) throw new Error("D1 binding DB is missing");
+  if (schemaPromises.has(db)) return schemaPromises.get(db);
+  const p = (async () => {
     const run = (sql) => env.DB.prepare(sql).run();
-    await run(`CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT NOT NULL UNIQUE, total_vnd INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT, paid_at TEXT, reviewed_at TEXT, review_note TEXT, fulfillment_status TEXT DEFAULT 'pending', fulfill_at TEXT, fulfill_tries INTEGER DEFAULT 0, email TEXT, target_web TEXT, worker_url TEXT, order_type TEXT DEFAULT 'new', pkg_id TEXT)`);
-    await run(`CREATE TABLE IF NOT EXISTS transactions (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT, amount INTEGER, payment_method TEXT, content TEXT, notification TEXT, status TEXT, kind TEXT DEFAULT 'new', created_at TEXT, updated_at TEXT, reviewed_at TEXT, review_note TEXT)`);
-    await run(`CREATE TABLE IF NOT EXISTS order_upgrades (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT NOT NULL, from_price_vnd INTEGER NOT NULL, target_package_id TEXT NOT NULL, target_price_vnd INTEGER NOT NULL, upgrade_amount_vnd INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', transaction_id INTEGER, created_at TEXT NOT NULL, paid_at TEXT, review_note TEXT, fulfillment_status TEXT DEFAULT 'pending', fulfill_at TEXT, fulfill_tries INTEGER DEFAULT 0)`);
+    await run(`CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT NOT NULL UNIQUE, total_vnd INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT, paid_at TEXT, reviewed_at TEXT, review_note TEXT, fulfillment_status TEXT DEFAULT 'pending', fulfill_at TEXT, fulfill_tries INTEGER DEFAULT 0, email TEXT, target_web TEXT, worker_url TEXT, order_type TEXT DEFAULT 'new', pkg_id TEXT, payment_note TEXT, expires_at TEXT)`);
+    await run(`CREATE TABLE IF NOT EXISTS transactions (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT, amount INTEGER, payment_method TEXT, content TEXT, notification TEXT, status TEXT, kind TEXT DEFAULT 'new', created_at TEXT, updated_at TEXT, reviewed_at TEXT, review_note TEXT, external_tx_id TEXT, sender_name TEXT)`);
+    await run(`CREATE TABLE IF NOT EXISTS order_upgrades (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT NOT NULL, from_price_vnd INTEGER NOT NULL, target_package_id TEXT NOT NULL, target_price_vnd INTEGER NOT NULL, upgrade_amount_vnd INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', transaction_id INTEGER, created_at TEXT NOT NULL, paid_at TEXT, review_note TEXT, fulfillment_status TEXT DEFAULT 'pending', fulfill_at TEXT, fulfill_tries INTEGER DEFAULT 0, payment_note TEXT, expires_at TEXT)`);
+    await run(`CREATE TABLE IF NOT EXISTS payment_note_locks (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT NOT NULL UNIQUE, amount INTEGER NOT NULL, payment_note TEXT NOT NULL, is_upgrade INTEGER DEFAULT 0, expires_at TEXT NOT NULL, created_at TEXT)`);
     await run(`CREATE TABLE IF NOT EXISTS sys_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, level TEXT, action TEXT, details TEXT, ref TEXT, created_at TEXT)`);
-    // Tạo chỉ mục SQLite tăng tốc truy vấn D1 tức thì
-    try {
-      await run(`CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status)`);
-    } catch {}
-    try {
-      await run(`CREATE INDEX IF NOT EXISTS idx_orders_order_id ON orders(order_id)`);
-    } catch {}
-    try {
-      await run(`CREATE INDEX IF NOT EXISTS idx_orders_pending_amt ON orders(status, total_vnd)`);
-    } catch {}
-    try {
-      await run(`CREATE INDEX IF NOT EXISTS idx_tx_order_id ON transactions(order_id)`);
-    } catch {}
-    try {
-      await run(`CREATE INDEX IF NOT EXISTS idx_tx_status ON transactions(status)`);
-    } catch {}
-    try {
-      await run(`CREATE INDEX IF NOT EXISTS idx_upgrades_order ON order_upgrades(order_id, status)`);
-    } catch {}
-    try {
-      await run(`CREATE INDEX IF NOT EXISTS idx_tx_updated_at ON transactions(updated_at, id)`);
-    } catch {}
-    // bù cột cho DB cũ
+    // Bù cột cho DB cũ trước khi tạo chỉ mục trên cột mới
     const addCol = async (t, c, d) => {
       try {
         const cols = (await env.DB.prepare(`PRAGMA table_info(${t})`).all()).results || [];
@@ -118,19 +163,228 @@ async function ensureSchema(env) {
         }
       } catch {}
     };
-    for (const [t, c, d] of [["orders", "fulfill_at", "TEXT"], ["orders", "fulfill_tries", "INTEGER DEFAULT 0"], ["orders", "email", "TEXT"], ["orders", "target_web", "TEXT"], ["orders", "worker_url", "TEXT"], ["orders", "order_type", "TEXT DEFAULT 'new'"], ["orders", "pkg_id", "TEXT"], ["transactions", "kind", "TEXT DEFAULT 'new'"], ["transactions", "updated_at", "TEXT"], ["order_upgrades", "fulfill_at", "TEXT"], ["order_upgrades", "fulfill_tries", "INTEGER DEFAULT 0"]]) await addCol(t, c, d);
+    for (const [t, c, d] of [
+      ["orders", "fulfill_at", "TEXT"],
+      ["orders", "fulfill_tries", "INTEGER DEFAULT 0"],
+      ["orders", "email", "TEXT"],
+      ["orders", "target_web", "TEXT"],
+      ["orders", "worker_url", "TEXT"],
+      ["orders", "order_type", "TEXT DEFAULT 'new'"],
+      ["orders", "pkg_id", "TEXT"],
+      ["orders", "payment_note", "TEXT"],
+      ["orders", "expires_at", "TEXT"],
+      ["transactions", "kind", "TEXT DEFAULT 'new'"],
+      ["transactions", "updated_at", "TEXT"],
+      ["transactions", "external_tx_id", "TEXT"],
+      ["transactions", "sender_name", "TEXT"],
+      ["order_upgrades", "fulfill_at", "TEXT"],
+      ["order_upgrades", "fulfill_tries", "INTEGER DEFAULT 0"],
+      ["order_upgrades", "payment_note", "TEXT"],
+      ["order_upgrades", "expires_at", "TEXT"]
+    ]) await addCol(t, c, d);
+    // Tạo chỉ mục SQLite tăng tốc truy vấn D1 tức thì
+    for (const idxSql of [
+      `CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status)`,
+      `CREATE INDEX IF NOT EXISTS idx_orders_order_id ON orders(order_id)`,
+      `CREATE INDEX IF NOT EXISTS idx_orders_pending_amt ON orders(status, total_vnd)`,
+      `CREATE INDEX IF NOT EXISTS idx_orders_pending_exp ON orders(status, total_vnd, expires_at)`,
+      `CREATE INDEX IF NOT EXISTS idx_tx_order_id ON transactions(order_id)`,
+      `CREATE INDEX IF NOT EXISTS idx_tx_status ON transactions(status)`,
+      `CREATE INDEX IF NOT EXISTS idx_upgrades_order ON order_upgrades(order_id, status)`,
+      `CREATE INDEX IF NOT EXISTS idx_upgrades_pending_exp ON order_upgrades(status, upgrade_amount_vnd, expires_at)`,
+      `CREATE INDEX IF NOT EXISTS idx_note_locks_amt ON payment_note_locks(amount, expires_at)`,
+      `CREATE INDEX IF NOT EXISTS idx_tx_updated_at ON transactions(updated_at, id)`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_tx_external_id ON transactions(external_tx_id) WHERE external_tx_id IS NOT NULL AND external_tx_id != ''`
+    ]) {
+      try {
+        await run(idxSql);
+      } catch {}
+    }
     return true;
   })().catch((e) => {
-    schemaPromise = null;
+    schemaPromises.delete(db);
     throw e;
   });
-  return schemaPromise;
+  schemaPromises.set(db, p);
+  return p;
 }
 
 async function logSys(env, level, action, details, ref = null) {
   try {
     await env.DB.prepare(`INSERT INTO sys_logs (level, action, details, ref, created_at) VALUES (?, ?, ?, ?, ${NOW})`).bind(level, action, String(details || "").slice(0, 400), ref).run();
   } catch {}
+}
+
+// ------------------------------------------------------------ Neutral VietQR Note Allocation & Telegram Alert
+export async function allocatePaymentNote(db, amount, options = {}) {
+  const D = db && typeof db.prepare === "function" ? db : db && db.DB;
+  if (!D) throw new Error("D1 binding DB is missing");
+  const amt = Math.round(Number(amount));
+  if (!Number.isSafeInteger(amt) || amt <= 0) throw new Error("Invalid amount");
+
+  const ttlMinutes = Math.max(1, Math.min(180, Number(options.ttlMinutes) || PAYMENT_NOTE_TTL_MINUTES));
+  const orderId = options.orderId ? normalizeOrderId(options.orderId) : "";
+  const isUpgrade = !!options.isUpgrade;
+  const persistLock = !!options.persistLock && !!orderId;
+  const expiresAt = formatSqlDatetimeOffsetMinutes(ttlMinutes);
+
+  if (orderId) {
+    try {
+      const existingLock = await D.prepare(
+        `SELECT payment_note FROM payment_note_locks WHERE order_id = ? AND amount = ? AND datetime(expires_at) > ${NOW} LIMIT 1`
+      ).bind(orderId, amt).first();
+      if (existingLock && existingLock.payment_note) {
+        if (persistLock) {
+          await D.prepare(`UPDATE payment_note_locks SET expires_at = ? WHERE order_id = ?`).bind(expiresAt, orderId).run();
+        }
+        return { paymentNote: existingLock.payment_note, expiresAt, ttlMinutes, reused: true };
+      }
+    } catch {}
+    try {
+      const existingOrder = isUpgrade
+        ? await D.prepare(
+            `SELECT payment_note FROM order_upgrades WHERE order_id = ? AND status = 'pending' AND upgrade_amount_vnd = ? AND payment_note IS NOT NULL AND payment_note != '' AND ((expires_at IS NOT NULL AND datetime(expires_at) > ${NOW}) OR (expires_at IS NULL AND datetime(created_at) >= datetime('now', '+7 hours', '-${ttlMinutes} minutes'))) ORDER BY id DESC LIMIT 1`
+          ).bind(orderId, amt).first()
+        : await D.prepare(
+            `SELECT payment_note FROM orders WHERE order_id = ? AND status = 'pending' AND total_vnd = ? AND payment_note IS NOT NULL AND payment_note != '' AND ((expires_at IS NOT NULL AND datetime(expires_at) > ${NOW}) OR (expires_at IS NULL AND datetime(created_at) >= datetime('now', '+7 hours', '-${ttlMinutes} minutes'))) LIMIT 1`
+          ).bind(orderId, amt).first();
+      if (existingOrder && existingOrder.payment_note) {
+        return { paymentNote: existingOrder.payment_note, expiresAt, ttlMinutes, reused: true };
+      }
+    } catch {}
+  }
+
+  const lockedRows = [];
+  const collect = (res) => {
+    const arr = (res && res.results) || [];
+    for (const r of arr) {
+      if (r && r.payment_note) lockedRows.push(r);
+    }
+  };
+
+  try {
+    collect(
+      await D.prepare(
+        `SELECT payment_note, COALESCE(expires_at, datetime(created_at, '+${ttlMinutes} minutes')) AS exp FROM orders WHERE status = 'pending' AND total_vnd = ? AND payment_note IS NOT NULL AND payment_note != '' AND (${orderId ? "order_id != ? AND " : ""}((expires_at IS NOT NULL AND datetime(expires_at) > ${NOW}) OR (expires_at IS NULL AND datetime(created_at) >= datetime('now', '+7 hours', '-${ttlMinutes} minutes'))))`
+      ).bind(...(orderId ? [amt, orderId] : [amt])).all()
+    );
+  } catch {}
+  try {
+    collect(
+      await D.prepare(
+        `SELECT payment_note, COALESCE(expires_at, datetime(created_at, '+${ttlMinutes} minutes')) AS exp FROM order_upgrades WHERE status = 'pending' AND upgrade_amount_vnd = ? AND payment_note IS NOT NULL AND payment_note != '' AND (${orderId ? "order_id != ? AND " : ""}((expires_at IS NOT NULL AND datetime(expires_at) > ${NOW}) OR (expires_at IS NULL AND datetime(created_at) >= datetime('now', '+7 hours', '-${ttlMinutes} minutes'))))`
+      ).bind(...(orderId ? [amt, orderId] : [amt])).all()
+    );
+  } catch {}
+  try {
+    collect(
+      await D.prepare(
+        `SELECT payment_note, expires_at AS exp FROM payment_note_locks WHERE amount = ? AND datetime(expires_at) > ${NOW}${orderId ? " AND order_id != ?" : ""}`
+      ).bind(...(orderId ? [amt, orderId] : [amt])).all()
+    );
+  } catch {}
+
+  const usedSet = new Set(lockedRows.map((r) => normalizeText(r.payment_note)).filter(Boolean));
+  let chosen = NEUTRAL_PAYMENT_NOTES.find((phrase) => !usedSet.has(normalizeText(phrase)));
+
+  if (!chosen) {
+    const earliestByNote = new Map();
+    for (const r of lockedRows) {
+      const norm = normalizeText(r.payment_note);
+      if (!norm) continue;
+      const prev = earliestByNote.get(norm);
+      if (!prev || String(r.exp || "") < prev) earliestByNote.set(norm, String(r.exp || ""));
+    }
+    chosen = [...NEUTRAL_PAYMENT_NOTES].sort((a, b) => {
+      const ta = earliestByNote.get(normalizeText(a)) || "";
+      const tb = earliestByNote.get(normalizeText(b)) || "";
+      return ta.localeCompare(tb);
+    })[0] || NEUTRAL_PAYMENT_NOTES[0];
+  }
+
+  if (persistLock) {
+    try {
+      await D.prepare(
+        `INSERT INTO payment_note_locks (order_id, amount, payment_note, is_upgrade, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ${NOW})
+         ON CONFLICT(order_id) DO UPDATE SET amount = excluded.amount, payment_note = excluded.payment_note, is_upgrade = excluded.is_upgrade, expires_at = excluded.expires_at`
+      ).bind(orderId, amt, chosen, isUpgrade ? 1 : 0, expiresAt).run();
+    } catch {}
+  }
+
+  return { paymentNote: chosen, expiresAt, ttlMinutes, reused: false };
+}
+
+export async function sendTelegramAlert(env, payload = {}) {
+  const token = (env && (env.TELEGRAM_BOT_TOKEN || env.TG_BOT_TOKEN)) || "";
+  const chatId = (env && (env.TELEGRAM_CHAT_ID || env.TG_CHAT_ID)) || "";
+  if (!token || !chatId) return { ok: false, skipped: true, reason: "missing_telegram_config" };
+
+  const type = String(payload.type || "unmatched");
+  const titleMap = {
+    matched: "✅ <b>KHỚP CHUYỂN KHOẢN TỰ ĐỘNG</b>",
+    single_fallback_matched: "⚡ <b>KHỚP FALLBACK (1 ĐƠN CHỜ DUY NHẤT)</b>",
+    single_fallback_review: "🟡 <b>CÓ 1 ĐƠN CHỜ TRÙNG SỐ TIỀN — CẦN XÁC NHẬN</b>",
+    multi_candidates: "🟠 <b>TRÙNG NHIỀU ĐƠN CHỜ — CẦN ADMIN DUYỆT TAY</b>",
+    expired_candidates: "⏳ <b>TIỀN VỀ NHƯNG ĐƠN CHỜ ĐÃ HẾT HẠN</b>",
+    unmatched: "❓ <b>TIỀN VỀ CHƯA KHỚP ĐƯỢC ĐƠN NÀO</b>"
+  };
+
+  const lines = [titleMap[type] || "🔔 <b>THÔNG BÁO GIAO DỊCH</b>"];
+  lines.push(`• Số tiền: <b>${escHtml(fmtVndPlain(payload.amount))}</b>`);
+  if (payload.senderName) lines.push(`• Người chuyển: <b>${escHtml(payload.senderName)}</b>`);
+  if (payload.content) lines.push(`• Nội dung CK: <code>${escHtml(payload.content)}</code>`);
+  if (payload.transactionId) lines.push(`• Mã GD D1: <code>#${escHtml(payload.transactionId)}</code>`);
+  if (payload.matchedOrderId) {
+    lines.push(`• Đơn đã khớp: <b>${escHtml(payload.matchedOrderId)}</b>${payload.note ? ` (${escHtml(payload.note)})` : ""}`);
+  }
+
+  const cands = Array.isArray(payload.candidates) ? payload.candidates.slice(0, 6) : [];
+  if (cands.length && !payload.matchedOrderId) {
+    lines.push("");
+    lines.push(`📋 <b>Danh sách đơn chờ (${cands.length}):</b>`);
+    cands.forEach((c, idx) => {
+      const noteTxt = c.payment_note ? ` · CK: <code>${escHtml(c.payment_note)}</code>` : "";
+      const emailTxt = c.email ? ` · ${escHtml(c.email)}` : "";
+      lines.push(`${idx + 1}. <b>${escHtml(c.order_id)}</b>${noteTxt}${emailTxt}`);
+    });
+  } else if (payload.note && !payload.matchedOrderId) {
+    lines.push(`• Ghi chú: ${escHtml(payload.note)}`);
+  }
+
+  const inlineKeyboard = [];
+  if (payload.transactionId && !payload.matchedOrderId && cands.length) {
+    for (const c of cands.slice(0, 5)) {
+      if (!c.order_id) continue;
+      const btnText = `✅ Duyệt ${c.order_id}${c.payment_note ? ` (${c.payment_note})` : ""}`;
+      inlineKeyboard.push([
+        { text: btnText.slice(0, 64), callback_data: `approve_tx:${payload.transactionId}:${c.order_id}` }
+      ]);
+    }
+  }
+  const adminUrl = payload.adminUrl || (env && env.ADMIN_URL) || "";
+  if (adminUrl && /^https?:\/\//i.test(adminUrl)) {
+    inlineKeyboard.push([{ text: "🔎 Mở trang Đối soát Admin", url: adminUrl }]);
+  }
+
+  const body = {
+    chat_id: chatId,
+    text: lines.join("\n"),
+    parse_mode: "HTML",
+    disable_web_page_preview: true,
+    ...(inlineKeyboard.length ? { reply_markup: { inline_keyboard: inlineKeyboard } } : {})
+  };
+
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    const j = await res.json().catch(() => ({ ok: res.ok }));
+    return j && typeof j === "object" ? j : { ok: res.ok };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
 }
 
 // ------------------------------------------------------------ helpers DB
@@ -141,9 +395,11 @@ async function insertTransaction(env, {
   content = null,
   notification,
   status,
-  kind = "new"
+  kind = "new",
+  externalTxId = null,
+  senderName = null
 }) {
-  const r = await env.DB.prepare(`INSERT INTO transactions (order_id, amount, payment_method, content, notification, status, kind, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ${NOW}, ${NOW})`).bind(orderId, amount, paymentMethod, content, notification, status, kind).run();
+  const r = await env.DB.prepare(`INSERT INTO transactions (order_id, amount, payment_method, content, notification, status, kind, external_tx_id, sender_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${NOW}, ${NOW})`).bind(orderId, amount, paymentMethod, content, notification, status, kind, externalTxId, senderName).run();
   return r.meta.last_row_id;
 }
 async function updateTx(env, txId, status, note = null, orderId = null, kind = null) {
@@ -169,17 +425,41 @@ async function markOrderSuccess(env, orderId, note = null) {
   await env.DB.prepare(`UPDATE orders SET status = 'success', paid_at = ${NOW}, fulfillment_status = 'pending', fulfill_at = ${NOW}, fulfill_tries = 0, reviewed_at = CASE WHEN ? IS NOT NULL THEN ${NOW} ELSE reviewed_at END, review_note = CASE WHEN ? IS NOT NULL THEN ? ELSE review_note END WHERE order_id = ?`).bind(note, note, note, orderId).run();
 }
 /// giao dịch tiền vào trước, đơn tới sau
-async function reconcileOrderAfterCreation(env, orderId, totalVnd) {
+async function reconcileOrderAfterCreation(env, orderId, totalVnd, paymentNote = null) {
   const direct = await env.DB.prepare(`SELECT id FROM transactions WHERE status = 'unmatched' AND order_id = ? AND amount = ? ORDER BY id ASC LIMIT 1`).bind(orderId, totalVnd).first();
   if (direct) {
     const r = await env.DB.prepare(`UPDATE transactions SET status = 'success', kind = COALESCE((SELECT order_type FROM orders WHERE order_id = ?), 'new'), updated_at = ${NOW}, reviewed_at = ${NOW}, review_note = 'Khớp tự động - tiền vào trước' WHERE id = ? AND status = 'unmatched'`).bind(orderId, direct.id).run();
     if (r.meta.changes > 0) {
       await markOrderSuccess(env, orderId, "Khớp tự động - tiền vào trước");
+      try { await env.DB.prepare(`DELETE FROM payment_note_locks WHERE order_id = ?`).bind(orderId).run(); } catch {}
       return {
         matched: true,
         transactionId: direct.id,
         matchedBy: "order_id_and_amount"
       };
+    }
+  }
+  const cleanNote = normalizeText(paymentNote);
+  if (cleanNote) {
+    const unmatchedRecent = (await env.DB.prepare(
+      `SELECT id, content, notification FROM transactions WHERE status = 'unmatched' AND amount = ? AND (order_id IS NULL OR order_id = '') AND datetime(created_at) >= datetime('now', '+7 hours', '-60 minutes') ORDER BY id ASC LIMIT 20`
+    ).bind(totalVnd).all()).results || [];
+    for (const un of unmatchedRecent) {
+      const cleanTx = normalizeText(un.content || un.notification);
+      if (matchesPaymentNoteBoundary(cleanTx, cleanNote)) {
+        const r = await env.DB.prepare(
+          `UPDATE transactions SET order_id = ?, status = 'success', kind = COALESCE((SELECT order_type FROM orders WHERE order_id = ?), 'new'), updated_at = ${NOW}, reviewed_at = ${NOW}, review_note = ? WHERE id = ? AND status = 'unmatched'`
+        ).bind(orderId, orderId, `Khớp tự động - tiền vào trước (${cleanNote})`, un.id).run();
+        if (r.meta.changes > 0) {
+          await markOrderSuccess(env, orderId, `Khớp tự động - tiền vào trước (${cleanNote})`);
+          try { await env.DB.prepare(`DELETE FROM payment_note_locks WHERE order_id = ?`).bind(orderId).run(); } catch {}
+          return {
+            matched: true,
+            transactionId: un.id,
+            matchedBy: "payment_note_early_transfer"
+          };
+        }
+      }
     }
   }
   const pend = (await env.DB.prepare(`SELECT id, pkg_id FROM orders WHERE status = 'pending' AND total_vnd = ? AND datetime(created_at) >= datetime('now', '+7 hours', '-60 minutes')`).bind(totalVnd).all()).results || [];
@@ -290,6 +570,14 @@ async function triggerFulfillment(env, cfg, { orderIds = [], upgradeIds = [] }) 
 }
 async function notifyFulfillmentReady(env, cfg, ctx, args) {
   if (!args.orderIds?.length && !args.upgradeIds?.length) return { skipped: true };
+  if (!ctx || typeof ctx.waitUntil !== "function") {
+    try {
+      await triggerFulfillment(env, cfg, args);
+    } catch (e) {
+      await logSys(env, "error", "Lỗi triggerFulfillment ngầm", String((e && e.message) || e), args.orderIds ? args.orderIds[0] : null);
+    }
+    return { triggered: true };
+  }
   ctx.waitUntil((async () => {
     try {
       await triggerFulfillment(env, cfg, args);
@@ -336,6 +624,337 @@ async function adoptOrderFromSource(env, ko, orderId, amount) {
   return getOrder(env, orderId);
 }
 
+export async function matchWebhookTransaction(env, cfg, ctx, payload = {}) {
+  const rawNotification = String(payload.notification || "").trim();
+  const parsed = rawNotification ? parseBankNotification(rawNotification) : { amount: null, content: null, orderId: null, senderName: null, raw: "" };
+  const rawAmt = payload.transferAmount ?? payload.amount ?? parsed.amount;
+  const transferAmount = typeof rawAmt === "number" ? Math.round(rawAmt) : parseAmount(String(rawAmt || ""));
+  const content = String(payload.content ?? payload.description ?? parsed.content ?? rawNotification ?? "").trim();
+  const notification = rawNotification || content;
+  if (!notification) return { ok: false, statusCode: 400, error: "Missing notification/content" };
+  if (!Number.isSafeInteger(transferAmount) || transferAmount <= 0) {
+    return { ok: false, statusCode: 400, error: "Amount not found or invalid" };
+  }
+
+  const paymentMethod = String(payload.paymentMethod || payload.gateway || "MBBank").trim();
+  const senderName = String(payload.senderName ?? payload.accountName ?? payload.sender ?? parsed.senderName ?? "").trim() || null;
+  const rawExtId = payload.transactionId ?? payload.externalTxId ?? payload.referenceCode ?? payload.refId ?? (payload.id !== undefined ? payload.id : "");
+  const externalTxId = String(rawExtId || "").trim() || null;
+
+  const dispatchAlert = async (alertPayload) => {
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(sendTelegramAlert(env, alertPayload));
+    } else {
+      await sendTelegramAlert(env, alertPayload);
+    }
+  };
+
+  // Chống race-condition & lặp webhook bằng external_tx_id (idempotency)
+  if (externalTxId) {
+    const dupExt = await env.DB.prepare(`SELECT id, status, order_id FROM transactions WHERE external_tx_id = ? LIMIT 1`).bind(externalTxId).first();
+    if (dupExt) {
+      return {
+        ok: true,
+        status: "duplicate_payment",
+        duplicate: true,
+        transactionId: dupExt.id,
+        orderId: dupExt.order_id || null
+      };
+    }
+  }
+
+  //Bước 1: Chuẩn hóa nội dung chuyển khoản
+  const cleanContent = normalizeText(content || notification);
+  const parsedOrderId = parsed.orderId || (() => {
+    const m = cleanContent.toUpperCase().replace(/\s+/g, "").match(/(DH[A-Z0-9]{10})/);
+    return m ? normalizeOrderId(m[1]) : null;
+  })();
+
+  let txId;
+  try {
+    txId = await insertTransaction(env, {
+      orderId: parsedOrderId || null,
+      amount: transferAmount,
+      paymentMethod,
+      content,
+      notification,
+      status: "received",
+      externalTxId,
+      senderName
+    });
+  } catch (insErr) {
+    if (externalTxId && /UNIQUE/i.test(String((insErr && insErr.message) || insErr))) {
+      const raceDup = await env.DB.prepare(`SELECT id, status, order_id FROM transactions WHERE external_tx_id = ? LIMIT 1`).bind(externalTxId).first();
+      if (raceDup) {
+        return {
+          ok: true,
+          status: "duplicate_payment",
+          duplicate: true,
+          transactionId: raceDup.id,
+          orderId: raceDup.order_id || null
+        };
+      }
+    }
+    throw insErr;
+  }
+
+  await logSys(env, "info", "Nhận biến động số dư", `+${transferAmount} · ${cleanContent || "trống"}`, externalTxId || parsedOrderId);
+
+  if (!externalTxId && notification) {
+    const dup = await env.DB.prepare(`SELECT id FROM transactions WHERE notification = ? AND id != ? LIMIT 1`).bind(notification, txId).first();
+    if (dup) {
+      await updateTx(env, txId, "duplicate_payment", "Trùng thông báo từ webhook/app điện thoại");
+      return { ok: true, status: "duplicate_payment", duplicate: true, transactionId: txId };
+    }
+  }
+
+  // Bước 2: Lọc ứng viên PENDING chưa hết hạn & đúng số tiền (cả đơn mới/gia hạn + nâng gói)
+  const pendingOrders = (await env.DB.prepare(
+    `SELECT order_id, total_vnd, pkg_id, email, order_type, payment_note, expires_at, created_at FROM orders WHERE status = 'pending' AND total_vnd = ? AND ((expires_at IS NOT NULL AND datetime(expires_at) > ${NOW}) OR (expires_at IS NULL AND datetime(created_at) >= datetime('now', '+7 hours', '-60 minutes'))) ORDER BY id ASC`
+  ).bind(transferAmount).all()).results || [];
+
+  const pendingUpgrades = (await env.DB.prepare(
+    `SELECT u.id AS upgrade_id, u.order_id, u.upgrade_amount_vnd AS total_vnd, u.target_package_id AS pkg_id, u.payment_note, u.expires_at, u.created_at, o.email FROM order_upgrades u LEFT JOIN orders o ON o.order_id = u.order_id WHERE u.status = 'pending' AND u.upgrade_amount_vnd = ? AND ((u.expires_at IS NOT NULL AND datetime(u.expires_at) > ${NOW}) OR (u.expires_at IS NULL AND datetime(u.created_at) >= datetime('now', '+7 hours', '-60 minutes'))) ORDER BY u.id ASC`
+  ).bind(transferAmount).all()).results || [];
+
+  const candidates = [
+    ...pendingOrders.map((o) => ({ ...o, isUpgrade: false })),
+    ...pendingUpgrades.map((u) => ({ ...u, isUpgrade: true }))
+  ];
+
+  // Bước 3: Khớp ưu tiên độ dài payment_note giảm dần + ranh giới từ độc lập
+  const noteSorted = candidates
+    .filter((c) => normalizeText(c.payment_note).length > 0)
+    .sort((a, b) => normalizeText(b.payment_note).length - normalizeText(a.payment_note).length);
+
+  for (const cand of noteSorted) {
+    if (!matchesPaymentNoteBoundary(cleanContent, cand.payment_note)) continue;
+
+    if (cand.isUpgrade) {
+      const okUp = await upgradeSuccess(env, cand.upgrade_id, txId);
+      if (!okUp) {
+        await updateTx(env, txId, "already_processed", "Yêu cầu nâng gói vừa được xử lý trước đó");
+        return { ok: true, status: "already_processed", transactionId: txId };
+      }
+      await updateTx(env, txId, "success", `Khớp tự động nâng gói theo nội dung CK (${cand.payment_note})`, cand.order_id, "upgrade");
+      try { await env.DB.prepare(`DELETE FROM payment_note_locks WHERE order_id = ?`).bind(cand.order_id).run(); } catch {}
+      await logSys(env, "ok", "Khớp nâng gói (ND trung tính)", `${cand.order_id} · ${transferAmount} · ${cand.payment_note}`, cand.order_id);
+      await notifyFulfillmentReady(env, cfg, ctx, { orderIds: [cand.order_id], upgradeIds: [cand.upgrade_id] });
+      await dispatchAlert({
+        type: "matched",
+        amount: transferAmount,
+        senderName,
+        content,
+        transactionId: txId,
+        matchedOrderId: cand.order_id,
+        note: cand.payment_note
+      });
+      return {
+        ok: true,
+        status: "upgrade_success",
+        matchedBy: "payment_note",
+        paymentNote: cand.payment_note,
+        transactionId: txId,
+        orderId: cand.order_id,
+        amount: transferAmount
+      };
+    }
+
+    const ur = await env.DB.prepare(
+      `UPDATE orders SET status = 'success', paid_at = ${NOW}, fulfillment_status = 'pending', fulfill_at = ${NOW}, fulfill_tries = 0 WHERE order_id = ? AND status = 'pending'`
+    ).bind(cand.order_id).run();
+    if (ur.meta.changes === 0) {
+      await updateTx(env, txId, "already_processed", "Đơn vừa được xử lý trước đó");
+      return { ok: true, status: "already_processed", transactionId: txId };
+    }
+    const kind = cand.order_type === "renew" ? "renew" : "new";
+    await updateTx(env, txId, "success", `Khớp tự động theo nội dung CK (${cand.payment_note})`, cand.order_id, kind);
+    try { await env.DB.prepare(`DELETE FROM payment_note_locks WHERE order_id = ?`).bind(cand.order_id).run(); } catch {}
+    await logSys(env, "ok", "Khớp thanh toán (ND trung tính)", `${cand.order_id} · ${transferAmount} · ${cand.payment_note}`, cand.order_id);
+    await notifyFulfillmentReady(env, cfg, ctx, { orderIds: [cand.order_id] });
+    await dispatchAlert({
+      type: "matched",
+      amount: transferAmount,
+      senderName,
+      content,
+      transactionId: txId,
+      matchedOrderId: cand.order_id,
+      note: cand.payment_note
+    });
+    return {
+      ok: true,
+      status: "success",
+      matchedBy: "payment_note",
+      paymentNote: cand.payment_note,
+      transactionId: txId,
+      orderId: cand.order_id,
+      amount: transferAmount
+    };
+  }
+
+  // Kiểm tra trường hợp khách chuyển tiền sau khi mở QR nhưng chưa kịp bấm "Tôi đã chuyển khoản"
+  try {
+    const activeLocks = (await env.DB.prepare(
+      `SELECT order_id, payment_note FROM payment_note_locks WHERE amount = ? AND datetime(expires_at) > ${NOW}`
+    ).bind(transferAmount).all()).results || [];
+    activeLocks.sort((a, b) => normalizeText(b.payment_note).length - normalizeText(a.payment_note).length);
+    const hitLock = activeLocks.find((l) => matchesPaymentNoteBoundary(cleanContent, l.payment_note));
+    if (hitLock) {
+      await updateTx(env, txId, "unmatched", `Tiền vào trước khi khách bấm xác nhận đơn (ND: ${hitLock.payment_note})`, hitLock.order_id);
+      return {
+        ok: true,
+        status: "unmatched",
+        reason: "awaiting_order_confirm",
+        transactionId: txId,
+        orderId: hitLock.order_id,
+        paymentNote: hitLock.payment_note,
+        amount: transferAmount
+      };
+    }
+  } catch {}
+
+  // Tương thích ngược nếu giao dịch vẫn mang mã DH...
+  if (parsedOrderId) {
+    let order = await getOrder(env, parsedOrderId);
+    if (!order && cfg && Array.isArray(cfg.WORKER_URLS) && cfg.WORKER_URLS.length) {
+      const ko = await fetchOrderFromSource(env, cfg, parsedOrderId);
+      if (ko) order = await adoptOrderFromSource(env, ko, parsedOrderId, transferAmount);
+    }
+    if (!order) {
+      await updateTx(env, txId, "unmatched", "Chưa có mã đơn - chờ đơn tới rồi tự khớp", parsedOrderId);
+      return { ok: true, status: "unmatched", transactionId: txId, orderId: parsedOrderId, amount: transferAmount };
+    }
+    if (order.status === "success") {
+      let up = await pendingUpgradeOf(env, parsedOrderId);
+      if (!up && cfg && Array.isArray(cfg.WORKER_URLS) && cfg.WORKER_URLS.length) {
+        const ko2 = await fetchOrderFromSource(env, cfg, parsedOrderId);
+        if (ko2 && ko2.pendingUpgrade) {
+          await adoptOrderFromSource(env, ko2, parsedOrderId, transferAmount);
+          up = await pendingUpgradeOf(env, parsedOrderId);
+        }
+      }
+      if (up) {
+        const exp = Number(up.upgrade_amount_vnd);
+        if (transferAmount !== exp) {
+          await updateTx(env, txId, "amount_mismatch", `Sai số tiền nâng gói (cần ${exp}, nhận ${transferAmount})`, parsedOrderId, "upgrade");
+          return { ok: true, status: "upgrade_amount_mismatch", transactionId: txId, expected: exp, received: transferAmount };
+        }
+        await updateTx(env, txId, "success", "Khớp thanh toán nâng gói", parsedOrderId, "upgrade");
+        if (!(await upgradeSuccess(env, up.id, txId))) {
+          await updateTx(env, txId, "already_processed", "Upgrade đã được xử lý");
+          return { ok: true, status: "already_processed", transactionId: txId };
+        }
+        await logSys(env, "ok", "Khớp nâng gói", `${parsedOrderId} · ${transferAmount}`, parsedOrderId);
+        await notifyFulfillmentReady(env, cfg, ctx, { orderIds: [parsedOrderId], upgradeIds: [up.id] });
+        return { ok: true, status: "upgrade_success", transactionId: txId, orderId: parsedOrderId, amount: transferAmount };
+      }
+      await updateTx(env, txId, "unmatched", "Đơn đã thanh toán từ trước (chờ yêu cầu nâng gói nếu có)", parsedOrderId, "upgrade");
+      return { ok: true, status: "unmatched", reason: "possible_upgrade", transactionId: txId, orderId: parsedOrderId, amount: transferAmount };
+    }
+    if (order.status === "failed") {
+      await updateTx(env, txId, "invalid_order_status", "Đơn hàng đã bị từ chối", parsedOrderId);
+      return { ok: true, status: "invalid_order_status", transactionId: txId };
+    }
+    if (transferAmount !== Number(order.total_vnd)) {
+      const isUnder = transferAmount < Number(order.total_vnd);
+      const note = isUnder ? `Thiếu tiền (Đơn: ${order.total_vnd}, Nhận: ${transferAmount})` : `Thừa tiền (Đơn: ${order.total_vnd}, Nhận: ${transferAmount}, Thừa: ${transferAmount - Number(order.total_vnd)})`;
+      await updateTx(env, txId, "amount_mismatch", note, parsedOrderId);
+      return { ok: true, status: "amount_mismatch", transactionId: txId, expected: Number(order.total_vnd), received: transferAmount, substatus: isUnder ? "underpaid" : "overpaid" };
+    }
+    await updateTx(env, txId, "success", "Khớp thanh toán thành công (mã đơn)", parsedOrderId, order.order_type === "renew" ? "renew" : "new");
+    const ur = await env.DB.prepare(`UPDATE orders SET status = 'success', paid_at = ${NOW}, fulfillment_status = 'pending', fulfill_at = ${NOW}, fulfill_tries = 0 WHERE order_id = ? AND status = 'pending'`).bind(parsedOrderId).run();
+    if (ur.meta.changes === 0) {
+      await updateTx(env, txId, "already_processed", "Đơn vừa được xử lý trước đó");
+      return { ok: true, status: "already_processed", transactionId: txId };
+    }
+    await logSys(env, "ok", "Khớp thanh toán", `${parsedOrderId} · ${transferAmount}`, parsedOrderId);
+    await notifyFulfillmentReady(env, cfg, ctx, { orderIds: [parsedOrderId] });
+    return { ok: true, status: "success", matchedBy: "order_id", transactionId: txId, orderId: parsedOrderId, amount: transferAmount };
+  }
+
+  // Bước 4: Xử lý ngoại lệ Fallback (khách tự xóa hoặc sửa nội dung CK)
+  if (candidates.length === 1) {
+    const single = candidates[0];
+    const autoMode = String((env && env.AUTO_MATCH_SINGLE_FALLBACK) ?? "true").trim().toLowerCase();
+    const shouldAuto = autoMode !== "false" && autoMode !== "0" && autoMode !== "review";
+    if (shouldAuto) {
+      if (single.isUpgrade) {
+        if (!(await upgradeSuccess(env, single.upgrade_id, txId))) {
+          await updateTx(env, txId, "already_processed", "Upgrade vừa được xử lý trước đó");
+          return { ok: true, status: "already_processed", transactionId: txId };
+        }
+        await updateTx(env, txId, "success", "Khớp Fallback nâng gói (1 đơn duy nhất đúng số tiền)", single.order_id, "upgrade");
+        try { await env.DB.prepare(`DELETE FROM payment_note_locks WHERE order_id = ?`).bind(single.order_id).run(); } catch {}
+        await notifyFulfillmentReady(env, cfg, ctx, { orderIds: [single.order_id], upgradeIds: [single.upgrade_id] });
+        await dispatchAlert({ type: "single_fallback_matched", amount: transferAmount, senderName, content, transactionId: txId, matchedOrderId: single.order_id, note: single.payment_note });
+        return { ok: true, status: "upgrade_success", matchedBy: "single_pending_fallback", transactionId: txId, orderId: single.order_id, amount: transferAmount };
+      }
+      const ur = await env.DB.prepare(`UPDATE orders SET status = 'success', paid_at = ${NOW}, fulfillment_status = 'pending', fulfill_at = ${NOW}, fulfill_tries = 0 WHERE order_id = ? AND status = 'pending'`).bind(single.order_id).run();
+      if (ur.meta.changes === 0) {
+        await updateTx(env, txId, "already_processed", "Đơn vừa được xử lý trước đó");
+        return { ok: true, status: "already_processed", transactionId: txId };
+      }
+      await updateTx(env, txId, "success", "Khớp Fallback tự động (1 đơn duy nhất đúng số tiền)", single.order_id, single.order_type === "renew" ? "renew" : "new");
+      try { await env.DB.prepare(`DELETE FROM payment_note_locks WHERE order_id = ?`).bind(single.order_id).run(); } catch {}
+      await logSys(env, "ok", "Khớp Fallback", `${single.order_id} · ${transferAmount}`, single.order_id);
+      await notifyFulfillmentReady(env, cfg, ctx, { orderIds: [single.order_id] });
+      await dispatchAlert({ type: "single_fallback_matched", amount: transferAmount, senderName, content, transactionId: txId, matchedOrderId: single.order_id, note: single.payment_note });
+      return { ok: true, status: "success", matchedBy: "single_pending_fallback", transactionId: txId, orderId: single.order_id, amount: transferAmount };
+    }
+
+    await updateTx(env, txId, "success_review", "1 đơn duy nhất trùng số tiền — chờ Admin xác nhận", single.order_id);
+    await dispatchAlert({
+      type: "single_fallback_review",
+      amount: transferAmount,
+      senderName,
+      content,
+      transactionId: txId,
+      candidates: [single]
+    });
+    return { ok: true, status: "success_review", transactionId: txId, orderId: single.order_id, amount: transferAmount };
+  }
+
+  if (candidates.length >= 2) {
+    await updateTx(env, txId, "review_required", `Có ${candidates.length} đơn chờ cùng số tiền — cần Admin duyệt`);
+    await dispatchAlert({
+      type: "multi_candidates",
+      amount: transferAmount,
+      senderName,
+      content,
+      transactionId: txId,
+      candidates
+    });
+    return { ok: true, status: "review_required", transactionId: txId, candidates: candidates.length, amount: transferAmount };
+  }
+
+  const olderRows = (await env.DB.prepare(
+    `SELECT order_id, total_vnd, email, payment_note, created_at FROM orders WHERE status = 'pending' AND total_vnd = ? ORDER BY id DESC LIMIT 5`
+  ).bind(transferAmount).all()).results || [];
+  if (olderRows.length) {
+    await updateTx(env, txId, "review_required", "Có đơn chờ cùng số tiền nhưng đã hết hiệu lực QR — cần Admin kiểm tra");
+    await dispatchAlert({
+      type: "expired_candidates",
+      amount: transferAmount,
+      senderName,
+      content,
+      transactionId: txId,
+      candidates: olderRows
+    });
+    return { ok: true, status: "review_required", reason: "expired_time_window", transactionId: txId, amount: transferAmount };
+  }
+
+  await updateTx(env, txId, "unmatched", "Không có đơn chờ nào khớp nội dung hoặc số tiền");
+  await dispatchAlert({
+    type: "unmatched",
+    amount: transferAmount,
+    senderName,
+    content,
+    transactionId: txId,
+    candidates: []
+  });
+  return { ok: true, status: "unmatched", transactionId: txId, amount: transferAmount };
+}
+
 export default {
   async fetch(request, env, ctx) {
     env.DB = env.DB || env["payment-db"] || env.payment_db || env.DATABASE || env.d1 || env.PAYMENT_DB || env.DB_PAYMENT || env.database;
@@ -379,7 +998,7 @@ export default {
 
     if (m === "POST" && p === "/api/admin/init-db") {
       if (!A()) return json({ ok: false, error: "Unauthorized" }, 401);
-      schemaPromise = null;
+      schemaPromises.delete(env.DB);
       await ensureSchema(env);
       return json({ ok: true, message: "D1 Schema initialized successfully" });
     }
@@ -393,6 +1012,24 @@ export default {
       });
     }
 
+    // ---- POST /api/payment_notes/allocate : Cấp phát nội dung chuyển khoản trung tính (giữ 20 phút theo từng mức tiền)
+    if (m === "POST" && p === "/api/payment_notes/allocate") {
+      if (!A()) return json({ ok: false, error: "Unauthorized" }, 401);
+      const b = await body();
+      if (!b) return json({ ok: false, error: "Invalid JSON" }, 400);
+      const amount = Number(b.amount || b.totalVnd);
+      if (!Number.isSafeInteger(amount) || amount <= 0) return json({ ok: false, error: "Invalid amount" }, 400);
+      const orderId = b.orderId ? normalizeOrderId(b.orderId) : "";
+      if (orderId && !isValidOrderId(orderId)) return json({ ok: false, error: "Invalid orderId format" }, 400);
+      const alloc = await allocatePaymentNote(env.DB, amount, {
+        orderId: orderId || null,
+        isUpgrade: !!b.isUpgrade,
+        persistLock: !!orderId,
+        ttlMinutes: Number(b.ttlMinutes) || PAYMENT_NOTE_TTL_MINUTES
+      });
+      return json({ ok: true, ...alloc });
+    }
+
     // ---- POST /api/orders : worker website ÄÄng kÃ½ ÄÆ¡n (idempotent & lÆ°u mÃ£ gÃ³i)
     if (m === "POST" && p === "/api/orders") {
       if (!A()) return json({ ok: false, error: "Unauthorized" }, 401);
@@ -401,27 +1038,38 @@ export default {
       const orderId = normalizeOrderId(b.orderId), totalVnd = Number(b.totalVnd);
       const email = b.email || null, targetWeb = b.targetWeb || null, workerUrl = String(b.workerUrl || "").replace(/\/$/, "") || null, orderType = b.orderType === "renew" ? "renew" : "new";
       const pkgId = b.pkgId || b.pkg_id || null;
+      const ttlMinutes = Math.max(1, Math.min(180, Number(b.ttlMinutes) || PAYMENT_NOTE_TTL_MINUTES));
+      const reqPayNote = String(b.paymentNote || b.payment_note || "").trim();
+      const reqExpiresAt = String(b.expiresAt || b.expires_at || "").trim();
       if (!isValidOrderId(orderId)) return json({ ok: false, error: "Invalid orderId format" }, 400);
       if (!Number.isSafeInteger(totalVnd) || totalVnd <= 0) return json({ ok: false, error: "Invalid totalVnd" }, 400);
       const ex = await getOrder(env, orderId);
       if (ex) {
-        await env.DB.prepare(`UPDATE orders SET email = COALESCE(email, ?), target_web = COALESCE(target_web, ?), worker_url = COALESCE(?, worker_url), pkg_id = COALESCE(pkg_id, ?) WHERE order_id = ?`).bind(email, targetWeb, workerUrl, pkgId, orderId).run();
+        const exNote = ex.payment_note || reqPayNote || null;
+        const exExp = ex.expires_at || reqExpiresAt || formatSqlDatetimeOffsetMinutes(ttlMinutes);
+        await env.DB.prepare(`UPDATE orders SET email = COALESCE(email, ?), target_web = COALESCE(target_web, ?), worker_url = COALESCE(?, worker_url), pkg_id = COALESCE(pkg_id, ?), payment_note = COALESCE(payment_note, ?), expires_at = COALESCE(expires_at, ?) WHERE order_id = ?`).bind(email, targetWeb, workerUrl, pkgId, exNote, exExp, orderId).run();
         if (ex.status === "pending") {
-          const rc = await reconcileOrderAfterCreation(env, orderId, Number(ex.total_vnd));
+          const rc = await reconcileOrderAfterCreation(env, orderId, Number(ex.total_vnd), exNote);
           if (rc.matched) {
             await notifyFulfillmentReady(env, CONFIG, ctx, { orderIds: [orderId] });
             return json({
               ok: true,
               status: "reconciled",
               orderId,
+              paymentNote: exNote,
+              expiresAt: exExp,
               transactionId: rc.transactionId
             });
           }
         }
-        return json({ ok: true, status: "exists", order: ex });
+        return json({ ok: true, status: "exists", order: ex, paymentNote: ex.payment_note || exNote, expiresAt: ex.expires_at || exExp });
       }
-      await env.DB.prepare(`INSERT INTO orders (order_id, total_vnd, status, created_at, fulfillment_status, email, target_web, worker_url, order_type, pkg_id) VALUES (?, ?, 'pending', ${NOW}, 'pending', ?, ?, ?, ?, ?)`).bind(orderId, totalVnd, email, targetWeb, workerUrl, orderType, pkgId).run();
-      const rc = await reconcileOrderAfterCreation(env, orderId, totalVnd);
+      const alloc = reqPayNote
+        ? { paymentNote: reqPayNote, expiresAt: reqExpiresAt || formatSqlDatetimeOffsetMinutes(ttlMinutes) }
+        : await allocatePaymentNote(env.DB, totalVnd, { orderId, ttlMinutes });
+      await env.DB.prepare(`INSERT INTO orders (order_id, total_vnd, status, created_at, fulfillment_status, email, target_web, worker_url, order_type, pkg_id, payment_note, expires_at) VALUES (?, ?, 'pending', ${NOW}, 'pending', ?, ?, ?, ?, ?, ?, ?)`).bind(orderId, totalVnd, email, targetWeb, workerUrl, orderType, pkgId, alloc.paymentNote, alloc.expiresAt).run();
+      try { await env.DB.prepare(`DELETE FROM payment_note_locks WHERE order_id = ?`).bind(orderId).run(); } catch {}
+      const rc = await reconcileOrderAfterCreation(env, orderId, totalVnd, alloc.paymentNote);
       await logSys(env, "info", "Nháº­n ÄÆ¡n tá»« website", `${orderId} Â· ${totalVnd}${pkgId ? " Â· " + pkgId : ""}`, orderId);
       if (rc.matched) {
         await logSys(env, "ok", "Khá»p tá»± Äá»ng (tiá»n vÃ o trÆ°á»c)", orderId, orderId);
@@ -432,6 +1080,8 @@ export default {
         status: "created",
         orderId,
         orderStatus: rc.matched ? "success" : "pending",
+        paymentNote: alloc.paymentNote,
+        expiresAt: alloc.expiresAt,
         transactionId: rc.transactionId || null
       });
     }
@@ -462,8 +1112,15 @@ export default {
         currentOrderStatus: order.status
       }, 409);
       const pend = await pendingUpgradeOf(env, orderId);
-      if (pend) return json({ ok: true, status: "upgrade_already_pending", upgrade: pend });
-      const r = await env.DB.prepare(`INSERT INTO order_upgrades (order_id, from_price_vnd, target_package_id, target_price_vnd, upgrade_amount_vnd, status, created_at, fulfillment_status) VALUES (?, ?, ?, 0, ?, 'pending', ${NOW}, 'pending')`).bind(orderId, Number(order.total_vnd), targetPackageId, amount).run();
+      if (pend) return json({ ok: true, status: "upgrade_already_pending", upgrade: pend, paymentNote: pend.payment_note || null, expiresAt: pend.expires_at || null });
+      const ttlMinutes = Math.max(1, Math.min(180, Number(b.ttlMinutes) || PAYMENT_NOTE_TTL_MINUTES));
+      const reqPayNote = String(b.paymentNote || b.payment_note || "").trim();
+      const reqExpiresAt = String(b.expiresAt || b.expires_at || "").trim();
+      const alloc = reqPayNote
+        ? { paymentNote: reqPayNote, expiresAt: reqExpiresAt || formatSqlDatetimeOffsetMinutes(ttlMinutes) }
+        : await allocatePaymentNote(env.DB, amount, { orderId, isUpgrade: true, ttlMinutes });
+      const r = await env.DB.prepare(`INSERT INTO order_upgrades (order_id, from_price_vnd, target_package_id, target_price_vnd, upgrade_amount_vnd, status, created_at, fulfillment_status, payment_note, expires_at) VALUES (?, ?, ?, 0, ?, 'pending', ${NOW}, 'pending', ?, ?)`).bind(orderId, Number(order.total_vnd), targetPackageId, amount, alloc.paymentNote, alloc.expiresAt).run();
+      try { await env.DB.prepare(`DELETE FROM payment_note_locks WHERE order_id = ?`).bind(orderId).run(); } catch {}
       const upgradeId = r.meta.last_row_id;
       await logSys(env, "info", "Nháº­n yÃªu cáº§u nÃ¢ng gÃ³i", `${orderId} â ${targetPackageId} Â· ${amount}`, orderId);
       const early = await env.DB.prepare(`SELECT id FROM transactions WHERE order_id = ? AND status = 'unmatched' AND amount = ? ORDER BY id ASC LIMIT 1`).bind(orderId, amount).first();
@@ -479,7 +1136,9 @@ export default {
         status: "upgrade_pending",
         upgradeId,
         orderId,
-        upgradeAmountVnd: amount
+        upgradeAmountVnd: amount,
+        paymentNote: alloc.paymentNote,
+        expiresAt: alloc.expiresAt
       });
     }
     if (m === "POST" && p === "/api/admin/upgrades/resolve") { // admin xá»­ lÃ½ tay: success | cancelled
@@ -530,7 +1189,7 @@ export default {
         cond.push(`t.id < ?`);
         prm.push(beforeId);
       }
-      const sql = `SELECT t.*, o.email AS o_email, o.target_web AS o_target_web, o.status AS o_status, o.total_vnd AS o_total, o.created_at AS o_created_at, o.fulfillment_status AS o_fulfill, o.order_type AS o_type, o.worker_url AS o_worker_url FROM transactions t LEFT JOIN orders o ON t.order_id = o.order_id ${cond.length ? "WHERE " + cond.join(" AND ") : ""} ORDER BY ${order} LIMIT ?`;
+      const sql = `SELECT t.*, o.email AS o_email, o.target_web AS o_target_web, o.status AS o_status, o.total_vnd AS o_total, o.created_at AS o_created_at, o.fulfillment_status AS o_fulfill, o.order_type AS o_type, o.worker_url AS o_worker_url, o.payment_note AS o_payment_note FROM transactions t LEFT JOIN orders o ON t.order_id = o.order_id ${cond.length ? "WHERE " + cond.join(" AND ") : ""} ORDER BY ${order} LIMIT ?`;
       let rows = [];
       try {
         rows = (await env.DB.prepare(sql).bind(...prm, limit).all()).results || [];
@@ -544,7 +1203,7 @@ export default {
         if (r.status === "review_required" || r.status === "success_review") {
           try {
             // Tối ưu hóa: Dùng phép so khớp chính xác để tận dụng index idx_orders_pending_amt, giới hạn 5 ứng viên gần nhất
-            candidateOrders = (await env.DB.prepare(`SELECT order_id, total_vnd, status, created_at FROM orders WHERE status = 'pending' AND total_vnd = ? ORDER BY id DESC LIMIT 5`).bind(r.amount).all()).results || [];
+            candidateOrders = (await env.DB.prepare(`SELECT order_id, total_vnd, status, payment_note, created_at FROM orders WHERE status = 'pending' AND total_vnd = ? ORDER BY id DESC LIMIT 5`).bind(r.amount).all()).results || [];
           } catch (e) {
             console.warn("[payment-webhook] candidateOrders query:", e && e.message || e);
           }
@@ -558,6 +1217,8 @@ export default {
           notification: r.notification,
           status: r.status,
           kind: r.kind || "new",
+          external_tx_id: r.external_tx_id || null,
+          sender_name: r.sender_name || null,
           created_at: r.created_at,
           updated_at: r.updated_at,
           reviewed_at: r.reviewed_at,
@@ -575,7 +1236,8 @@ export default {
             created_at: r.o_created_at,
             fulfillment_status: r.o_fulfill,
             order_type: r.o_type,
-            worker_url: r.o_worker_url
+            worker_url: r.o_worker_url,
+            payment_note: r.o_payment_note || null
           } : null
         });
       }
@@ -654,212 +1316,83 @@ export default {
       return json({ ok: true });
     }
 
-    // ---- POST /api/mbbank (MacroDroid)
-    if (m === "POST" && p === "/api/mbbank") {
+    // ---- POST /api/mbbank & POST /api/webhook/bank (MacroDroid / SePay / VietQR Webhook)
+    if (m === "POST" && (p === "/api/mbbank" || p === "/api/webhook/bank")) {
       if (!CONFIG.MB_WEBHOOK_SECRET) return json({
         ok: false,
         error: "Thiếu biến môi trường MB_WEBHOOK_SECRET trong payment-webhook worker"
       }, 500);
       const b = await body();
       if (!authed(request, CONFIG.MB_WEBHOOK_SECRET, b, url)) return json({ ok: false, error: "Unauthorized" }, 401);
-      if (!b) return json({ ok: false, error: "Invalid JSON" }, 400);
-      const notification = String(b.notification || "").trim();
-      if (!notification) return json({ ok: false, error: "Missing notification" }, 400);
-      const { amount, content, orderId } = parseBankNotification(notification), paymentMethod = String(b.paymentMethod || "MBBank").trim();
-      if (!Number.isSafeInteger(amount) || amount <= 0) return json({ ok: false, error: "Amount not found or invalid" }, 400);
-
-      const txId = await insertTransaction(env, {
-        orderId,
-        amount,
-        paymentMethod,
-        content,
-        notification,
-        status: "received"
-      });
-      await logSys(env, "info", "Nháº­n biáº¿n Äá»ng sá» dÆ°", `+${amount} Â· ${orderId || "khÃ´ng cÃ³ mÃ£ ÄÆ¡n"}`, orderId);
-      const dup = await env.DB.prepare(`SELECT id FROM transactions WHERE notification = ? AND id != ? LIMIT 1`).bind(notification, txId).first();
-      if (dup) {
-        await updateTx(env, txId, "duplicate_payment", "TrÃ¹ng thÃ´ng bÃ¡o tá»« webhook/app Äiá»n thoáº¡i");
-        return json({ ok: true, status: "duplicate_payment", transactionId: txId });
-      }
-
-      if (orderId) {
-        let order = await getOrder(env, orderId);
-        if (!order) { // D1 chÆ°a cÃ³ ÄÆ¡n -> chá»c tháº³ng Supabase láº¥y ÄÆ¡n
-          const ko = await fetchOrderFromSource(env, CONFIG, orderId);
-          if (ko) order = await adoptOrderFromSource(env, ko, orderId, amount);
-        }
-        if (!order) {
-          await updateTx(env, txId, "unmatched", "ChÆ°a cÃ³ mÃ£ ÄÆ¡n - chá» ÄÆ¡n tá»i rá»i tá»± khá»p");
-          return json({
-            ok: true,
-            status: "unmatched",
-            transactionId: txId,
-            orderId,
-            amount
-          });
-        }
-
-        if (order.status === "success") {
-          let up = await pendingUpgradeOf(env, orderId);
-          if (!up) {
-            const ko2 = await fetchOrderFromSource(env, CONFIG, orderId);
-            if (ko2 && ko2.pendingUpgrade) {
-              await adoptOrderFromSource(env, ko2, orderId, amount);
-              up = await pendingUpgradeOf(env, orderId);
-            }
-          }
-          if (up) {
-            const exp = Number(up.upgrade_amount_vnd);
-            if (amount !== exp) {
-              await updateTx(env, txId, "amount_mismatch", `Sai số tiền nâng gói (cần ${exp}, nhận ${amount})`, orderId, "upgrade");
-              return json({
-                ok: true,
-                status: "upgrade_amount_mismatch",
-                transactionId: txId,
-                expected: exp,
-                received: amount
-              });
-            }
-            await updateTx(env, txId, "success", "Khá»p thanh toÃ¡n nÃ¢ng gÃ³i", orderId, "upgrade");
-            if (!(await upgradeSuccess(env, up.id, txId))) {
-              await updateTx(env, txId, "already_processed", "Upgrade ÄÃ£ ÄÆ°á»£c xá»­ lÃ½");
-              return json({ ok: true, status: "already_processed", transactionId: txId });
-            }
-            await logSys(env, "ok", "Khá»p nÃ¢ng gÃ³i", `${orderId} Â· ${amount}`, orderId);
-            await notifyFulfillmentReady(env, CONFIG, ctx, { orderIds: [orderId], upgradeIds: [up.id] });
-            return json({
-              ok: true,
-              status: "upgrade_success",
-              transactionId: txId,
-              orderId,
-              amount
-            });
-          }
-          await updateTx(env, txId, "unmatched", "ÄÆ¡n ÄÃ£ thanh toÃ¡n tá»« trÆ°á»c. Khoáº£n má»i chÆ°a rÃµ má»¥c ÄÃ­ch (cÃ³ thá» lÃ  nÃ¢ng gÃ³i chÆ°a táº¡o trÃªn web) - sáº½ tá»± khá»p khi khÃ¡ch táº¡o yÃªu cáº§u nÃ¢ng gÃ³i", orderId, "upgrade");
-          return json({
-            ok: true,
-            status: "unmatched",
-            reason: "possible_upgrade",
-            transactionId: txId,
-            orderId,
-            amount
-          });
-        }
-        if (order.status === "failed") {
-          await updateTx(env, txId, "invalid_order_status", "ÄÆ¡n hÃ ng ÄÃ£ bá» tá»« chá»i", orderId);
-          return json({ ok: true, status: "invalid_order_status", transactionId: txId });
-        }
-        if (amount !== Number(order.total_vnd)) {
-          const isUnder = amount < Number(order.total_vnd);
-          const note = isUnder ? `Thiếu tiền (Đơn: ${order.total_vnd}, Nhận: ${amount})` : `Thừa tiền (Đơn: ${order.total_vnd}, Nhận: ${amount}, Thừa: ${amount - Number(order.total_vnd)})`;
-          await updateTx(env, txId, "amount_mismatch", note, orderId);
-          return json({
-            ok: true,
-            status: "amount_mismatch",
-            transactionId: txId,
-            expected: Number(order.total_vnd),
-            received: amount,
-            substatus: isUnder ? "underpaid" : "overpaid"
-          });
-        }
-
-        // Kiểm tra đối chiếu mã gói từ nội dung chuyển khoản nếu có
-        const pkgInContent = extractPkgCodeFromContent(content);
-        if (pkgInContent && order.pkg_id && pkgInContent !== normalizePkgCode(order.pkg_id)) {
-          await updateTx(env, txId, "review_required", `Trùng mã đơn nhưng sai mã gói (Nội dung: ${pkgInContent}, Đơn: ${order.pkg_id})`, orderId);
-          return json({
-            ok: true,
-            status: "review_required",
-            reason: "pkg_mismatch",
-            transactionId: txId,
-            orderId
-          });
-        }
-
-        const successNote = "Khớp thanh toán thành công";
-        await updateTx(env, txId, "success", successNote, orderId, order.order_type === "renew" ? "renew" : "new");
-        const ur = await env.DB.prepare(`UPDATE orders SET status = 'success', paid_at = ${NOW}, fulfillment_status = 'pending', fulfill_at = ${NOW}, fulfill_tries = 0 WHERE order_id = ? AND status = 'pending'`).bind(orderId).run();
-        if (ur.meta.changes === 0) {
-          await updateTx(env, txId, "already_processed", "ÄÆ¡n vá»«a ÄÆ°á»£c xá»­ lÃ½ trÆ°á»c ÄÃ³");
-          return json({ ok: true, status: "already_processed", transactionId: txId });
-        }
-        await logSys(env, "ok", "Khá»p thanh toÃ¡n", `${orderId} Â· ${amount}`, orderId);
-        await notifyFulfillmentReady(env, CONFIG, ctx, { orderIds: [orderId] });
-        return json({
-          ok: true,
-          status: "success",
-          transactionId: txId,
-          orderId,
-          amount
-        });
-      }
-
-      // không có mã đơn: dò theo số tiền + time-window 60 phút
-      const cands = (await env.DB.prepare(`SELECT order_id, total_vnd, pkg_id, status, created_at FROM orders WHERE status = 'pending' AND total_vnd = ? AND datetime(created_at) >= datetime('now', '+7 hours', '-60 minutes') ORDER BY id ASC`).bind(amount).all()).results || [];
-      if (!cands.length) {
-        const older = await env.DB.prepare(`SELECT id FROM orders WHERE status = 'pending' AND total_vnd = ? LIMIT 1`).bind(amount).first();
-        if (older) {
-          await updateTx(env, txId, "review_required", "CÃ³ ÄÆ¡n chá» cÃ¹ng sá» tiá»n nhÆ°ng ÄÃ£ quÃ¡ 60 phÃºt - cáº§n Admin kiá»m tra trÃ¡nh gÃ¡n nháº§m");
-          return json({
-            ok: true,
-            status: "review_required",
-            reason: "expired_time_window",
-            transactionId: txId,
-            amount
-          });
-        }
-        await updateTx(env, txId, "unmatched", "KhÃ´ng cÃ³ mÃ£ ÄÆ¡n vÃ  khÃ´ng ÄÆ¡n chá» nÃ o trong vÃ²ng 60 phÃºt trÃ¹ng sá» tiá»n");
-        return json({ ok: true, status: "unmatched", transactionId: txId, amount });
-      }
-      if (cands.length > 1) {
-        // Nhiá»u ÄÆ¡n cÃ¹ng sá» tiá»n: kiá»m tra xem ná»i dung CK cÃ³ mÃ£ gÃ³i Äá» nháº­n diá»n chÃ­nh xÃ¡c khÃ´ng
-        const pkgInContent = extractPkgCodeFromContent(content);
-        if (pkgInContent) {
-          const matchedByPkg = cands.filter(c => c.pkg_id && normalizePkgCode(c.pkg_id) === pkgInContent);
-          if (matchedByPkg.length === 1) {
-            await updateTx(env, txId, "success_review", `Khá»p theo sá» tiá»n + mÃ£ gÃ³i (${pkgInContent}) trong 60 phÃºt - chá» duyá»t`, matchedByPkg[0].order_id);
-            return json({
-              ok: true,
-              status: "success_review",
-              transactionId: txId,
-              orderId: matchedByPkg[0].order_id
-            });
-          }
-        }
-        await updateTx(env, txId, "review_required", "Nhiá»u ÄÆ¡n cÃ¹ng sá» tiá»n trong 60 phÃºt - cáº§n Admin xem");
-        return json({
-          ok: true,
-          status: "review_required",
-          transactionId: txId,
-          candidates: cands.length
-        });
-      }
-
-      // 1 ÄÆ¡n duy nháº¥t trong 60 phÃºt: kiá»m tra chÃ©o mÃ£ gÃ³i náº¿u cÃ³
-      const singleOrder = cands[0];
-      const pkgInContent = extractPkgCodeFromContent(content);
-      if (pkgInContent && singleOrder.pkg_id && pkgInContent !== normalizePkgCode(singleOrder.pkg_id)) {
-        await updateTx(env, txId, "review_required", `TrÃ¹ng sá» tiá»n nhÆ°ng sai mÃ£ gÃ³i (Ná»i dung: ${pkgInContent}, ÄÆ¡n: ${singleOrder.pkg_id})`, singleOrder.order_id);
-        return json({
-          ok: true,
-          status: "review_required",
-          reason: "pkg_mismatch",
-          transactionId: txId,
-          orderId: singleOrder.order_id
-        });
-      }
-
-      await updateTx(env, txId, "success_review", "1 ÄÆ¡n duy nháº¥t trÃ¹ng sá» tiá»n trong 60 phÃºt - chá» Admin kiá»m tra", singleOrder.order_id);
-      return json({
-        ok: true,
-        status: "success_review",
-        transactionId: txId,
-        orderId: singleOrder.order_id
-      });
+      if (!b || typeof b !== "object") return json({ ok: false, error: "Invalid JSON" }, 400);
+      const res = await matchWebhookTransaction(env, CONFIG, ctx, b);
+      const httpStatus = res && res.statusCode ? res.statusCode : 200;
+      const { statusCode, ...cleanRes } = res || {};
+      return json(cleanRes, httpStatus);
     }
 
-    // ---- Admin Ã©p khá»p / tá»« chá»i
+    // ---- POST /api/telegram/callback : Duyệt đơn 1 chạm từ nút inline Telegram
+    if (m === "POST" && p === "/api/telegram/callback") {
+      if (env.TELEGRAM_WEBHOOK_SECRET) {
+        const hdr = request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "";
+        if (hdr !== env.TELEGRAM_WEBHOOK_SECRET) return json({ ok: false, error: "Unauthorized" }, 401);
+      }
+      const b = (await body()) || {};
+      const cq = b.callback_query;
+      if (!cq || !cq.data) return json({ ok: true, ignored: true });
+      const dataStr = String(cq.data || "");
+      const mCb = dataStr.match(/^approve_tx:(\d+):(DH[A-Z0-9]{10})$/);
+      const token = env.TELEGRAM_BOT_TOKEN || env.TG_BOT_TOKEN || "";
+      const answerCb = async (text) => {
+        if (!token || !cq.id) return;
+        try {
+          await fetch(`https://api.telegram.org/bot${token}/answerCallbackQuery`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ callback_query_id: cq.id, text, show_alert: true })
+          });
+        } catch {}
+      };
+      if (!mCb) {
+        await answerCb("Thao tác không hợp lệ");
+        return json({ ok: true, ignored: true });
+      }
+      const rid = Number(mCb[1]);
+      const orderId = normalizeOrderId(mCb[2]);
+      const tx = await env.DB.prepare("SELECT * FROM transactions WHERE id = ?").bind(rid).first();
+      if (!tx) {
+        await answerCb("Không tìm thấy giao dịch D1");
+        return json({ ok: false, error: "Transaction not found" }, 404);
+      }
+      let order = await getOrder(env, orderId);
+      if (!order && CONFIG.WORKER_URLS.length) {
+        const ko = await fetchOrderFromSource(env, CONFIG, orderId);
+        if (ko) order = await adoptOrderFromSource(env, ko, orderId, Number(tx.amount));
+      }
+      if (!order) {
+        await answerCb("Không tìm thấy đơn hàng " + orderId);
+        return json({ ok: false, error: "Order not found" }, 404);
+      }
+      const note = "Duyệt 1 chạm qua Telegram";
+      const up = order.status === "success" ? await pendingUpgradeOf(env, orderId) : null;
+      if (up) {
+        await env.DB.prepare(`UPDATE transactions SET order_id = ?, status = 'success', kind = 'upgrade', updated_at = ${NOW}, reviewed_at = ${NOW}, review_note = ? WHERE id = ?`).bind(orderId, note, rid).run();
+        await upgradeSuccess(env, up.id, rid);
+        try { await env.DB.prepare("DELETE FROM payment_note_locks WHERE order_id = ?").bind(orderId).run(); } catch {}
+        await notifyFulfillmentReady(env, CONFIG, ctx, { orderIds: [orderId], upgradeIds: [up.id] });
+        await answerCb(`Đã duyệt nâng gói cho ${orderId}`);
+        return json({ ok: true, status: "approved_upgrade", transactionId: rid, orderId });
+      }
+      await env.DB.prepare(`UPDATE transactions SET order_id = ?, status = 'success', kind = ?, updated_at = ${NOW}, reviewed_at = ${NOW}, review_note = ? WHERE id = ?`).bind(orderId, order.order_type === "renew" ? "renew" : "new", note, rid).run();
+      await markOrderSuccess(env, orderId, note);
+      try { await env.DB.prepare("DELETE FROM payment_note_locks WHERE order_id = ?").bind(orderId).run(); } catch {}
+      await logSys(env, "ok", "Telegram duyệt 1 chạm", `#${rid} -> ${orderId}`, orderId);
+      await notifyFulfillmentReady(env, CONFIG, ctx, { orderIds: [orderId] });
+      await answerCb(`Đã kích hoạt đơn ${orderId}`);
+      return json({ ok: true, status: "approved", transactionId: rid, orderId });
+    }
+
+    // ---- Admin ép khớp / từ chối
     let mt = p.match(/^\/api\/admin\/reviews\/(\d+)\/approve$/);
     if (m === "POST" && mt) {
       if (!A()) return json({ ok: false, error: "Unauthorized" }, 401);

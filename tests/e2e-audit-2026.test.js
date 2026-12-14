@@ -162,13 +162,13 @@ describe('E2E Audit & Fixes 2026 — Admin Navigation, Sub-tabs, Modals & CMS', 
     expect(mod.getAdminSwipeTargetTab('t-trans', 'left')).toBe('t-more');
     expect(mod.getAdminSwipeTargetTab('t-more', 'right')).toBe('t-trans');
 
-    // Sub-tab persistence across main tab switch
+    // Sub-tab persistence across main tab switch (Cài đặt đã làm phẳng: Trang chủ & FAQ & Footer cùng hàng cấp 2)
     mod.switchCheckSubTab('heal');
     mod.switchTxTab('raw');
     mod.switchSettingsTab('webadmin');
     mod.switchWebAdminTab('footer');
 
-    // Switch away to t-ord and back -> must stay on heal / raw / webadmin+footer
+    // Switch away to t-ord and back -> must stay on heal / raw / faqfooter
     mod.go('t-ord');
     mod.go('t-check');
     expect(document.getElementById('btn-chk-heal')?.classList.contains('active')).toBe(true);
@@ -178,8 +178,8 @@ describe('E2E Audit & Fixes 2026 — Admin Navigation, Sub-tabs, Modals & CMS', 
     expect(document.getElementById('tx-raw')?.classList.contains('active')).toBe(true);
 
     mod.go('t-settings');
-    expect(document.getElementById('stab-webadmin')?.classList.contains('active')).toBe(true);
-    expect(document.getElementById('wtab-footer')?.classList.contains('active')).toBe(true);
+    expect(document.getElementById('stab-faqfooter')?.classList.contains('active')).toBe(true);
+    expect(document.getElementById('settings-view-faqfooter')?.classList.contains('hidden')).toBe(false);
   });
 
   it('Bug #5: Modal #mOrd đặt 3 trạng thái #upgChecks thành 1 hàng riêng 3 cột dưới tiêu đề trên Mobile', () => {

@@ -455,4 +455,48 @@ describe('Admin Upgrade 2026: Link Sub Smart Sync, Kho Thật Export, Prism UI &
     expect(adminHtml).not.toContain('🇻🇳');
     expect(adminHtml).not.toContain('🇨🇳');
   });
+
+  it('11. Round 5 Modularize & Mobile Flatten: bỏ Bảo vệ đơn khỏi Thêm, #ordQuickOpsBar 1 hàng, Cài đặt phẳng 1 tầng & tách src/admin/*.js', async () => {
+    const adminHtml = readSrc('admin.html');
+    const adminCss = readSrc('src/admin.css');
+    const adminJsSrc = readSrc('src/admin.js');
+
+    // 1. #t-more không còn ô Bảo vệ đơn trùng lặp; #ordQuickOpsBar 1 hàng flex-nowrap + prism-toggle-sm
+    const tMoreHtml = adminHtml.slice(adminHtml.indexOf('id="t-more"'), adminHtml.indexOf('id="mOrd"'));
+    expect(tMoreHtml).not.toContain('openOrdSafeguardsQuick()');
+    const opsHtml = adminHtml.slice(adminHtml.indexOf('id="ordQuickOpsBar"'), adminHtml.indexOf('id="ordSafeguardsDetails"'));
+    expect(opsHtml).toContain('flex-nowrap');
+    expect(opsHtml).toContain('prism-toggle-sm');
+    expect(adminCss).toContain('.toggle-wrap.prism-toggle-sm');
+
+    // 2. Cài đặt làm phẳng tối đa 1 tầng sub-tab (7 tab cấp 2, bỏ hoàn toàn #wtab-footer & #btn-sub-faq)
+    const setHeader = adminHtml.slice(adminHtml.indexOf('id="t-settings"'), adminHtml.indexOf('id="settings-view-webadmin"'));
+    const setBtns = [...setHeader.matchAll(/id="stab-([a-z]+)"/g)].map(m => m[1]);
+    expect(setBtns).toEqual(['setweb', 'webadmin', 'faqfooter', 'theme', 'log', 'dev', 'time']);
+    expect(adminHtml).not.toContain('id="wtab-footer"');
+    expect(adminHtml).not.toContain('id="btn-sub-faq"');
+    expect(adminHtml).toContain('id="settings-view-faqfooter"');
+
+    // 3. Tách module src/admin/*.js sạch và không còn định nghĩa inline PRISM_THEME_KEY / renderFlashSaleAdmin trong src/admin.js
+    expect(fs.existsSync(path.resolve(process.cwd(), 'src/admin/prism-theme.js'))).toBe(true);
+    expect(fs.existsSync(path.resolve(process.cwd(), 'src/admin/sales.js'))).toBe(true);
+    expect(fs.existsSync(path.resolve(process.cwd(), 'src/admin/payment-notes.js'))).toBe(true);
+    expect(adminJsSrc).not.toContain('const PRISM_THEME_KEY =');
+    expect(adminJsSrc).not.toContain('function renderFlashSaleAdmin(');
+
+    setupDomFromFile('admin.html');
+    const mod = await import('../src/admin.js');
+    expect(typeof mod.loadPrismTheme).toBe('function');
+    expect(typeof mod.renderFlashSaleAdmin).toBe('function');
+    expect(typeof mod.renderCouponAdmin).toBe('function');
+    expect(typeof mod.renderGiftRulesAdmin).toBe('function');
+    expect(typeof mod.extractOrderPaymentNote).toBe('function');
+    expect(mod.NEUTRAL_PAYMENT_NOTES).toHaveLength(20);
+
+    // Chuyển sang Trang chủ & FAQ & Footer phẳng hoạt động mượt
+    mod.switchSettingsTab('faqfooter');
+    expect(document.getElementById('settings-view-faqfooter').classList.contains('hidden')).toBe(false);
+    expect(document.getElementById('subpane-faq').classList.contains('hidden')).toBe(false);
+    expect(document.getElementById('subpane-footer').classList.contains('hidden')).toBe(false);
+  });
 });

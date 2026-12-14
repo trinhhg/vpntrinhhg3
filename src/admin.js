@@ -136,6 +136,38 @@ import {
   oTs,
   bindVaulDialog
 } from './shared.js';
+import {
+  NEUTRAL_PAYMENT_NOTES,
+  extractOrderPaymentNote,
+  renderPaymentNoteBadge
+} from './admin/payment-notes.js';
+import {
+  PRISM_THEME_KEY,
+  PRISM_DEFAULT_SEED,
+  PRISM_DEFAULT_COLORS,
+  PRISM_FONT_OPTIONS,
+  PRISM_DEFAULT_STATE,
+  configurePrismHost,
+  loadPrismTheme,
+  applyPrismTheme,
+  savePrismTheme,
+  updatePrismSetting,
+  setPrismTextScaleEnabled,
+  setPrismTextScaleValue,
+  resetPrismThemeColors,
+  resetPrismTextScale,
+  openPrismThemeQuick,
+  renderPrismThemeSettings,
+  setPrismPreviewTab,
+  renderPrismColorSheet,
+  openPrismColorSheet,
+  prismSetColorSheetMode,
+  prismUpdateSheetHex,
+  prismUpdateFromHsl,
+  savePrismCustomColor,
+  deletePrismCustomColor
+} from './admin/prism-theme.js';
+import { createSalesModule } from './admin/sales.js';
 
 // ===================== CẤU HÌNH =====================
 const SITE_KEY = getSiteKey();
@@ -1341,20 +1373,22 @@ function ordCard(o, ro) {
   const zaloPart = `Zalo: <span class="font-bold text-slate-700 cp" onclick="cp(${q(o.zalo)})">${esc(o.zalo||"")}</span>`;
   const hsdPart = `| HSD: <span class="font-bold text-slate-700">${esc(o.expDate||"—")}</span>${daysLeft!==null&&daysLeft>=0?` <span class="font-black ${daysLeft<=1?"text-red-600":"text-orange-500"}">(còn ${daysLeft}n)</span>`:""}`;
 
-  // Hàng 4: 3 Badge riêng biệt (Method tag màu giống tab doanh thu + Thực nhận + Số tháng)
+  // Hàng 4: 3 Badge riêng biệt + badge nội dung CK trung tính (nếu đơn Bank VN đang chờ)
   const pay = payOf(o);
   const methodBadge = pay === "Alipay" ? '<span class="bg-sky-100 text-sky-700 px-2 py-0.5 rounded text-[10px] font-black">Alipay</span>' : pay === "Weixin" ? '<span class="bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded text-[10px] font-black">Weixin</span>' : '<span class="bg-slate-100 text-slate-700 px-2 py-0.5 rounded text-[10px] font-black">Bank VN</span>';
+  const payNote = extractOrderPaymentNote(o);
+  const payNoteBadge = (st === "pending" && payNote) ? renderPaymentNoteBadge(payNote, esc) : "";
   const amtBadge = `<span class="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded text-[10px] font-bold">Thực nhận: ${esc(ordAmountTxt(o))}</span>`;
   const mBadge = `<span class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded text-[10px] font-bold">${pkgOf(o)&&pkgOf(o).m===0?"Vĩnh viễn":ordMonths(o)+" tháng"}</span>`;
 
-  const acts = ro ? "" : `<div class="flex gap-1.5">${st==="success"&&o.expDate&&!expired&&!isLife(o.expDate)?`<button type="button" onclick="sendExpMail(${q(o.id)})" title="Nhắc hết hạn" aria-label="Nhắc hết hạn đơn ${esc(o.id)}" class="text-amber-500 font-bold min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 px-2.5 py-1.5 bg-amber-50 border border-amber-100 rounded-xl text-xs hover:bg-amber-500 hover:text-white inline-flex items-center justify-center transition"><i class="fas fa-clock" aria-hidden="true"></i></button>`:""}<button type="button" onclick="sendZaloMail(${q(o.id)})" title="Nhắc hỗ trợ cài đặt (Zalo)" aria-label="Nhắc hỗ trợ Zalo đơn ${esc(o.id)}" class="text-blue-500 font-bold min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 px-2.5 py-1.5 bg-blue-50 border border-blue-100 rounded-xl text-xs hover:bg-blue-500 hover:text-white inline-flex items-center justify-center transition"><i class="fas fa-comment-dots" aria-hidden="true"></i></button><button type="button" onclick="openOrdModal(${q(o.id)})" title="Sửa" aria-label="Sửa đơn ${esc(o.id)}" class="text-indigo-600 font-bold min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 px-3 py-1.5 bg-indigo-50 border border-indigo-100 rounded-xl text-xs hover:bg-indigo-600 hover:text-white inline-flex items-center justify-center transition"><i class="fas fa-pen md:mr-1" aria-hidden="true"></i><span class="hidden md:inline">Sửa</span></button><button type="button" onclick="delOrd(${q(o.id)})" title="Xóa" aria-label="Xóa đơn ${esc(o.id)}" class="text-red-500 font-bold min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 px-2.5 py-1.5 bg-red-50 border border-red-100 rounded-xl text-xs hover:bg-red-500 hover:text-white inline-flex items-center justify-center transition"><i class="fas fa-trash" aria-hidden="true"></i></button></div>`;
+  const acts = ro ? "" : `<div class="flex gap-1.5">${st==="success"&&o.expDate&&!expired&&!isLife(o.expDate)?`<button type="button" onclick="sendExpMail(${q(o.id)})" title="Nhắc hết hạn" aria-label="Nhắc hết hạn đơn ${esc(o.id)}" class="text-amber-500 font-bold h-7 min-w-[34px] px-2 py-1 bg-amber-50 border border-amber-100 rounded-lg text-[11px] hover:bg-amber-500 hover:text-white inline-flex items-center justify-center transition"><i class="fas fa-clock" aria-hidden="true"></i></button>`:""}<button type="button" onclick="sendZaloMail(${q(o.id)})" title="Nhắc hỗ trợ cài đặt (Zalo)" aria-label="Nhắc hỗ trợ Zalo đơn ${esc(o.id)}" class="text-blue-500 font-bold h-7 min-w-[34px] px-2 py-1 bg-blue-50 border border-blue-100 rounded-lg text-[11px] hover:bg-blue-500 hover:text-white inline-flex items-center justify-center transition"><i class="fas fa-comment-dots" aria-hidden="true"></i></button><button type="button" onclick="openOrdModal(${q(o.id)})" title="Sửa" aria-label="Sửa đơn ${esc(o.id)}" class="text-indigo-600 font-bold h-7 min-w-[34px] px-2.5 py-1 bg-indigo-50 border border-indigo-100 rounded-lg text-[11px] hover:bg-indigo-600 hover:text-white inline-flex items-center justify-center transition"><i class="fas fa-pen md:mr-1" aria-hidden="true"></i><span class="hidden md:inline">Sửa</span></button><button type="button" onclick="delOrd(${q(o.id)})" title="Xóa" aria-label="Xóa đơn ${esc(o.id)}" class="text-red-500 font-bold h-7 min-w-[34px] px-2 py-1 bg-red-50 border border-red-100 rounded-lg text-[11px] hover:bg-red-500 hover:text-white inline-flex items-center justify-center transition"><i class="fas fa-trash" aria-hidden="true"></i></button></div>`;
 
   return `<div class="${card} rounded-xl p-3 shadow-sm flex flex-col md:flex-row md:items-stretch justify-between gap-2 md:gap-3 w-full min-w-0"><div class="flex-1 min-w-0">
   <div class="flex items-center gap-2 mb-1 flex-wrap">${dot}<span class="font-bold text-[10px] text-slate-400">#${ordersDb.indexOf(o)+1}</span><span class="font-mono font-extrabold text-indigo-600 text-xs md:text-base cp order-id-text" onclick="cp(${q(o.id)})">${esc(o.id)}</span>${nick}${kind}${st==="pending"?`<span class="bg-yellow-100 text-yellow-800 text-[10px] font-bold px-1.5 py-0.5 rounded ml-1">Chưa xác nhận CK</span>`:""}${bu}${lkb}</div>
   <div class="font-bold text-slate-800 text-xs md:text-sm cp truncate pl-5 order-email-text" onclick="cp(${q(o.email)})">${esc(o.email||"—")}</div>
   <div class="text-[11px] md:text-sm text-slate-500 mt-1 pl-5 order-meta-text flex items-center gap-2 w-full"><div class="shrink-0 whitespace-nowrap">${zaloPart}</div><div class="flex-1 min-w-0 truncate">${hsdPart}</div></div>
-  <div class="pl-5 mt-2 flex flex-wrap items-center gap-1.5">${methodBadge}${amtBadge}${mBadge}</div></div>
-  <div class="flex flex-row md:flex-col items-center md:items-end justify-between gap-2 shrink-0 border-t border-slate-100 md:border-0 pt-2 md:pt-0"><span class="text-[10px] md:text-xs text-slate-400 font-semibold whitespace-nowrap">${esc(o.date || fmtBank(o.createdTs || 0))}</span>${acts}</div></div>`;
+  <div class="pl-5 mt-2 flex flex-wrap items-center gap-1.5">${methodBadge}${payNoteBadge}${amtBadge}${mBadge}</div></div>
+  <div class="flex flex-row md:flex-col items-center md:items-end justify-between gap-2 shrink-0 border-t border-slate-100 md:border-0 pt-1.5 md:pt-0"><span class="text-[10px] md:text-xs text-slate-400 font-semibold whitespace-nowrap">${esc(o.date || fmtBank(o.createdTs || 0))}</span>${acts}</div></div>`;
 }
 function renderOrd() {
   syncOrdTabButtons();
@@ -1659,6 +1693,17 @@ function openOrdModal(id) {
   else {
     sel.value = dynamicList.some(p => p[0] === "t1") ? "t1" : (dynamicList[0]?.[0] || "");
     $("mOAmount").value = "";
+  }
+  const pnRow = $("mOPaymentNoteRow");
+  if (pnRow) {
+    const pNote = o ? extractOrderPaymentNote(o) : "";
+    if (pNote) {
+      pnRow.innerHTML = `<span class="flex items-center gap-1.5"><i class="fas fa-comment-dollar"></i>Nội dung chuyển khoản QR:</span><code class="font-mono font-black bg-white px-2 py-0.5 rounded border border-emerald-200 cp" onclick="cp(${q(pNote)})">${esc(pNote)}</code>`;
+      pnRow.classList.remove("hidden");
+    } else {
+      pnRow.innerHTML = "";
+      pnRow.classList.add("hidden");
+    }
   }
 
   // Quản lý 3 ô Link theo quyền Routing và công tắc "Sửa tay":
@@ -4701,6 +4746,7 @@ function txRowViewModel(tx) {
   else if (kind === "renew") oIdBadge = "bg-sky-100 text-sky-800 border-sky-200";
   else oIdBadge = "bg-emerald-100 text-emerald-800 border-emerald-200";
   const canApprove = !/^(success|paid|rejected)$/.test(s);
+  const payNote = extractOrderPaymentNote(oi) || mo.payment_note || "";
   return {
     oId,
     email,
@@ -4709,6 +4755,7 @@ function txRowViewModel(tx) {
     amt,
     sl,
     rx,
+    payNote,
     s,
     badgeCls,
     badgeLabel,
@@ -4741,7 +4788,7 @@ function renderTransactions() {
     <td class="text-xs font-bold text-slate-700 cp max-w-[160px] break-words" onclick="cp(${q(m.email)})">${esc(m.email)}</td>
     <td><span class="font-black text-rose-600 whitespace-nowrap">${m.amt.toLocaleString("en-US")}đ</span> <span class="text-xs text-slate-600 font-bold">x${m.sl}</span></td>
     <td class="text-xs font-bold text-slate-600 whitespace-nowrap">${esc(m.web)}</td>
-    <td class="max-w-[120px] break-words">${m.rx?`<span class="font-bold text-[11px] cp text-slate-700" onclick="cp('${m.rx}')">${m.rx}</span>`:'<span class="text-slate-500 font-bold text-xs">Trống</span>'}</td>
+    <td class="max-w-[140px] break-words">${m.rx ? `<span class="font-bold text-[11px] cp text-slate-700" onclick="cp('${m.rx}')">${m.rx}</span>` : (m.payNote ? `<span class="font-mono font-bold text-[11px] cp text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200" onclick="cp(${q(m.payNote)})">${esc(m.payNote)}</span>` : '<span class="text-slate-500 font-bold text-xs">Trống</span>')}</td>
     <td><span class="${m.badgeCls} border px-1.5 py-0.5 rounded text-[10px] font-bold uppercase whitespace-nowrap" title="${esc(tx.review_note||"")}">${esc(m.badgeLabel)}</span></td>
     <td class="col-ok">${!m.canApprove?'<span class="text-slate-400">—</span>':`<button type="button" onclick="approveTransaction(${tx.id})" title="Ép khớp giao dịch" aria-label="Ép khớp giao dịch #${tx.id}" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold w-8 h-8 rounded-lg shadow text-xs flex items-center justify-center mx-auto transition active:scale-95"><i class="fas fa-bolt" aria-hidden="true"></i></button>`}</td>
     <td class="col-x">${delBtn(tx.id)}</td>
@@ -4762,7 +4809,7 @@ function renderTransactions() {
           <div class="text-xs font-bold text-slate-800 break-all">${esc(m.email)}</div>
           <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-slate-600">
             <span><i class="fas fa-clock mr-1" aria-hidden="true"></i>${m.tc} · <b>${esc(m.web)}</b></span>
-            <span>Regex: <b>${m.rx ? esc(m.rx) : 'Trống'}</b></span>
+            <span>ND CK: <b>${m.rx ? esc(m.rx) : (m.payNote ? esc(m.payNote) : 'Trống')}</b></span>
           </div>
           ${tx.review_note ? (() => {
             const isOkNote = /^(success|paid)$/i.test(String(m.s || ""));
@@ -5327,28 +5374,30 @@ function renderLinks() {
       const nameDisplay = esc(l.email || "Khách");
 
       const syncTag = l.manualExp === true
-        ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 whitespace-nowrap" title="HSD sửa tay (không tự đồng bộ theo đơn)"><i class="fas fa-pen-to-square mr-0.5"></i>HSD tay${l.orderId ? " · " + esc(l.orderId) : ""}</span>`
-        : (l.orderId ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 whitespace-nowrap" title="Đồng bộ theo đơn ${esc(l.orderId)}"><i class="fas fa-link mr-0.5"></i>${esc(l.orderId)}</span>` : "");
+        ? `<span class="inline-flex items-center gap-1 w-fit text-[10px] font-bold leading-tight px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 whitespace-nowrap" title="HSD sửa tay (không tự đồng bộ theo đơn)"><i class="fas fa-pen-to-square text-[9px]"></i>HSD tay${l.orderId ? " · " + esc(l.orderId) : ""}</span>`
+        : (l.orderId ? `<span class="inline-flex items-center gap-1 w-fit text-[10px] font-mono font-bold leading-tight px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 whitespace-nowrap cp" onclick="cp(${q(l.orderId)})" title="Đồng bộ theo đơn ${esc(l.orderId)}"><i class="fas fa-link text-[9px]"></i>${esc(l.orderId)}</span>` : "");
 
       return `
    <div class="prism-link-child py-2.5 px-3 border rounded-xl mb-2 ${locked ? "prism-link-locked bg-red-50/70 border-red-200" : "hover:bg-slate-50 border-slate-100 bg-white"} flex flex-col gap-2 w-full min-w-0">
      <div class="flex items-center justify-between gap-2 min-w-0">
-       <div class="flex items-center gap-2 min-w-0">
+       <div class="flex items-center gap-2 min-w-0 flex-1">
          ${locked ? '<div class="dot-red" title="Đã khóa"></div>' : '<div class="dot-green" title="Hoạt động"></div>'}
          <span class="text-indigo-600 font-mono text-xs font-black cp shrink-0" onclick="cp('${idx}')">#${idx}</span>
          <span class="font-bold text-xs text-slate-800 cp truncate" onclick="cp(${q(l.email)})">${nameDisplay}</span>
        </div>
-       ${syncTag}
      </div>
 
      <div class="font-mono text-[10px] md:text-xs text-slate-500 cp break-all select-all" onclick="cp(${q(l.masked)})">${esc(l.masked)}</div>
 
-     <div class="flex items-center justify-between mt-0.5 pt-2 border-t border-slate-100 gap-2">
-       <div class="text-[10px] font-bold text-slate-500">${bottom}</div>
+     <div class="flex items-center justify-between mt-0.5 pt-1.5 border-t border-slate-100 gap-2">
+       <div class="flex flex-col justify-center gap-0.5 min-w-0 leading-tight">
+         <div class="text-[11px] font-bold text-slate-600 leading-tight truncate">${bottom}</div>
+         ${syncTag}
+       </div>
        <div class="flex gap-1.5 shrink-0 items-center">
-         <button onclick="openLnkModal(${q(l.id)})" title="Sửa link con" class="text-indigo-600 hover:text-white w-10 h-10 sm:w-8 sm:h-8 flex items-center justify-center bg-indigo-50 border border-indigo-100 rounded-xl sm:rounded-lg hover:bg-indigo-600 transition"><i class="fas fa-pen text-xs"></i></button>
-         <button onclick="toggleLock(${q(tok)},${locked})" title="${locked ? "Mở khóa" : "Khóa link"}" class="${locked ? "text-white bg-green-500 hover:bg-green-600" : "text-orange-500 bg-orange-50 border-orange-100 border hover:bg-orange-500 hover:text-white"} w-10 h-10 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl sm:rounded-lg transition"><i class="fas ${locked ? "fa-lock-open" : "fa-lock"} text-xs"></i></button>
-         <button onclick="delLink(${q(l.id)})" title="Xóa link" class="text-red-500 hover:text-white w-10 h-10 sm:w-8 sm:h-8 flex items-center justify-center bg-red-50 border border-red-100 rounded-xl sm:rounded-lg hover:bg-red-500 transition"><i class="fas fa-trash text-xs"></i></button>
+         <button onclick="openLnkModal(${q(l.id)})" title="Sửa link con" class="text-indigo-600 hover:text-white w-8 h-7 flex items-center justify-center bg-indigo-50 border border-indigo-100 rounded-lg hover:bg-indigo-600 transition"><i class="fas fa-pen text-[11px]"></i></button>
+         <button onclick="toggleLock(${q(tok)},${locked})" title="${locked ? "Mở khóa" : "Khóa link"}" class="${locked ? "text-white bg-green-500 hover:bg-green-600" : "text-orange-500 bg-orange-50 border-orange-100 border hover:bg-orange-500 hover:text-white"} w-8 h-7 flex items-center justify-center rounded-lg transition"><i class="fas ${locked ? "fa-lock-open" : "fa-lock"} text-[11px]"></i></button>
+         <button onclick="delLink(${q(l.id)})" title="Xóa link" class="text-red-500 hover:text-white w-8 h-7 flex items-center justify-center bg-red-50 border border-red-100 rounded-lg hover:bg-red-500 transition"><i class="fas fa-trash text-[11px]"></i></button>
        </div>
      </div>
    </div>`;
@@ -5366,11 +5415,11 @@ function renderLinks() {
         </div>
         <!-- GÓC PHẢI: Nút Con Mắt (Ẩn/Hiện thông số) + Cây Bút Chì sửa cụm -->
         <div class="flex items-center gap-1.5 shrink-0">
-          <button onclick="toggleClusterSpecs(${idxId})" title="Ẩn/Hiện thông số chi tiết (GB, Tải máy)" class="text-slate-600 hover:text-indigo-600 bg-white border border-slate-200 hover:border-indigo-300 w-10 h-10 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl sm:rounded-lg shadow-sm transition">
-            <i id="eye-icon-${idxId}" class="fas fa-eye text-xs"></i>
+          <button onclick="toggleClusterSpecs(${idxId})" title="Ẩn/Hiện thông số chi tiết (GB, Tải máy)" class="text-slate-600 hover:text-indigo-600 bg-white border border-slate-200 hover:border-indigo-300 w-8 h-7 flex items-center justify-center rounded-lg shadow-sm transition">
+            <i id="eye-icon-${idxId}" class="fas fa-eye text-[11px]"></i>
           </button>
-          <button onclick="openRootEditModal(${q(g.key)})" title="Sửa nguồn cụm" class="text-indigo-600 hover:bg-indigo-600 hover:text-white bg-white border border-indigo-200 w-10 h-10 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl sm:rounded-lg shadow-sm transition">
-            <i class="fas fa-pen text-xs"></i>
+          <button onclick="openRootEditModal(${q(g.key)})" title="Sửa nguồn cụm" class="text-indigo-600 hover:bg-indigo-600 hover:text-white bg-white border border-indigo-200 w-8 h-7 flex items-center justify-center rounded-lg shadow-sm transition">
+            <i class="fas fa-pen text-[11px]"></i>
           </button>
         </div>
       </div>
@@ -8450,11 +8499,11 @@ function switchCheckSubTab(tab, fromHistory = false) {
 }
 window.switchCheckSubTab = switchCheckSubTab;
 
-// Điều hướng đúng chuẩn 6 Sub-tab trong Cài đặt - bao gồm Prism UI Giao diện
+// Điều hướng đúng chuẩn 7 Sub-tab phẳng trong Cài đặt - bao gồm FAQ & Footer và Prism UI Giao diện
 function switchSettingsTab(t, fromHistory = false) {
   curSettingsTab = t;
   saveAdminSubTab("t-settings", t);
-  const tabs = ["webadmin", "setweb", "theme", "log", "dev", "time"];
+  const tabs = ["webadmin", "faqfooter", "setweb", "theme", "log", "dev", "time"];
   tabs.forEach(x => {
     const view = $("settings-view-" + x);
     const btn = $("stab-" + x);
@@ -8468,6 +8517,10 @@ function switchSettingsTab(t, fromHistory = false) {
     }
   });
   if (t === "webadmin") loadWebAdminUI();
+  if (t === "faqfooter") {
+    renderFaqAdmin();
+    loadFooterConfigUI();
+  }
   if (t === "setweb") loadSettingsUI();
   if (t === "theme" && typeof renderPrismThemeSettings === "function") renderPrismThemeSettings();
   if (t === "log") loadLogs();
@@ -8860,16 +8913,15 @@ window.delFaq = delFaq;
 window.moveFaq = moveFaq;
 
 function switchFaqSubTab(tab, fromHistory = false) {
-  const pFaq = $("subpane-faq") || $("pane-faq-list");
-  const pFooter = $("subpane-footer") || $("pane-footer-cfg");
-  if (pFaq) pFaq.classList.toggle("hidden", tab !== "faq");
-  if (pFooter) pFooter.classList.toggle("hidden", tab !== "footer");
-  const bFaq = $("btn-sub-faq");
-  const bFooter = $("btn-sub-footer");
-  if (bFaq) bFaq.classList.toggle("active", tab === "faq");
-  if (bFooter) bFooter.classList.toggle("active", tab === "footer");
-  if (tab === "footer") loadFooterConfigUI();
-  if (tab === "faq") renderFaqAdmin();
+  if (curSettingsTab !== "faqfooter") switchSettingsTab("faqfooter", fromHistory);
+  else {
+    renderFaqAdmin();
+    loadFooterConfigUI();
+  }
+  const target = tab === "footer" ? $("subpane-footer") : $("subpane-faq");
+  if (target) {
+    try { target.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (_) {}
+  }
 }
 
 const DEFAULT_SYS_ROUTES = {
@@ -9153,15 +9205,11 @@ window.saveEmailVerifyTtl = saveEmailVerifyTtl;
 function switchWebAdminTab(tab, fromHistory = false) {
   curWebSubTab = tab;
   saveAdminSubTab("t-settings_web", tab);
-  $("wpane-ui").classList.toggle("hidden", tab !== "ui");
-  $("wpane-footer").classList.toggle("hidden", tab !== "footer");
-  $("wtab-ui").classList.toggle("active", tab === "ui");
-  $("wtab-footer").classList.toggle("active", tab === "footer");
-  if (tab === "footer") {
-    renderFaqAdmin();
-    loadFooterConfigUI();
+  if (tab === "footer" || tab === "faq") {
+    switchSettingsTab("faqfooter", fromHistory);
+    return;
   }
-  if (!fromHistory) replaceCurrentAdminNav("t-settings");
+  switchSettingsTab("webadmin", fromHistory);
 }
 window.switchWebAdminTab = switchWebAdminTab;
 
@@ -9334,9 +9382,6 @@ function loadWebAdminUI() {
   renderVerifyRows();
   renderRouteRows();
   renderDockRows();
-  renderFaqAdmin();
-  loadFooterConfigUI();
-  switchWebAdminTab(getAdminSubTab("t-settings_web", "ui"), true);
 }
 
 function loadSettingsUI() {
@@ -10882,519 +10927,13 @@ async function testTelegramOrderAlert() {
 }
 window.testTelegramOrderAlert = testTelegramOrderAlert;
 
-// ==================== PRISM UI THEME ENGINE & SETTINGS (FlClash Hg v0.9.5-hg.6) ====================
-const PRISM_THEME_KEY = "vpn_admin_prism_theme_v1";
-const PRISM_DEFAULT_SEED = "#4F46E5";
-const PRISM_DEFAULT_COLORS = [
-  "#4F46E5",
-  "#007AFF",
-  "#CB30E0",
-  "#FF2D55",
-  "#FF383C",
-  "#FF8D28",
-  "#FFCC00",
-  "#34C759",
-  "#8E8E93"
-];
-const PRISM_FONT_OPTIONS = [
-  { id: "", label: "Mặc định (Plus Jakarta Sans)", stack: '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' },
-  { id: "system", label: "Hệ thống (System UI)", stack: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' },
-  { id: "rounded", label: "Bo tròn mềm (SF Pro Rounded / Sans)", stack: '"SF Pro Rounded", "Plus Jakarta Sans", ui-rounded, system-ui, sans-serif' },
-  { id: "mono", label: "Kỹ thuật (Monospace)", stack: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' }
-];
-const PRISM_DEFAULT_STATE = {
-  themeMode: "system",
-  pureBlack: false,
-  primaryColor: null,
-  primaryColors: [...PRISM_DEFAULT_COLORS],
-  colorStyle: "vivid",
-  liquidGlass: "none",
-  fontFamily: null,
-  textScale: { enable: false, scale: 1.0 },
-  floatingNavigationBar: true,
-  tabAnimation: "slide"
-};
-
-let prismPreviewTab = 0;
-let prismSheetMode = "grid";
-let prismSheetDraftHex = PRISM_DEFAULT_SEED;
-let prismSheetEditIndex = -1;
-
-function cloneDefaultPrismTheme() {
-  return {
-    ...PRISM_DEFAULT_STATE,
-    primaryColors: [...PRISM_DEFAULT_COLORS],
-    textScale: { ...PRISM_DEFAULT_STATE.textScale }
-  };
-}
-
-function loadPrismTheme() {
-  try {
-    const raw = localStorage.getItem(PRISM_THEME_KEY);
-    if (!raw) return cloneDefaultPrismTheme();
-    const p = JSON.parse(raw);
-    return {
-      themeMode: ["system", "light", "dark"].includes(p.themeMode) ? p.themeMode : "system",
-      pureBlack: !!p.pureBlack,
-      primaryColor: /^#[0-9a-f]{6}$/i.test(p.primaryColor || "") ? p.primaryColor.toUpperCase() : null,
-      primaryColors: Array.isArray(p.primaryColors) && p.primaryColors.length ? p.primaryColors.filter(c => /^#[0-9a-f]{6}$/i.test(c || "")) : [...PRISM_DEFAULT_COLORS],
-      colorStyle: ["vivid", "tinted", "soft", "monochrome"].includes(p.colorStyle) ? p.colorStyle : "vivid",
-      liquidGlass: ["none", "standard", "ultra"].includes(p.liquidGlass) ? p.liquidGlass : "none",
-      fontFamily: typeof p.fontFamily === "string" && p.fontFamily ? p.fontFamily : null,
-      textScale: {
-        enable: !!(p.textScale && p.textScale.enable),
-        scale: p.textScale && !isNaN(Number(p.textScale.scale)) ? Math.min(1.4, Math.max(0.8, Math.round(Number(p.textScale.scale) * 20) / 20)) : 1.0
-      },
-      floatingNavigationBar: p.floatingNavigationBar !== false,
-      tabAnimation: p.tabAnimation === "fade" ? "fade" : "slide"
-    };
-  } catch (_) {
-    return cloneDefaultPrismTheme();
-  }
-}
-
-function prismColorLuminance(hex) {
-  const m = String(hex || PRISM_DEFAULT_SEED).replace("#", "");
-  const n = parseInt(m.length === 3 ? m.split("").map(c => c + c).join("") : m, 16);
-  const r = ((n >> 16) & 255) / 255;
-  const g = ((n >> 8) & 255) / 255;
-  const b = (n & 255) / 255;
-  return 0.299 * r + 0.587 * g + 0.114 * b;
-}
-
-function getEffectivePrismBrightness(state) {
-  if (state.themeMode === "dark") return "dark";
-  if (state.themeMode === "light") return "light";
-  return typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
-
-function applyPrismTheme(state = loadPrismTheme()) {
-  if (typeof document === "undefined") return state;
-  const root = document.documentElement;
-  const eff = getEffectivePrismBrightness(state);
-  const seed = state.primaryColor || PRISM_DEFAULT_SEED;
-  const isMono = state.colorStyle === "monochrome";
-  const primary = isMono ? (eff === "dark" ? "#f5f5f7" : "#18181b") : seed;
-  const onPrimary = isMono ? (eff === "dark" ? "#111113" : "#ffffff") : (prismColorLuminance(primary) > 0.64 ? "#18181b" : "#ffffff");
-  const fontOpt = PRISM_FONT_OPTIONS.find(f => f.id === (state.fontFamily || "")) || PRISM_FONT_OPTIONS[0];
-  const scale = state.textScale && state.textScale.enable ? state.textScale.scale : 1.0;
-
-  root.setAttribute("data-prism-app", "admin");
-  root.setAttribute("data-prism-theme", eff);
-  root.setAttribute("data-prism-pure-black", eff === "dark" && state.pureBlack ? "true" : "false");
-  root.setAttribute("data-prism-style", state.colorStyle);
-  root.setAttribute("data-prism-glass", state.liquidGlass);
-  root.setAttribute("data-prism-nav", state.floatingNavigationBar ? "floating" : "docked");
-  root.setAttribute("data-prism-tab-anim", state.tabAnimation);
-  root.style.setProperty("--prism-seed", seed);
-  root.style.setProperty("--prism-primary", primary);
-  root.style.setProperty("--prism-on-primary", onPrimary);
-  root.style.setProperty("--prism-text-scale", String(scale));
-  root.style.setProperty("--prism-font-family", fontOpt.stack);
-  const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.setAttribute("content", eff === "dark" ? (state.pureBlack ? "#000000" : "#111113") : "#f8fafc");
-  return state;
-}
-
-function savePrismTheme(patch) {
-  const cur = loadPrismTheme();
-  const next = {
-    ...cur,
-    ...patch,
-    textScale: patch && patch.textScale ? { ...cur.textScale, ...patch.textScale } : cur.textScale
-  };
-  try {
-    localStorage.setItem(PRISM_THEME_KEY, JSON.stringify(next));
-  } catch (_) {}
-  applyPrismTheme(next);
-  renderPrismThemeSettings();
-  return next;
-}
-
-function updatePrismSetting(key, val) {
-  const next = savePrismTheme({ [key]: val });
-  if (key === "tabAnimation") {
-    prismPreviewTab = (prismPreviewTab + 1) % 4;
-    renderPrismThemeSettings();
-  }
-  return next;
-}
-
-function setPrismTextScaleEnabled(enabled) {
-  const cur = loadPrismTheme();
-  savePrismTheme({ textScale: { ...cur.textScale, enable: !!enabled } });
-}
-
-function setPrismTextScaleValue(val) {
-  const cur = loadPrismTheme();
-  const sc = Math.min(1.4, Math.max(0.8, Math.round(Number(val) * 20) / 20));
-  savePrismTheme({ textScale: { ...cur.textScale, enable: true, scale: sc } });
-}
-
-function resetPrismThemeColors() {
-  if (!confirm("Đặt lại màu chủ đề và phong cách màu về mặc định Prism UI?")) return;
-  savePrismTheme({ primaryColor: null, primaryColors: [...PRISM_DEFAULT_COLORS], colorStyle: "vivid" });
-  toast("Đã đặt lại màu chủ đề mặc định");
-}
-
-function resetPrismTextScale() {
-  savePrismTheme({ textScale: { enable: false, scale: 1.0 } });
-  toast("Đã đặt lại cỡ chữ mặc định");
-}
-
-function openPrismThemeQuick() {
-  go("t-settings");
-  switchSettingsTab("theme");
-}
-
-function isPrismColorCustomized(state) {
-  if (state.primaryColor !== null || state.colorStyle !== "vivid") return true;
-  if (state.primaryColors.length !== PRISM_DEFAULT_COLORS.length) return true;
-  return state.primaryColors.some((c, i) => c.toUpperCase() !== PRISM_DEFAULT_COLORS[i]);
-}
-
-function prismMiniThumb(opts) {
-  const { dark = false, pureBlack = false, split = false, floating = true, docked = false, glass = "none", primary = PRISM_DEFAULT_SEED, slideMark = false, fadeMark = false } = opts || {};
-  const bg = dark ? (pureBlack ? "#000000" : "#111113") : "#f8fafc";
-  const card = dark ? (pureBlack ? "#161618" : "#242427") : "#ffffff";
-  const barBg = glass !== "none" ? (dark ? "rgba(65,65,70,0.65)" : "rgba(255,255,255,0.78)") : (dark ? "#323236" : "#ffffff");
-  if (split) {
-    return `<div class="prism-thumb" style="background:#f8fafc">
-      <div style="position:absolute;inset:0;background:#111113;clip-path:polygon(70% 0,100% 0,100% 100%,30% 100%)"></div>
-      <div style="position:absolute;top:6px;left:6px;width:16px;height:6px;border-radius:3px;background:#ffffff"></div>
-      <div style="position:absolute;bottom:6px;right:6px;width:16px;height:6px;border-radius:3px;background:#242427"></div>
-    </div>`;
-  }
-  return `<div class="prism-thumb" style="background:${bg}">
-    <div style="position:absolute;top:5px;left:5px;right:5px;height:9px;border-radius:4px;background:${card};${slideMark ? "transform:translateX(-6px);opacity:0.85;" : ""}${fadeMark ? "opacity:0.55;" : ""}"></div>
-    <div style="position:absolute;top:17px;left:5px;width:24px;height:6px;border-radius:3px;background:${primary};opacity:0.85"></div>
-    ${docked ? `<div style="position:absolute;left:0;right:0;bottom:0;height:8px;background:${card};border-top:1px solid rgba(128,128,128,0.2)"></div>` : floating ? `<div style="position:absolute;left:7px;right:7px;bottom:4px;height:7px;border-radius:999px;background:${barBg};box-shadow:0 1px 4px rgba(0,0,0,0.2)"></div>` : ""}
-  </div>`;
-}
-
-function renderPrismThemeSettings() {
-  const root = $("prismThemeSettingsRoot");
-  if (!root) return;
-  const st = loadPrismTheme();
-  const eff = getEffectivePrismBrightness(st);
-  const seed = st.primaryColor || PRISM_DEFAULT_SEED;
-  const primary = st.colorStyle === "monochrome" ? (eff === "dark" ? "#f5f5f7" : "#18181b") : seed;
-  const onPrimary = st.colorStyle === "monochrome" ? (eff === "dark" ? "#111113" : "#ffffff") : (prismColorLuminance(primary) > 0.64 ? "#18181b" : "#ffffff");
-  const curFont = PRISM_FONT_OPTIONS.find(f => f.id === (st.fontFamily || "")) || PRISM_FONT_OPTIONS[0];
-  const scalePct = Math.round((st.textScale.enable ? st.textScale.scale : 1) * 100);
-  const checkMark = `<i class="fas fa-check text-sm" style="color:var(--prism-primary)" aria-hidden="true"></i>`;
-
-  const previewTabs = [
-    { label: "Đơn", kpi: "273", sub: "Thành công", rows: ["DHGYHBWOXBLO", "DHFYI5KK0Q7V"] },
-    { label: "Link", kpi: "48", sub: "Link Sub", rows: ["Liangxin · v1", "Kitty · v3"] },
-    { label: "K.Tra", kpi: "21", sub: "Bù link", rows: ["Chờ kiểm tra", "Auto Ready"] },
-    { label: "C.Đặt", kpi: "99%", sub: "Hệ thống", rows: ["Supabase OK", "Telegram OK"] }
-  ];
-  const curTab = previewTabs[prismPreviewTab % 4];
-  const pBg = eff === "dark" ? (st.pureBlack ? "#000000" : "#111113") : "#f8fafc";
-  const pCard = eff === "dark" ? (st.pureBlack ? "#161618" : "#242427") : "#ffffff";
-  const pBlock = eff === "dark" ? (st.pureBlack ? "#242427" : "#323236") : "#f1f5f9";
-  const pText = eff === "dark" ? "#f5f5f7" : "#0f172a";
-  const pMuted = eff === "dark" ? "#a1a1aa" : "#64748b";
-  const pDockGlass = st.liquidGlass !== "none" && st.floatingNavigationBar;
-  const pDockBg = pDockGlass ? (eff === "dark" ? "rgba(65,65,70,0.62)" : "rgba(255,255,255,0.78)") : (eff === "dark" ? "#242427" : "#ffffff");
-
-  root.innerHTML = `<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start"><div class="space-y-4 min-w-0">
-    <!-- 1. ThemeLivePreview (168px 9:17 Interactive Phone Mockup) -->
-    <div class="prism-card prism-no-scale flex flex-col items-center justify-center py-6 px-4 rounded-[28px]" style="background:var(--surface-card)">
-      <div class="prism-live-phone" style="background:${pBg};color:${pText}">
-        <div class="flex items-center justify-between px-1 text-[9px] font-black opacity-80">
-          <span>Admin</span>
-          <span style="color:${primary}">${esc(curTab.label)}</span>
-        </div>
-        <div class="flex-1 py-2 space-y-1.5 overflow-hidden ${st.tabAnimation === "fade" ? "prism-tab-enter-fade" : "prism-tab-enter-slide"}" key="${prismPreviewTab}">
-          <div class="rounded-2xl p-2" style="background:${pCard}">
-            <div class="text-[8px] font-bold" style="color:${pMuted}">${esc(curTab.sub)}</div>
-            <div class="text-base font-black leading-tight" style="color:${primary}">${esc(curTab.kpi)}</div>
-          </div>
-          ${curTab.rows.map(r => `<div class="rounded-xl px-2 py-1.5 text-[9px] font-bold flex items-center justify-between" style="background:${pCard}">
-            <span class="truncate">${esc(r)}</span>
-            <span class="w-2 h-2 rounded-full" style="background:${primary}"></span>
-          </div>`).join("")}
-          <div class="rounded-xl px-2 py-1.5 text-[8px] font-bold" style="background:${pBlock};color:${pMuted}">Surface: ${eff === "dark" ? (st.pureBlack ? "Pure Black" : "Dark") : "Light"} · ${esc(st.colorStyle)}</div>
-        </div>
-        <div style="${st.floatingNavigationBar ? "border-radius:9999px;padding:3px;" : "margin:0 -8px -8px;padding:4px 6px;border-top:1px solid rgba(128,128,128,0.16);"}background:${pDockBg};${pDockGlass ? "backdrop-filter:blur(10px) saturate(190%);" : ""}">
-          <div class="grid grid-cols-4 gap-0.5 text-[8px] font-extrabold">
-            ${previewTabs.map((t, idx) => `<button type="button" onclick="setPrismPreviewTab(${idx})" class="py-1 rounded-full transition" style="${idx === prismPreviewTab ? `background:${primary};color:${onPrimary}` : `color:${pMuted}`}">${esc(t.label)}</button>`).join("")}
-          </div>
-        </div>
-      </div>
-      <div class="text-[11px] font-bold mt-3" style="color:var(--on-surface-muted)">Bấm 4 tab trên mockup để xem trực tiếp hiệu ứng chuyển tab (${st.tabAnimation === "fade" ? "Mờ dần" : "Trượt"})</div>
-    </div>
-
-    <!-- 2. Chế độ giao diện (Theme Mode) -->
-    <div>
-      <div class="prism-section-header"><span><i class="fas fa-sun mr-1.5"></i>Chế độ giao diện</span></div>
-      <div class="prism-list-group">
-        ${[
-          ["system", "Tự động (Theo hệ thống)", prismMiniThumb({ split: true })],
-          ["light", "Sáng (Light Mode)", prismMiniThumb({ dark: false, primary })],
-          ["dark", "Tối (Dark Mode)", prismMiniThumb({ dark: true, primary })]
-        ].map(([k, lbl, th]) => `<button type="button" class="prism-list-row" onclick="updatePrismSetting('themeMode','${k}')">
-          <div class="flex items-center gap-3 min-w-0">${th}<span class="text-sm font-bold">${lbl}</span></div>
-          ${st.themeMode === k ? checkMark : ""}
-        </button>`).join("")}
-      </div>
-    </div>
-
-    <!-- 3. Chế độ đen thuần (Pure Black) -->
-    <div>
-      <div class="prism-section-header"><span><i class="fas fa-moon mr-1.5"></i>Chế độ đen thuần (OLED)</span></div>
-      <div class="prism-list-group">
-        ${[
-          [false, "Tiêu chuẩn (Nền tối #111113)", prismMiniThumb({ dark: true, pureBlack: false, primary })],
-          [true, "Đen thuần (Pure Black #000000)", prismMiniThumb({ dark: true, pureBlack: true, primary })]
-        ].map(([v, lbl, th]) => `<button type="button" class="prism-list-row" onclick="updatePrismSetting('pureBlack',${v})">
-          <div class="flex items-center gap-3 min-w-0">${th}<span class="text-sm font-bold">${lbl}</span></div>
-          ${st.pureBlack === v ? checkMark : ""}
-        </button>`).join("")}
-      </div>
-    </div>
-
-    <!-- 4. Màu chủ đề & Phong cách màu -->
-    <div>
-      <div class="prism-section-header">
-        <span><i class="fas fa-palette mr-1.5"></i>Màu chủ đề</span>
-        ${isPrismColorCustomized(st) ? `<button type="button" onclick="resetPrismThemeColors()" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold" style="background:var(--prism-primary-tint);color:var(--prism-primary)">Reset</button>` : ""}
-      </div>
-      <div class="space-y-2.5">
-        <div class="prism-swatch-grid">
-          <button type="button" class="prism-swatch-btn ${st.primaryColor === null ? "selected" : ""}" style="--swatch-color:${PRISM_DEFAULT_SEED}" onclick="updatePrismSetting('primaryColor',null)" title="Theo hệ thống (Tím mặc định)">
-            <span class="prism-swatch-dot" style="background:${PRISM_DEFAULT_SEED}"><i class="fas fa-eye-dropper text-[11px]"></i></span>
-          </button>
-          ${st.primaryColors.map((hex, i) => `<button type="button" class="prism-swatch-btn ${st.primaryColor === hex ? "selected" : ""}" style="--swatch-color:${hex}" onclick="updatePrismSetting('primaryColor','${hex}')" oncontextmenu="event.preventDefault();openPrismColorSheet(${i});" title="${hex} (Chuột phải để sửa)">
-            <span class="prism-swatch-dot" style="background:${hex}">${st.primaryColor === hex ? `<i class="fas fa-check text-[11px]" style="color:${prismColorLuminance(hex) > 0.64 ? "#18181b" : "#fff"}"></i>` : ""}</span>
-          </button>`).join("")}
-          <button type="button" class="prism-swatch-btn" onclick="openPrismColorSheet(-1)" title="Thêm màu tùy chỉnh">
-            <span class="prism-swatch-dot" style="background:var(--surface-inset);color:var(--on-surface)"><i class="fas fa-plus text-xs"></i></span>
-          </button>
-        </div>
-        <div class="prism-list-group">
-          ${[
-            ["vivid", "Vivid (Rực rỡ mặc định)"],
-            ["tinted", "Tinted (Ám sắc nhẹ theo màu chủ đề)"],
-            ["soft", "Soft (Dịu nhẹ)"],
-            ["monochrome", "Monochrome (Đen trắng tối giản)"]
-          ].map(([k, lbl]) => `<button type="button" class="prism-list-row" onclick="updatePrismSetting('colorStyle','${k}')">
-            <span class="text-sm font-bold">${lbl}</span>
-            ${st.colorStyle === k ? checkMark : ""}
-          </button>`).join("")}
-        </div>
-      </div>
-    </div>
-    </div><div class="space-y-4 min-w-0">
-
-    <!-- 5. Kiểu thanh điều hướng (Mobile Bottom Dock) -->
-    <div>
-      <div class="prism-section-header"><span><i class="fas fa-layer-group mr-1.5"></i>Kiểu thanh điều hướng (Mobile)</span></div>
-      <div class="prism-list-group">
-        ${[
-          [true, "Nổi (Floating Pill)", prismMiniThumb({ dark: eff === "dark", floating: true, glass: st.liquidGlass, primary })],
-          [false, "Cố định (Docked sát đáy)", prismMiniThumb({ dark: eff === "dark", docked: true, primary })]
-        ].map(([v, lbl, th]) => `<button type="button" class="prism-list-row" onclick="updatePrismSetting('floatingNavigationBar',${v})">
-          <div class="flex items-center gap-3 min-w-0">${th}<span class="text-sm font-bold">${lbl}</span></div>
-          ${st.floatingNavigationBar === v ? checkMark : ""}
-        </button>`).join("")}
-      </div>
-    </div>
-
-    <!-- 6. Hiệu ứng chuyển tab -->
-    <div>
-      <div class="prism-section-header"><span><i class="fas fa-wand-magic-sparkles mr-1.5"></i>Hiệu ứng chuyển tab</span></div>
-      <div class="prism-list-group">
-        ${[
-          ["slide", "Trượt (Slide 300ms)", prismMiniThumb({ dark: eff === "dark", slideMark: true, primary })],
-          ["fade", "Mờ dần (Fade 220ms)", prismMiniThumb({ dark: eff === "dark", fadeMark: true, primary })]
-        ].map(([k, lbl, th]) => `<button type="button" class="prism-list-row" onclick="updatePrismSetting('tabAnimation','${k}')">
-          <div class="flex items-center gap-3 min-w-0">${th}<span class="text-sm font-bold">${lbl}</span></div>
-          ${st.tabAnimation === k ? checkMark : ""}
-        </button>`).join("")}
-      </div>
-    </div>
-
-    <!-- 7. Liquid Glass -->
-    <div>
-      <div class="prism-section-header"><span><i class="fas fa-droplet mr-1.5"></i>Liquid Glass</span></div>
-      <div class="prism-list-group">
-        ${[
-          ["none", "Không", prismMiniThumb({ dark: eff === "dark", floating: true, glass: "none", primary })],
-          ["standard", "Tiêu chuẩn", prismMiniThumb({ dark: eff === "dark", floating: true, glass: "standard", primary })],
-          ["ultra", "Siêu mượt", prismMiniThumb({ dark: eff === "dark", floating: true, glass: "ultra", primary })]
-        ].map(([k, lbl, th]) => `<button type="button" class="prism-list-row" onclick="updatePrismSetting('liquidGlass','${k}')">
-          <div class="flex items-center gap-3 min-w-0">${th}<span class="text-sm font-bold">${lbl}</span></div>
-          ${st.liquidGlass === k ? checkMark : ""}
-        </button>`).join("")}
-      </div>
-    </div>
-
-    <!-- 8. Phông chữ -->
-    <div>
-      <div class="prism-section-header"><span><i class="fas fa-font mr-1.5"></i>Phông chữ</span></div>
-      <div class="prism-list-group">
-        ${PRISM_FONT_OPTIONS.map(f => `<button type="button" class="prism-list-row" onclick="updatePrismSetting('fontFamily',${f.id ? `'${f.id}'` : "null"})">
-          <div class="flex items-center gap-3 min-w-0">
-            <span class="w-9 h-9 rounded-xl flex items-center justify-center font-black text-sm shrink-0" style="background:var(--surface-inset);font-family:${f.stack}">Aa</span>
-            <span class="text-sm font-bold truncate" style="font-family:${f.stack}">${esc(f.label)}</span>
-          </div>
-          ${(st.fontFamily || "") === f.id ? checkMark : ""}
-        </button>`).join("")}
-      </div>
-    </div>
-
-    <!-- 9. Cỡ chữ (Text Scale 80% - 140%) -->
-    <div>
-      <div class="prism-section-header">
-        <span><i class="fas fa-text-height mr-1.5"></i>Cỡ chữ</span>
-        ${st.textScale.enable && st.textScale.scale !== 1 ? `<button type="button" onclick="resetPrismTextScale()" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold" style="background:var(--prism-primary-tint);color:var(--prism-primary)">Reset</button>` : ""}
-      </div>
-      <div class="prism-list-group p-4 space-y-3">
-        <div class="grid grid-cols-2 gap-1 p-1 rounded-2xl" style="background:var(--surface-block)">
-          <button type="button" onclick="setPrismTextScaleEnabled(false)" class="py-2 rounded-xl text-xs font-extrabold transition" style="${!st.textScale.enable ? `background:var(--prism-primary);color:var(--prism-on-primary)` : `color:var(--on-surface-muted)`}">Theo hệ thống</button>
-          <button type="button" onclick="setPrismTextScaleEnabled(true)" class="py-2 rounded-xl text-xs font-extrabold transition" style="${st.textScale.enable ? `background:var(--prism-primary);color:var(--prism-on-primary)` : `color:var(--on-surface-muted)`}">Tùy chỉnh</button>
-        </div>
-        <div class="flex items-center justify-between gap-3 p-3 rounded-2xl" style="background:var(--surface-block)">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <span class="text-xl font-black" style="font-family:${esc(curFont.stack)}">Aa</span>
-            <span class="text-xs font-semibold truncate">VPN Trinh Hg Admin — ${scalePct}%</span>
-          </div>
-          <span class="px-2.5 py-1 rounded-full text-[11px] font-black tabular-nums shrink-0" style="background:var(--surface-inset)">${scalePct}%</span>
-        </div>
-        <div class="prism-no-scale flex items-center gap-3 px-1">
-          <span class="text-xs font-bold">A</span>
-          <input type="range" min="0.8" max="1.4" step="0.05" value="${st.textScale.enable ? st.textScale.scale : 1}" ${!st.textScale.enable ? "disabled" : ""} oninput="setPrismTextScaleValue(this.value)" class="flex-1 accent-[var(--prism-primary)] cursor-pointer disabled:opacity-40">
-          <span class="text-lg font-black">A</span>
-        </div>
-      </div>
-    </div>
-  </div></div>`;
-}
-
-function setPrismPreviewTab(idx) {
-  prismPreviewTab = idx;
-  renderPrismThemeSettings();
-}
-
-function hslToHex(h, s, l) {
-  s /= 100;
-  l /= 100;
-  const k = n => (n + h / 30) % 12;
-  const a = s * Math.min(l, 1 - l);
-  const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
-  return "#" + [0, 8, 4].map(n => Math.round(255 * f(n)).toString(16).padStart(2, "0")).join("").toUpperCase();
-}
-
-function renderPrismColorSheet() {
-  const body = $("prismColorSheetBody");
-  if (!body) return;
-  const hex = /^#[0-9a-f]{6}$/i.test(prismSheetDraftHex) ? prismSheetDraftHex.toUpperCase() : PRISM_DEFAULT_SEED;
-  const gridPalette = [
-    "#4F46E5", "#007AFF", "#5856D6", "#AF52DE", "#CB30E0", "#FF2D55",
-    "#FF383C", "#FF8D28", "#FFCC00", "#34C759", "#00C7BE", "#8E8E93"
-  ];
-  body.innerHTML = `
-    <div class="flex items-center justify-between">
-      <h3 class="text-base font-black">${prismSheetEditIndex >= 0 ? "Chỉnh sửa màu chủ đề" : "Thêm màu chủ đề"}</h3>
-      <button type="button" onclick="closeAdminModal('mPrismColorSheet')" class="w-8 h-8 rounded-full flex items-center justify-center" style="background:var(--surface-block)"><i class="fas fa-times text-xs"></i></button>
-    </div>
-    <div class="grid grid-cols-2 gap-3 p-3 rounded-2xl" style="background:var(--surface-block)">
-      <div class="rounded-xl p-2.5 text-center space-y-1.5" style="background:#f8fafc;color:#0f172a">
-        <div class="text-[10px] font-bold opacity-70">Light</div>
-        <div class="h-6 rounded-full mx-auto w-20 flex items-center justify-center text-[10px] font-black" style="background:${hex};color:${prismColorLuminance(hex) > 0.64 ? "#18181b" : "#fff"}">Button</div>
-      </div>
-      <div class="rounded-xl p-2.5 text-center space-y-1.5" style="background:#111113;color:#f5f5f7">
-        <div class="text-[10px] font-bold opacity-70">Dark</div>
-        <div class="h-6 rounded-full mx-auto w-20 flex items-center justify-center text-[10px] font-black" style="background:${hex};color:${prismColorLuminance(hex) > 0.64 ? "#18181b" : "#fff"}">Button</div>
-      </div>
-    </div>
-    <div class="flex items-center gap-2">
-      <input type="color" value="${hex}" oninput="prismUpdateSheetHex(this.value)" class="w-11 h-10 rounded-xl cursor-pointer border-0 p-0">
-      <input id="prismHexInput" type="text" maxlength="7" value="${hex}" oninput="if(/^#[0-9a-f]{6}$/i.test(this.value.trim())) prismUpdateSheetHex(this.value.trim())" class="flex-1 p-2.5 font-mono text-xs font-black uppercase rounded-xl">
-    </div>
-    <div class="grid grid-cols-3 gap-1 p-1 rounded-2xl" style="background:var(--surface-block)">
-      ${[["grid", "Lưới màu"], ["spectrum", "Quang phổ"], ["sliders", "Thanh trượt"]].map(([m, lb]) => `<button type="button" onclick="prismSetColorSheetMode('${m}')" class="py-1.5 rounded-xl text-xs font-bold" style="${prismSheetMode === m ? `background:var(--prism-primary);color:var(--prism-on-primary)` : `color:var(--on-surface-muted)`}">${lb}</button>`).join("")}
-    </div>
-    ${prismSheetMode === "grid" ? `<div class="grid grid-cols-6 gap-2 py-1">${gridPalette.map(c => `<button type="button" onclick="prismUpdateSheetHex('${c}')" class="w-10 h-10 rounded-xl mx-auto" style="background:${c};outline:${c === hex ? "2px solid var(--prism-primary)" : "none"};outline-offset:2px"></button>`).join("")}</div>` : prismSheetMode === "spectrum" ? `<div class="grid grid-cols-8 gap-1 py-1">${Array.from({ length: 24 }, (_, idx) => { const c = hslToHex((idx % 8) * 45, 85, 38 + Math.floor(idx / 8) * 14); return `<button type="button" onclick="prismUpdateSheetHex('${c}')" class="h-8 rounded-lg" style="background:${c}"></button>`; }).join("")}</div>` : `<div class="space-y-2 text-xs">
-      <label class="block font-bold">Hue <input id="prismHueRange" type="range" min="0" max="355" value="210" oninput="prismUpdateFromHsl()" class="w-full"></label>
-      <label class="block font-bold">Saturation <input id="prismSatRange" type="range" min="20" max="100" value="90" oninput="prismUpdateFromHsl()" class="w-full"></label>
-      <label class="block font-bold">Lightness <input id="prismLitRange" type="range" min="30" max="70" value="50" oninput="prismUpdateFromHsl()" class="w-full"></label>
-    </div>`}
-    <div class="flex gap-2 pt-2">
-      ${prismSheetEditIndex >= 0 ? `<button type="button" onclick="deletePrismCustomColor(${prismSheetEditIndex})" class="px-4 py-2.5 rounded-xl text-xs font-bold text-white" style="background:var(--prism-destructive)">Xóa</button>` : ""}
-      <button type="button" onclick="savePrismCustomColor()" class="flex-1 py-2.5 rounded-xl text-xs font-black" style="background:var(--prism-primary);color:var(--prism-on-primary)">Áp dụng màu</button>
-    </div>
-  `;
-}
-
-function openPrismColorSheet(editIdx = -1) {
-  const st = loadPrismTheme();
-  prismSheetEditIndex = editIdx;
-  prismSheetDraftHex = editIdx >= 0 && st.primaryColors[editIdx] ? st.primaryColors[editIdx] : (st.primaryColor || PRISM_DEFAULT_SEED);
-  renderPrismColorSheet();
-  $("mPrismColorSheet")?.classList.remove("hidden");
-  pushAdminModalState("mPrismColorSheet");
-}
-
-function prismSetColorSheetMode(mode) {
-  prismSheetMode = mode;
-  renderPrismColorSheet();
-}
-
-function prismUpdateSheetHex(hex) {
-  prismSheetDraftHex = String(hex || PRISM_DEFAULT_SEED).toUpperCase();
-  renderPrismColorSheet();
-}
-
-function prismUpdateFromHsl() {
-  const h = Number($("prismHueRange")?.value || 210);
-  const s = Number($("prismSatRange")?.value || 90);
-  const l = Number($("prismLitRange")?.value || 50);
-  prismSheetDraftHex = hslToHex(h, s, l);
-  if ($("prismHexInput")) $("prismHexInput").value = prismSheetDraftHex;
-}
-
-function savePrismCustomColor() {
-  const hex = /^#[0-9a-f]{6}$/i.test(prismSheetDraftHex) ? prismSheetDraftHex.toUpperCase() : PRISM_DEFAULT_SEED;
-  const st = loadPrismTheme();
-  const list = [...st.primaryColors];
-  if (prismSheetEditIndex >= 0 && prismSheetEditIndex < list.length) {
-    list[prismSheetEditIndex] = hex;
-  } else if (!list.includes(hex)) {
-    list.push(hex);
-  }
-  closeAdminModal("mPrismColorSheet");
-  setTimeout(() => savePrismTheme({ primaryColors: list, primaryColor: hex }), 180);
-}
-
-function deletePrismCustomColor(idx) {
-  const st = loadPrismTheme();
-  if (st.primaryColors.length <= 1) return toast("Phải giữ lại ít nhất 1 màu trong bảng màu!", "warn");
-  const removed = st.primaryColors[idx];
-  const nextList = st.primaryColors.filter((_, i) => i !== idx);
-  closeAdminModal("mPrismColorSheet");
-  setTimeout(() => savePrismTheme({
-    primaryColors: nextList,
-    primaryColor: st.primaryColor === removed ? null : st.primaryColor
-  }), 180);
-}
-
-function bootAdmin() {
-  applyPrismTheme();
-  if (TOKEN) startApp(false);
-  else {
-    buildTabs();
-    $("loginWrap").classList.remove("hidden");
-  }
-}
-if (document.readyState !== "loading") {
-  bootAdmin();
-} else {
-  document.addEventListener("DOMContentLoaded", bootAdmin);
-}
+// ==================== PRISM THEME ENGINE + SALES MODULE WIRING ====================
+configurePrismHost({
+  go,
+  switchSettingsTab,
+  pushAdminModalState,
+  closeAdminModal
+});
 
 async function syncPublicPackagesPayload() {
   const pkgs = adminPkgsList && adminPkgsList.length ? adminPkgsList : (cmsDb && cmsDb.packages) || [];
@@ -11413,506 +10952,76 @@ async function syncPublicPackagesPayload() {
 }
 window.syncPublicPackagesPayload = syncPublicPackagesPayload;
 
-// ===================== FLASH SALE & CHIẾN DỊCH BÁN HÀNG =====================
-function renderFlashSaleAdmin() {
-  const s = (cmsDb && cmsDb.sales && cmsDb.sales.campaign) || (cmsDb && cmsDb.settings && cmsDb.settings.flashSale) || {};
-  if ($("saleCampaignTitle")) $("saleCampaignTitle").value = s.title || "";
-  if ($("saleCampaignPercent")) $("saleCampaignPercent").value = s.discountPercent || "";
-  if ($("saleCampaignActive")) $("saleCampaignActive").checked = !!s.enabled;
-  if ($("saleCampaignStart")) $("saleCampaignStart").value = s.startDate || "";
-  if ($("saleCampaignEnd")) $("saleCampaignEnd").value = s.endDate || "";
-  if ($("saleCampaignScope")) $("saleCampaignScope").value = s.scope || "all";
-}
-window.renderFlashSaleAdmin = renderFlashSaleAdmin;
+const {
+  renderFlashSaleAdmin,
+  toggleFlashSale,
+  saveFlashSaleConfig,
+  renderCouponAdmin,
+  openAddCouponModal,
+  closeCouponModal,
+  saveCouponModal,
+  renderGiftRulesAdmin,
+  updateGiftRulePkgCheckboxes,
+  openAddGiftRuleModal,
+  closeGiftRuleModal,
+  saveGiftRuleModal,
+  toggleGiftRuleStatus,
+  deleteGiftRuleItem,
+  toggleCouponStatus,
+  deleteCouponItem,
+  toggleCouponCheckout
+} = createSalesModule({
+  $,
+  arr,
+  esc,
+  q,
+  cp,
+  toast,
+  fmtVnd,
+  nowMs,
+  dmyOf,
+  getCmsDb: () => cmsDb,
+  getAdminPkgsList: () => adminPkgsList,
+  saveCmsDb,
+  syncPublicPackagesPayload,
+  logEvent,
+  pushAdminModalState,
+  closeAdminModal
+});
+Object.assign(window, {
+  renderFlashSaleAdmin,
+  toggleFlashSale,
+  saveFlashSaleConfig,
+  renderCouponAdmin,
+  openAddCouponModal,
+  closeCouponModal,
+  saveCouponModal,
+  renderGiftRulesAdmin,
+  updateGiftRulePkgCheckboxes,
+  openAddGiftRuleModal,
+  closeGiftRuleModal,
+  saveGiftRuleModal,
+  toggleGiftRuleStatus,
+  deleteGiftRuleItem,
+  toggleCouponStatus,
+  deleteCouponItem,
+  toggleCouponCheckout,
+  toggleCouponCheckoutInput: toggleCouponCheckout
+});
 
-function broadcastAdminSync(type, payload = {}) {
-  try {
-    const ch = new BroadcastChannel('vpn_trinhhg_sync');
-    ch.postMessage({ type, payload, ts: Date.now() });
-    ch.close();
-  } catch (e) {}
-  try {
-    localStorage.setItem('vpn_last_config_sync', JSON.stringify({ type, payload, ts: Date.now() }));
-  } catch (e) {}
-}
-
-async function toggleFlashSale(checked) {
-  cmsDb.sales = cmsDb.sales || {};
-  cmsDb.sales.campaign = cmsDb.sales.campaign || {};
-  const prev = !!cmsDb.sales.campaign.enabled;
-  cmsDb.sales.campaign.enabled = checked;
-  cmsDb.settings = cmsDb.settings || {};
-  cmsDb.settings.flashSale = cmsDb.sales.campaign;
-  if ($("saleCampaignActive")) $("saleCampaignActive").checked = checked;
-  try {
-    await saveCmsDb({
-      sales: cmsDb.sales,
-      settings: { flashSale: cmsDb.settings.flashSale }
-    });
-    await syncPublicPackagesPayload();
-    broadcastAdminSync('flash_sale_toggle', { flashSale: cmsDb.sales.campaign });
-    toast(checked ? "Đã BẬT chiến dịch Flash Sale" : "Đã TẮT chiến dịch Flash Sale");
-  } catch (e) {
-    cmsDb.sales.campaign.enabled = prev;
-    cmsDb.settings.flashSale = cmsDb.sales.campaign;
-    if ($("saleCampaignActive")) $("saleCampaignActive").checked = prev;
-    toast("Lỗi lưu Flash Sale: " + e.message, "err");
+function bootAdmin() {
+  applyPrismTheme();
+  if (TOKEN) startApp(false);
+  else {
+    buildTabs();
+    $("loginWrap").classList.remove("hidden");
   }
 }
-window.toggleFlashSale = toggleFlashSale;
-
-async function saveFlashSaleConfig() {
-  cmsDb.sales = cmsDb.sales || {};
-  const c = {
-    title: $("saleCampaignTitle") ? $("saleCampaignTitle").value.trim() : "",
-    discountPercent: Number($("saleCampaignPercent") ? $("saleCampaignPercent").value : 0) || 0,
-    enabled: $("saleCampaignActive") ? $("saleCampaignActive").checked : false,
-    startDate: $("saleCampaignStart") ? $("saleCampaignStart").value : "",
-    endDate: $("saleCampaignEnd") ? $("saleCampaignEnd").value : "",
-    scope: $("saleCampaignScope") ? $("saleCampaignScope").value : "all"
-  };
-  cmsDb.sales.campaign = c;
-  cmsDb.settings = cmsDb.settings || {};
-  cmsDb.settings.flashSale = c;
-
-  try {
-    await saveCmsDb({ sales: cmsDb.sales, settings: { flashSale: c } });
-    await syncPublicPackagesPayload();
-    broadcastAdminSync('flash_sale_update', { flashSale: c });
-    toast("Đã lưu chiến dịch Flash Sale thành công!");
-    logEvent("ok", "admin", "Lưu Flash Sale: " + (c.title || "Chiến dịch mới"));
-  } catch (e) {
-    toast("Lỗi lưu Flash Sale: " + e.message, "err");
-  }
+if (document.readyState !== "loading") {
+  bootAdmin();
+} else {
+  document.addEventListener("DOMContentLoaded", bootAdmin);
 }
-window.saveFlashSaleConfig = saveFlashSaleConfig;
-
-// ===================== MÃ GIẢM GIÁ (COUPON / VOUCHER) =====================
-
-function renderCouponAdmin() {
-  if ($("couponCheckoutEnabledToggle")) $("couponCheckoutEnabledToggle").checked = (cmsDb && cmsDb.settings && cmsDb.settings.couponEnabled !== false);
-  if ($("couponCheckoutStatusLabel")) $("couponCheckoutStatusLabel").textContent = (cmsDb && cmsDb.settings && cmsDb.settings.couponEnabled !== false) ? "BẬT" : "TẮT";
-  const boxEl = $("couponListTbody");
-  if (!boxEl) return;
-  const list = arr(cmsDb && cmsDb.coupons);
-  if (!list.length) {
-    boxEl.innerHTML = '<div class="text-center py-6 text-slate-400 text-xs font-bold italic border border-slate-200 rounded-xl bg-slate-50">Chưa có mã giảm giá nào. Bấm "TẠO MÃ COUPON MỚI" ở trên để bắt đầu!</div>';
-    return;
-  }
-  const now = nowMs();
-  boxEl.innerHTML = list.map((c, idx) => {
-    const isPct = c.type === "percent";
-    const valText = isPct ? `-${c.value}%` : `-${fmtVnd(c.value)} đ`;
-    const minSpend = Number(c.minSpend || c.minOrder) || 0;
-    const minText = minSpend > 0 ? `${fmtVnd(minSpend)} đ` : "Không có";
-    const maxUsage = Number(c.maxUsage || c.usageLimit) || 0;
-    const usedCount = Number(c.usedCount) || 0;
-    const usageText = maxUsage > 0 ? `${usedCount}/${maxUsage}` : `${usedCount}/∞`;
-    const startStr = c.startDate || "";
-    const expStr = c.endDate || c.expiry || "";
-    const startMs = startStr ? new Date(startStr).getTime() : 0;
-    const endMs = expStr ? new Date(expStr).getTime() : 0;
-    const expText = (startStr || expStr) ? `${startMs && !isNaN(startMs) ? dmyOf(startMs) : 'Từ đầu'} → ${endMs && !isNaN(endMs) ? dmyOf(endMs) : 'Vô hạn'}` : "Vĩnh viễn";
-    const active = c.enabled !== false;
-    const isNotStarted = !!(startMs && !isNaN(startMs) && now < startMs);
-    const isExpired = !!(endMs && !isNaN(endMs) && now > endMs);
-    const isUsedUp = !!(maxUsage > 0 && usedCount >= maxUsage);
-    let condBadge = "";
-    if (!active) condBadge = "";
-    else if (isUsedUp) condBadge = '<span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">HẾT LƯỢT</span>';
-    else if (isExpired) condBadge = '<span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">HẾT HẠN</span>';
-    else if (isNotStarted) condBadge = '<span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">CHƯA ĐẾN HẠN</span>';
-    const vipBadge = c.isVip ? '<span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300"><i class="fas fa-crown mr-0.5"></i>VIP</span>' : '';
-
-    return `
-      <div class="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs space-y-2.5 hover:border-purple-200 transition">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2 min-w-0 flex-wrap">
-            <span class="font-mono font-black text-sm text-indigo-700 break-all cp" onclick="cp(${q(c.code)})">${esc(c.code)}</span>
-            ${vipBadge}
-            ${condBadge}
-          </div>
-          <button type="button" onclick="toggleCouponStatus(${idx})" class="text-[10px] font-black px-2.5 py-1 rounded-full shrink-0 transition ${active ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}">
-            ${active ? 'HOẠT ĐỘNG' : 'ĐÃ TẮT'}
-          </button>
-        </div>
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs bg-slate-50 rounded-xl p-2.5 border border-slate-100">
-          <div><span class="block text-[10px] text-slate-400 font-bold uppercase">Mức giảm</span><span class="font-black text-rose-600">${valText}</span></div>
-          <div><span class="block text-[10px] text-slate-400 font-bold uppercase">Đơn tối thiểu</span><span class="font-bold text-slate-700">${minText}</span></div>
-          <div><span class="block text-[10px] text-slate-400 font-bold uppercase">Lượt dùng</span><span class="font-bold text-slate-700">${usageText}</span></div>
-          <div><span class="block text-[10px] text-slate-400 font-bold uppercase">Hạn dùng</span><span class="font-semibold text-slate-600 break-words">${expText}</span></div>
-        </div>
-        <div class="flex items-center justify-end gap-2">
-          <button type="button" onclick="openAddCouponModal(${idx})" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center gap-1 transition"><i class="fas fa-edit"></i>Sửa</button>
-          <button type="button" onclick="deleteCouponItem(${idx})" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-xs flex items-center gap-1 transition"><i class="fas fa-trash"></i>Xóa</button>
-        </div>
-      </div>
-    `;
-  }).join("");
-}
-window.renderCouponAdmin = renderCouponAdmin;
-
-function openAddCouponModal(editIdx = null) {
-  const m = $("mCouponModal");
-  if (!m) return;
-  const list = arr(cmsDb && cmsDb.coupons);
-  const hasIdx = editIdx !== null && editIdx !== undefined && !isNaN(Number(editIdx)) && !!list[Number(editIdx)];
-  const c = hasIdx ? list[Number(editIdx)] : null;
-  if ($("couponModalEditIdx")) $("couponModalEditIdx").value = hasIdx ? String(Number(editIdx)) : "";
-  if ($("couponModalTitle")) $("couponModalTitle").textContent = hasIdx ? `Sửa Mã Coupon: ${c.code}` : "Tạo Mã Giảm Giá Mới";
-  if ($("couponModalCode")) $("couponModalCode").value = c ? (c.code || "") : "";
-  if ($("couponModalType")) $("couponModalType").value = c ? (c.type || "percent") : "percent";
-  if ($("couponModalValue")) $("couponModalValue").value = c ? (c.value ?? "") : "";
-  if ($("couponModalMinSpend")) $("couponModalMinSpend").value = c ? (c.minSpend || c.minOrder || "") : "";
-  if ($("couponModalMaxUsage")) $("couponModalMaxUsage").value = c ? (c.maxUsage || c.usageLimit || "") : "";
-  if ($("couponModalStart")) $("couponModalStart").value = c ? (c.startDate || "") : "";
-  if ($("couponModalEnd")) $("couponModalEnd").value = c ? (c.endDate || c.expiry || "") : "";
-  if ($("couponModalEnabled")) $("couponModalEnabled").checked = c ? (c.enabled !== false) : true;
-  if ($("couponModalVip")) $("couponModalVip").checked = !!(c && c.isVip);
-  m.classList.remove("hidden");
-  pushAdminModalState("mCouponModal");
-}
-window.openAddCouponModal = openAddCouponModal;
-
-function closeCouponModal() {
-  closeAdminModal("mCouponModal");
-}
-window.closeCouponModal = closeCouponModal;
-
-async function saveCouponModal() {
-  const codeInp = $("couponModalCode");
-  const valInp = $("couponModalValue");
-  if (!codeInp || !valInp) return;
-  const cleanCode = codeInp.value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
-  if (!cleanCode) return toast("Vui lòng nhập mã coupon hợp lệ", "warn");
-  const numVal = Number(valInp.value);
-  if (!numVal || numVal <= 0) return toast("Vui lòng nhập mức giảm lớn hơn 0", "warn");
-
-  const type = $("couponModalType") ? $("couponModalType").value : "percent";
-  const minSpend = Number($("couponModalMinSpend")?.value) || 0;
-  const maxUsage = Number($("couponModalMaxUsage")?.value) || 0;
-  const startDate = $("couponModalStart")?.value || "";
-  const endDate = $("couponModalEnd")?.value || "";
-  const enabled = $("couponModalEnabled") ? $("couponModalEnabled").checked : true;
-  const isVip = $("couponModalVip") ? !!$("couponModalVip").checked : false;
-
-  cmsDb.coupons = arr(cmsDb.coupons);
-  const editIdxStr = $("couponModalEditIdx") ? $("couponModalEditIdx").value : "";
-  const editIdx = (editIdxStr !== "" && !isNaN(Number(editIdxStr))) ? Number(editIdxStr) : -1;
-  if (editIdx >= 0 && cmsDb.coupons.some((c, i) => i !== editIdx && String(c.code).toUpperCase() === cleanCode)) {
-    return toast(`Mã coupon "${cleanCode}" đã tồn tại ở dòng khác!`, "err");
-  }
-  const existIdx = editIdx >= 0 && cmsDb.coupons[editIdx] ? editIdx : cmsDb.coupons.findIndex(c => String(c.code).toUpperCase() === cleanCode);
-  const couponObj = {
-    code: cleanCode,
-    type,
-    value: numVal,
-    minSpend,
-    minOrder: minSpend,
-    maxUsage,
-    usageLimit: maxUsage,
-    usedCount: existIdx >= 0 ? (cmsDb.coupons[existIdx].usedCount || 0) : 0,
-    startDate,
-    endDate,
-    expiry: endDate,
-    enabled,
-    isVip
-  };
-
-  if (existIdx >= 0) {
-    cmsDb.coupons[existIdx] = couponObj;
-  } else {
-    cmsDb.coupons.push(couponObj);
-  }
-
-  try {
-    await saveCmsDb({ coupons: cmsDb.coupons });
-    await syncPublicPackagesPayload();
-    broadcastAdminSync('coupon_update', { coupons: cmsDb.coupons });
-    closeCouponModal();
-    renderCouponAdmin();
-    toast(`Đã lưu thành công coupon: ${cleanCode} (-${type === 'percent' ? numVal + '%' : fmtVnd(numVal) + 'đ'})`);
-    logEvent("ok", "admin", "Tạo/Sửa coupon", cleanCode);
-  } catch (e) {
-    toast("Lỗi lưu coupon: " + e.message, "err");
-  }
-}
-window.saveCouponModal = saveCouponModal;
-
-// ===================== QUẢN LÝ QUY TẮC QUÀ TẶNG THEO GÓI (GIFT RULES) =====================
-
-function renderGiftRulesAdmin() {
-  const boxEl = $("giftRuleListTbody");
-  if (!boxEl) return;
-  const list = arr(cmsDb && cmsDb.giftRules);
-  if (!list.length) {
-    boxEl.innerHTML = '<div class="text-center py-6 text-slate-400 text-xs font-bold italic border border-slate-200 rounded-xl bg-slate-50">Chưa có quy tắc quà tặng nào. Bấm "TẠO QUY TẮC QUÀ TẶNG" ở trên để tạo quy tắc mới!</div>';
-    return;
-  }
-  const now = nowMs();
-  boxEl.innerHTML = list.map((r, idx) => {
-    const pkgPills = (r.packageIds || []).map(pid => {
-      const foundPkg = (adminPkgsList || []).find(p => p.id === pid);
-      const label = foundPkg ? (foundPkg.name || pid) : pid;
-      return `<span class="inline-block bg-indigo-50 text-indigo-700 border border-indigo-200/70 text-[10px] font-bold px-2 py-0.5 rounded-md">${esc(label)}</span>`;
-    }).join(" ") || '<span class="text-slate-400 italic text-[11px]">Chưa chọn gói</span>';
-
-    const bonusDaysText = Number(r.bonusDays) > 0 ? `+${r.bonusDays} ngày` : '0 ngày';
-    const bonusTextDisplay = r.bonusText ? `"${esc(r.bonusText)}"` : '—';
-    const startMs = r.startDate ? new Date(r.startDate).getTime() : 0;
-    const endMs = r.endDate ? new Date(r.endDate).getTime() : 0;
-    const expText = (r.startDate || r.endDate) ? `${startMs && !isNaN(startMs) ? dmyOf(startMs) : 'Từ đầu'} → ${endMs && !isNaN(endMs) ? dmyOf(endMs) : 'Vô hạn'}` : 'Vô thời hạn';
-    const active = r.enabled !== false;
-    const isNotStarted = !!(startMs && !isNaN(startMs) && now < startMs);
-    const isExpired = !!(endMs && !isNaN(endMs) && now > endMs);
-    let timeBadge = "";
-    if (active && isExpired) timeBadge = '<span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">HẾT HẠN</span>';
-    else if (active && isNotStarted) timeBadge = '<span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">CHƯA ĐẾN HẠN</span>';
-
-    return `
-      <div class="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs space-y-2.5 hover:border-rose-200 transition">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2 min-w-0 flex-wrap">
-            <span class="font-extrabold text-sm text-rose-600 flex items-center gap-1.5 break-words"><i class="fas fa-gift text-xs shrink-0"></i>${esc(r.name || r.sticker || '')}</span>
-            ${timeBadge}
-          </div>
-          <button type="button" onclick="toggleGiftRuleStatus(${idx})" class="text-[10px] font-black px-2.5 py-1 rounded-full shrink-0 transition ${active ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}">
-            ${active ? 'HOẠT ĐỘNG' : 'ĐÃ TẮT'}
-          </button>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs bg-slate-50 rounded-xl p-2.5 border border-slate-100">
-          <div><span class="block text-[10px] text-slate-400 font-bold uppercase">Ngày tặng</span><span class="font-black text-purple-700">${bonusDaysText}</span></div>
-          <div><span class="block text-[10px] text-slate-400 font-bold uppercase">Chữ cạnh HSD</span><span class="font-medium text-indigo-700 break-words">${bonusTextDisplay}</span></div>
-          <div><span class="block text-[10px] text-slate-400 font-bold uppercase">Thời gian áp dụng</span><span class="font-semibold text-slate-600">${expText}</span></div>
-        </div>
-        <div class="text-xs flex flex-wrap items-center gap-1.5">
-          <span class="text-[10px] font-bold uppercase text-slate-400 mr-1">Gói áp dụng:</span>
-          ${pkgPills}
-        </div>
-        <div class="flex items-center justify-end gap-2 pt-0.5">
-          <button type="button" onclick="openAddGiftRuleModal(${idx})" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center gap-1 transition"><i class="fas fa-edit"></i>Sửa</button>
-          <button type="button" onclick="deleteGiftRuleItem(${idx})" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-xs flex items-center gap-1 transition"><i class="fas fa-trash"></i>Xóa</button>
-        </div>
-      </div>
-    `;
-  }).join("");
-}
-window.renderGiftRulesAdmin = renderGiftRulesAdmin;
-
-function updateGiftRulePkgCheckboxes() {
-  const container = $("giftRuleModalPkgs");
-  if (!container) return;
-  const editIdx = $("giftRuleModalEditIdx") ? $("giftRuleModalEditIdx").value : "";
-  const curRuleIdx = (editIdx !== "" && !isNaN(Number(editIdx))) ? Number(editIdx) : null;
-  const list = arr(cmsDb && cmsDb.giftRules);
-  const curRule = curRuleIdx !== null ? list[curRuleIdx] : null;
-
-  // Xây dựng bản đồ các gói đã bị quy tắc khác áp dụng
-  const conflictMap = new Map();
-  list.forEach((r, idx) => {
-    if (idx === curRuleIdx) return; // Quy tắc đang sửa không tự khóa chính nó
-    if (r.enabled === false) return; // Quy tắc đã tắt không gây xung đột
-    (r.packageIds || []).forEach(pid => {
-      conflictMap.set(pid, r.name || r.sticker || `Quy tắc #${idx + 1}`);
-    });
-  });
-
-  const existingChecks = [...container.querySelectorAll('.gift-pkg-checkbox')];
-  const domSelectedIds = existingChecks.length ? new Set(existingChecks.filter(cb => cb.checked).map(cb => cb.value)) : null;
-  const pkgs = Array.isArray(adminPkgsList) && adminPkgsList.length ? adminPkgsList : (cmsDb?.packages || []);
-  container.innerHTML = pkgs.map(p => {
-    const isConflict = conflictMap.has(p.id);
-    const conflictRuleName = conflictMap.get(p.id);
-    const isChecked = domSelectedIds ? domSelectedIds.has(p.id) : (curRule ? (curRule.packageIds || []).includes(p.id) : false);
-
-    return `
-      <label class="flex items-center justify-between p-1.5 rounded-lg border ${isConflict ? 'border-slate-100 bg-slate-100/60 text-slate-400 cursor-not-allowed' : 'border-slate-200 bg-white hover:border-rose-300 cursor-pointer text-slate-700'}">
-        <div class="flex items-center gap-2">
-          <input type="checkbox" value="${esc(p.id)}" class="gift-pkg-checkbox accent-rose-600" ${isChecked ? 'checked' : ''} ${isConflict ? 'disabled' : ''}>
-          <span class="font-bold text-xs ${isConflict ? 'line-through text-slate-400' : ''}">${esc(p.name || p.id)} (${esc(p.data || '')})</span>
-        </div>
-        ${isConflict ? `<span class="text-[10px] font-medium text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200/50" title="Đang được áp dụng bởi quy tắc: ${esc(conflictRuleName)}">Khóa: ${esc(conflictRuleName)}</span>` : `<span class="text-[10px] text-slate-400">${fmtVnd(p.vnd || 0)} đ</span>`}
-      </label>
-    `;
-  }).join("");
-}
-window.updateGiftRulePkgCheckboxes = updateGiftRulePkgCheckboxes;
-
-function openAddGiftRuleModal(editIdx = null) {
-  const m = $("mGiftRuleModal");
-  if (!m) return;
-  const list = arr(cmsDb && cmsDb.giftRules);
-  const isEdit = editIdx !== null && list[editIdx];
-  const r = isEdit ? list[editIdx] : null;
-
-  if ($("giftRuleModalTitle")) $("giftRuleModalTitle").textContent = isEdit ? "Chỉnh Sửa Quy Tắc Quà Tặng" : "Tạo Quy Tắc Quà Tặng Mới";
-  if ($("giftRuleModalEditIdx")) $("giftRuleModalEditIdx").value = isEdit ? String(editIdx) : "";
-  if ($("giftRuleModalName")) $("giftRuleModalName").value = r ? (r.name || r.sticker || "") : "";
-  if ($("giftRuleModalBonusDays")) $("giftRuleModalBonusDays").value = r ? (r.bonusDays || 0) : "";
-  if ($("giftRuleModalBonusText")) $("giftRuleModalBonusText").value = r ? (r.bonusText || "") : "";
-  if ($("giftRuleModalStart")) $("giftRuleModalStart").value = r ? (r.startDate || "") : "";
-  if ($("giftRuleModalEnd")) $("giftRuleModalEnd").value = r ? (r.endDate || "") : "";
-  if ($("giftRuleModalEnabled")) $("giftRuleModalEnabled").checked = r ? (r.enabled !== false) : true;
-
-  updateGiftRulePkgCheckboxes();
-  m.classList.remove("hidden");
-  pushAdminModalState("mGiftRuleModal");
-}
-window.openAddGiftRuleModal = openAddGiftRuleModal;
-
-function closeGiftRuleModal() {
-  closeAdminModal("mGiftRuleModal");
-}
-window.closeGiftRuleModal = closeGiftRuleModal;
-
-async function saveGiftRuleModal() {
-  const nameInp = $("giftRuleModalName");
-  const daysInp = $("giftRuleModalBonusDays");
-  if (!nameInp || !nameInp.value.trim()) return toast("Vui lòng nhập tên / tem quà tặng", "warn");
-
-  const bonusDays = Number(daysInp ? daysInp.value : 0) || 0;
-  const selectedPkgs = Array.from(document.querySelectorAll(".gift-pkg-checkbox:checked")).map(cb => cb.value);
-
-  cmsDb.giftRules = arr(cmsDb.giftRules);
-  const editIdxStr = $("giftRuleModalEditIdx") ? $("giftRuleModalEditIdx").value : "";
-  const curIdx = editIdxStr !== "" && !isNaN(Number(editIdxStr)) ? Number(editIdxStr) : null;
-
-  // Validation: Kiểm tra xung đột gói cước đang hoạt động
-  const isEnabled = $("giftRuleModalEnabled") ? $("giftRuleModalEnabled").checked : true;
-  if (isEnabled) {
-    for (let i = 0; i < cmsDb.giftRules.length; i++) {
-      if (i === curIdx) continue;
-      const other = cmsDb.giftRules[i];
-      if (other.enabled === false) continue;
-      for (const pid of selectedPkgs) {
-        if ((other.packageIds || []).includes(pid)) {
-          return toast(`Gói cước ${pid} đang bị áp dụng bởi quy tắc "${other.name}". Vui lòng bỏ chọn gói này!`, "err");
-        }
-      }
-    }
-  }
-
-  const ruleObj = {
-    id: curIdx !== null && cmsDb.giftRules[curIdx] ? cmsDb.giftRules[curIdx].id : ("GR-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6)),
-    name: nameInp.value.trim(),
-    sticker: nameInp.value.trim(),
-    bonusDays,
-    bonusText: $("giftRuleModalBonusText") ? $("giftRuleModalBonusText").value.trim() : "",
-    packageIds: selectedPkgs,
-    startDate: $("giftRuleModalStart") ? $("giftRuleModalStart").value : "",
-    endDate: $("giftRuleModalEnd") ? $("giftRuleModalEnd").value : "",
-    enabled: isEnabled
-  };
-
-  if (curIdx !== null && cmsDb.giftRules[curIdx]) {
-    cmsDb.giftRules[curIdx] = ruleObj;
-  } else {
-    cmsDb.giftRules.push(ruleObj);
-  }
-
-  try {
-    await saveCmsDb({ giftRules: cmsDb.giftRules });
-    await syncPublicPackagesPayload();
-    renderGiftRulesAdmin();
-    closeGiftRuleModal();
-    broadcastAdminSync('gift_rules_update', { giftRules: cmsDb.giftRules });
-    toast("Đã lưu quy tắc quà tặng thành công!");
-    logEvent("ok", "admin", "Lưu quy tắc quà tặng: " + ruleObj.name);
-  } catch (e) {
-    toast("Lỗi lưu quy tắc quà tặng: " + e.message, "err");
-  }
-}
-window.saveGiftRuleModal = saveGiftRuleModal;
-
-async function toggleGiftRuleStatus(idx) {
-  cmsDb.giftRules = arr(cmsDb.giftRules);
-  if (!cmsDb.giftRules[idx]) return;
-  const cur = cmsDb.giftRules[idx];
-  cur.enabled = cur.enabled === false ? true : false;
-  try {
-    await saveCmsDb({ giftRules: cmsDb.giftRules });
-    await syncPublicPackagesPayload();
-    renderGiftRulesAdmin();
-    broadcastAdminSync('gift_rules_toggle', { giftRules: cmsDb.giftRules });
-    toast(`Đã ${cur.enabled ? "BẬT" : "TẮT"} quy tắc quà tặng "${cur.name}"`);
-  } catch (e) {
-    cur.enabled = !cur.enabled;
-    toast("Lỗi cập nhật trạng thái: " + e.message, "err");
-  }
-}
-window.toggleGiftRuleStatus = toggleGiftRuleStatus;
-
-async function deleteGiftRuleItem(idx) {
-  cmsDb.giftRules = arr(cmsDb.giftRules);
-  if (!cmsDb.giftRules[idx]) return;
-  const name = cmsDb.giftRules[idx].name || "quy tắc";
-  if (!confirm(`Bạn có chắc chắn muốn xóa quy tắc quà tặng "${name}"?`)) return;
-  const removed = cmsDb.giftRules.splice(idx, 1);
-  try {
-    await saveCmsDb({ giftRules: cmsDb.giftRules });
-    await syncPublicPackagesPayload();
-    renderGiftRulesAdmin();
-    broadcastAdminSync('gift_rules_delete', { giftRules: cmsDb.giftRules });
-    toast(`Đã xóa quy tắc "${name}"`);
-  } catch (e) {
-    if (removed && removed[0]) cmsDb.giftRules.splice(idx, 0, removed[0]);
-    toast("Lỗi xóa quy tắc: " + e.message, "err");
-  }
-}
-window.deleteGiftRuleItem = deleteGiftRuleItem;
-
-async function toggleCouponStatus(idx) {
-  cmsDb.coupons = arr(cmsDb.coupons);
-  if (!cmsDb.coupons[idx]) return;
-  cmsDb.coupons[idx].enabled = cmsDb.coupons[idx].enabled === false ? true : false;
-  try {
-    await saveCmsDb({ coupons: cmsDb.coupons });
-    await syncPublicPackagesPayload();
-    broadcastAdminSync('coupon_toggle', { coupons: cmsDb.coupons });
-    renderCouponAdmin();
-    toast("Đã cập nhật trạng thái mã coupon");
-  } catch (e) {
-    toast("Lỗi: " + e.message, "err");
-  }
-}
-window.toggleCouponStatus = toggleCouponStatus;
-
-async function deleteCouponItem(idx) {
-  cmsDb.coupons = arr(cmsDb.coupons);
-  const code = cmsDb.coupons[idx] ? cmsDb.coupons[idx].code : "";
-  if (!confirm(`Xác nhận xóa mã coupon ${code}?`)) return;
-  cmsDb.coupons.splice(idx, 1);
-  try {
-    await saveCmsDb({ coupons: cmsDb.coupons });
-    await syncPublicPackagesPayload();
-    broadcastAdminSync('coupon_delete', { coupons: cmsDb.coupons });
-    renderCouponAdmin();
-    toast("Đã xóa mã coupon: " + code);
-  } catch (e) {
-    toast("Lỗi: " + e.message, "err");
-  }
-}
-window.deleteCouponItem = deleteCouponItem;
-
-async function toggleCouponCheckout(checked) {
-  const prev = (cmsDb && cmsDb.settings && cmsDb.settings.couponEnabled !== false);
-  cmsDb.settings = cmsDb.settings || {};
-  cmsDb.settings.couponEnabled = checked;
-  if ($("couponCheckoutStatusLabel")) $("couponCheckoutStatusLabel").textContent = checked ? "BẬT" : "TẮT";
-  try {
-    await saveCmsDb({ settings: { couponEnabled: checked } });
-    await syncPublicPackagesPayload();
-    broadcastAdminSync('coupon_toggle', { couponEnabled: checked });
-    toast(checked ? "Đã BẬT ô nhập mã giảm giá tại trang thanh toán" : "Đã TẮT ô nhập mã giảm giá tại trang thanh toán");
-  } catch (e) {
-    cmsDb.settings.couponEnabled = prev;
-    if ($("couponCheckoutEnabledToggle")) $("couponCheckoutEnabledToggle").checked = prev;
-    if ($("couponCheckoutStatusLabel")) $("couponCheckoutStatusLabel").textContent = prev ? "BẬT" : "TẮT";
-    toast("Lỗi lưu cài đặt: " + e.message, "err");
-  }
-}
-window.toggleCouponCheckout = toggleCouponCheckout;
-window.toggleCouponCheckoutInput = toggleCouponCheckout;
 
 // Hàm tự động phục hồi tiếng Việt bị lỗi encoding Mojibake từ D1 Database
 function fixMojibake(str) {
@@ -12047,11 +11156,12 @@ function renderExceptionsTab() {
                   <option value="">-- Chọn đơn hàng đang chờ (${pendingOrders.length} đơn) --</option>
                   ${pendingOrders.map(o => {
                     const po = pkgOf(o);
+                    const pNote = extractOrderPaymentNote(o);
                     const fallbackPkg = `${o.pkgName || o.pkg || "Gói VPN"} – ${fmtVnd(o.totalVnd || 0)}VND${Number(o.totalCny) > 0 ? `/¥${trimNum(o.totalCny)}` : ""}${o.pkgData ? ` (${o.pkgData})` : ""}`;
                     const pkgText = po ? fmtPkgOptionFormat(po) : fallbackPkg;
                     return `
                     <option value="${esc(o.id)}" ${tx.order_id && normId(tx.order_id) === normId(o.id) ? 'selected' : ''}>
-                      ${esc(o.id)} ${esc(o.email || "")} | ${esc(pkgText)}
+                      ${esc(o.id)} ${esc(o.email || "")} | ${esc(pkgText)}${pNote ? ` [CK: ${esc(pNote)}]` : ''}
                     </option>
                   `;
                   }).join("")}
@@ -12235,6 +11345,7 @@ export {
   switchTxTab,
   switchSettingsTab,
   switchWebAdminTab,
+  switchFaqSubTab,
   switchDeadSubTab,
   mcSwitchTab,
   mcNewTemplate,
@@ -12266,5 +11377,11 @@ export {
   moveGuideCatToPosition,
   moveFaqToPosition,
   moveFtColToPosition,
-  moveFtLinkToPosition
+  moveFtLinkToPosition,
+  renderFlashSaleAdmin,
+  saveFlashSaleConfig,
+  renderCouponAdmin,
+  renderGiftRulesAdmin,
+  extractOrderPaymentNote,
+  NEUTRAL_PAYMENT_NOTES
 };

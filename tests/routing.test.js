@@ -128,6 +128,11 @@ describe('Cloudflare Pages Proxy & Fallback Routing (_worker.js)', () => {
     expect(resGood.status).toBe(200);
     expect(resGood.headers.get('Content-Type')).toBe('image/png');
     expect(resGood.headers.get('Access-Control-Allow-Origin')).toBe('*');
+
+    const neutralReq = new Request('https://trinhhg.pages.dev/api/vietqr-image?amount=70000&addInfo=chuyen%20tien%20nhe');
+    const resNeutral = await worker.fetch(neutralReq, env);
+    expect(resNeutral.status).toBe(200);
+    expect(resNeutral.headers.get('Content-Type')).toBe('image/png');
   });
 
   it('phục vụ ảnh QR tĩnh /assets/qr/alipay.jpg và /assets/qr/weixin.jpg với MIME ảnh và CORS hợp lệ', async () => {

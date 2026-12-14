@@ -1,6 +1,22 @@
 // v8 — 2026-11-23 18:55 (UTC+7) — Đồng bộ Flash Sale & Coupon sang totalCny/amountCny (Alipay/Weixin min ¥0.5), đồng bộ fs.scope & parseVnBoundary trong /api/public/upgrade, trả pkgRates trong /api/public/config, hỗ trợ partial merge (_partial) & dọn cache trùng trong POST /api/cms
 // v7 — 2026-11-21 20:42 (UTC+7) — Vá relinkMap bỏ qua đơn đã có link hợp lệ ở ô info web hiện tại, hỗ trợ backupBeforeAction có điều kiện + khóa KV GLOBAL_FULFILL_LOCK trong /api/admin/relink, chuẩn hóa runTelegramBackup & trả isTest trong /api/admin/heal
 // v6 — 2026-11-21 19:05 (UTC+7) — Sửa lỗi PATCH xóa cột Supabase (cleanPartialOrderPatch + patchOrder), chặn thiếu subLinkDecision ở đơn 2 phương án, tách Web mẹ tự động / 2 Web vệ tinh bù link thủ công độc lập, khóa KV + single-field PATCH ở /api/admin/heal, vá auth /api/admin/test/* & fulfillment_config, bảo vệ link khách #1 khi dọn nguồn, sửa migrate_pkg/migrate_dates & SendPulse quota
+const NEUTRAL_PAYMENT_NOTES = [
+  "chuyen tien", "gui tien", "chuyen khoan", "ck", "gui ban",
+  "gui", "chuyen", "gui tien nhe", "chuyen tien nhe", "chuyen khoan nhe",
+  "gui ban nhe", "ck nhe", "gui nhe", "chuyen nhe", "gui tien nha",
+  "chuyen tien nha", "gui ban nha", "ck nha", "gui nha", "chuyen nha"
+];
+const sanitizePaymentNote = (v) => String(v || "")
+  .replace(/[đĐ]/g, "d")
+  .normalize("NFD")
+  .replace(/[\u0300-\u036f]/g, "")
+  .toLowerCase()
+  .replace(/[^a-z0-9 ]+/g, " ")
+  .replace(/\s+/g, " ")
+  .trim()
+  .slice(0, 40);
+
 const getKV = (env) => env && (env.VPN_KV3 || env.VPN_KV || env.KV);
 // ====================================================================
 // SUPABASE CLIENT ĐẦY ĐỦ TÍNH NĂNG (RPC QUOTA & DATABASE)
@@ -36,14 +52,16 @@ function cleanOrderForSupabase(o) {
   } else if (typeof c.lockInfo === "object" && c.lockInfo !== null) {
     li = { ...c.lockInfo };
   }
-  if (c.subLinkDecision || c.targetLink || c.renewOf || c.fulfillResult || c.fallbackNew !== undefined) {
+  if (c.subLinkDecision || c.targetLink || c.renewOf || c.fulfillResult || c.fallbackNew !== undefined || c.paymentNote || c.paymentExpiresAt) {
     li._wf = {
       ...(li._wf || {}),
       ...(c.subLinkDecision ? { subLinkDecision: c.subLinkDecision } : {}),
       ...(c.targetLink ? { targetLink: c.targetLink } : {}),
       ...(c.renewOf ? { renewOf: c.renewOf } : {}),
       ...(c.fulfillResult ? { fulfillResult: c.fulfillResult } : {}),
-      ...(c.fallbackNew !== undefined ? { fallbackNew: !!c.fallbackNew } : {})
+      ...(c.fallbackNew !== undefined ? { fallbackNew: !!c.fallbackNew } : {}),
+      ...(c.paymentNote ? { paymentNote: c.paymentNote } : {}),
+      ...(c.paymentExpiresAt ? { paymentExpiresAt: c.paymentExpiresAt } : {})
     };
   }
   if (Object.keys(li).length > 0) {
@@ -80,6 +98,8 @@ function cleanOrderForSupabase(o) {
   delete c.renewOf;
   delete c.fulfillResult;
   delete c.fallbackNew;
+  delete c.paymentNote;
+  delete c.paymentExpiresAt;
   return c;
 }
 
@@ -1653,7 +1673,9 @@ const d1Register = (env, url, o, kind) => isBankMethod(o.method) ? d1(env, "/api
     targetWeb: o.sourceWeb || "",
     workerUrl: env.PUBLIC_WORKER_URL || url.origin,
     orderType: kind,
-    pkgId: o.pkgId || null
+    pkgId: o.pkgId || null,
+    paymentNote: o.paymentNote || (o.lockInfo && o.lockInfo._wf && o.lockInfo._wf.paymentNote) || undefined,
+    expiresAt: o.paymentExpiresAt || (o.lockInfo && o.lockInfo._wf && o.lockInfo._wf.paymentExpiresAt) || undefined
   }
 }) : Promise.resolve({ ok: true });
 const d1Upgrade = (env, url, o, up) => isBankMethod(up.method || o.method) ? d1(env, "/api/upgrades", {
@@ -1662,6 +1684,8 @@ const d1Upgrade = (env, url, o, up) => isBankMethod(up.method || o.method) ? d1(
     orderId: o.id,
     targetPackageId: up.targetPkgId,
     amount: up.amount,
+    paymentNote: up.paymentNote || undefined,
+    expiresAt: up.paymentExpiresAt || undefined,
     baseOrder: {
       email: o.email,
       totalVnd: o.totalVnd,
@@ -1686,6 +1710,17 @@ const notTomb = (links, tb) => {
 // ---------------------------------------------------------------- state
 function hydrateOrderPkg(ord) {
   if (!ord || typeof ord !== "object") return ord;
+  if (typeof ord.lockInfo === "string") {
+    try {
+      ord.lockInfo = JSON.parse(ord.lockInfo) || {};
+    } catch {
+      ord.lockInfo = {};
+    }
+  }
+  if (ord.lockInfo && ord.lockInfo._wf) {
+    if (!ord.paymentNote && ord.lockInfo._wf.paymentNote) ord.paymentNote = ord.lockInfo._wf.paymentNote;
+    if (!ord.paymentExpiresAt && ord.lockInfo._wf.paymentExpiresAt) ord.paymentExpiresAt = ord.lockInfo._wf.paymentExpiresAt;
+  }
   if ((!ord.pkgName || !ord.pkgData) && (ord.pkg || ord.pkgId)) {
     const pkMap = (typeof PKGS === "object" && PKGS) ? PKGS : DEFAULT_PKGS;
     const pk = (ord.pkgId && pkMap[ord.pkgId]) || pkMap[detectPkg(ord).id];
@@ -1725,6 +1760,8 @@ async function loadAll(KV, env, isTestOverride = null) {
             if (!ord.subLinkDecision && ord.lockInfo._wf.subLinkDecision) ord.subLinkDecision = ord.lockInfo._wf.subLinkDecision;
             if (!ord.targetLink && ord.lockInfo._wf.targetLink) ord.targetLink = ord.lockInfo._wf.targetLink;
             if (!ord.renewOf && ord.lockInfo._wf.renewOf) ord.renewOf = ord.lockInfo._wf.renewOf;
+            if (!ord.paymentNote && ord.lockInfo._wf.paymentNote) ord.paymentNote = ord.lockInfo._wf.paymentNote;
+            if (!ord.paymentExpiresAt && ord.lockInfo._wf.paymentExpiresAt) ord.paymentExpiresAt = ord.lockInfo._wf.paymentExpiresAt;
           }
           return hydrateOrderPkg(ord);
         });
@@ -1864,8 +1901,10 @@ function publicOrder(o, cms, links, field) {
       ts: o.pendingUpgrade.ts || 0,
       amount: o.pendingUpgrade.amount || 0,
       targetPkg: o.pendingUpgrade.targetPkg || "",
-      method: o.pendingUpgrade.method || o.method || ""
+      method: o.pendingUpgrade.method || o.method || "",
+      paymentNote: o.pendingUpgrade.paymentNote || ""
     } : null,
+    paymentNote: o.paymentNote || (o.lockInfo && o.lockInfo._wf && o.lockInfo._wf.paymentNote) || "",
     fulfillResult: o.fulfillResult || (o.subLinkDecision === "CREATE_NEW" ? "create_new" : (o.orderType === "renew" ? "keep_active" : null)),
     subLinkDecision: o.subLinkDecision || "",
     fallbackNew: !!o.fallbackNew,
@@ -3347,6 +3386,53 @@ export default {
           totalOrdersCount: userOrders.length
         });
       }
+      if (p === "/api/public/payment_note" && m === "POST") {
+        const b = (await body()) || {};
+        const amount = Math.round(Number(b.amount || b.totalVnd));
+        if (!Number.isSafeInteger(amount) || amount < 1000) {
+          return J({ ok: false, error: "Số tiền không hợp lệ" }, 400);
+        }
+        const orderId = b.orderId ? normId(b.orderId) : "";
+        const isUpgrade = !!b.isUpgrade;
+        const r = await d1(env, "/api/payment_notes/allocate", {
+          method: "POST",
+          body: { orderId: orderId || undefined, amount, isUpgrade }
+        });
+        if (r && r.ok && r.data && r.data.paymentNote) {
+          return J({
+            ok: true,
+            paymentNote: r.data.paymentNote,
+            expiresAt: r.data.expiresAt || "",
+            ttlMinutes: r.data.ttlMinutes || 20
+          });
+        }
+        // Fallback an toàn nếu D1 chưa phản hồi: tránh cụm từ của đơn pending cùng mức tiền trong cửa sổ 20p
+        const cutoff = NOW() - 20 * 60 * 1000;
+        const sb = getSupabase(env, reqIsTest);
+        const used = new Set();
+        if (sb) {
+          try {
+            const existing = await sb.getAll();
+            for (const x of (Array.isArray(existing) ? existing : [])) {
+              hydrateOrderPkg(x);
+              if (!x || normStatus(x.status) !== "pending") continue;
+              if (Number(x.totalVnd) !== amount) continue;
+              if ((Number(x.createdTs) || 0) < cutoff) continue;
+              const note = sanitizePaymentNote(x.paymentNote);
+              if (note) used.add(note);
+            }
+          } catch {}
+        }
+        const fallbackNote = NEUTRAL_PAYMENT_NOTES.find((n) => !used.has(n)) || NEUTRAL_PAYMENT_NOTES[0];
+        const expMs = Date.now() + 7 * 3600 * 1000 + 20 * 60 * 1000;
+        return J({
+          ok: true,
+          paymentNote: fallbackNote,
+          expiresAt: new Date(expMs).toISOString().slice(0, 19).replace("T", " "),
+          ttlMinutes: 20,
+          fallback: true
+        });
+      }
       if (p === "/api/public/order" && m === "POST") {
         const isTestReq = reqIsTest;
         const b = await body(), id = normId(b.id), pk = PKGS[b.pkgId], qty = Math.max(1, Math.min(120, parseInt(b.qty) || 1));
@@ -3547,6 +3633,8 @@ export default {
           }
         }
 
+        const paymentNote = sanitizePaymentNote(b.paymentNote) || NEUTRAL_PAYMENT_NOTES[0];
+        const paymentExpiresAt = String(b.paymentExpiresAt || "").trim().slice(0, 32);
         const o = {
           id,
           email,
@@ -3574,12 +3662,14 @@ export default {
           info1: "",
           info2: "",
           info3: "",
-          lockInfo: appliedCouponCode || flashSalePct ? {
+          lockInfo: (appliedCouponCode || flashSalePct || paymentNote) ? {
             _wf: {
-              couponCode: appliedCouponCode,
-              discountVnd,
-              discountCny,
-              flashSalePct
+              ...(appliedCouponCode ? { couponCode: appliedCouponCode } : {}),
+              ...(discountVnd ? { discountVnd } : {}),
+              ...(discountCny ? { discountCny } : {}),
+              ...(flashSalePct ? { flashSalePct } : {}),
+              ...(paymentNote ? { paymentNote } : {}),
+              ...(paymentExpiresAt ? { paymentExpiresAt } : {})
             }
           } : {},
           sourceWeb: String(b.sourceWeb || "").slice(0, 80),
@@ -3587,7 +3677,9 @@ export default {
           isTest: !!isTestReq,
           subLinkDecision,
           targetLink,
-          renewOf: isLegitRenew && renewSrc ? renewSrc.id : ""
+          renewOf: isLegitRenew && renewSrc ? renewSrc.id : "",
+          paymentNote,
+          paymentExpiresAt
         };
         o.expDate = computeExp(o, st.orders, now, giftRules);
         const sb = getSupabase(env, st.isTest);
@@ -3662,6 +3754,9 @@ export default {
 
         const diff = targetVnd - baseCurVnd;
         if (diff <= 0) return J({ ok: false, errorCode: "ERR_UPGRADE_HIGHER_REQUIRED", error: "Vui lòng chọn gói cao hơn gói hiện tại" }, 400);
+        const upMethod = String(b.method || "Ngân hàng VN");
+        const upPayNote = sanitizePaymentNote(b.paymentNote) || NEUTRAL_PAYMENT_NOTES[0];
+        const upExpAt = String(b.paymentExpiresAt || "").trim().slice(0, 32);
         o.pendingUpgrade = {
           ts: NOW(),
           targetPkg: tg.n,
@@ -3670,7 +3765,9 @@ export default {
           amount: diff * qty,
           amountCny: Math.round(Math.max(0, targetCny - baseCurCny) * qty * 100) / 100,
           qty,
-          method: String(b.method || "Ngân hàng VN")
+          method: upMethod,
+          ...(upPayNote ? { paymentNote: upPayNote } : {}),
+          ...(upExpAt ? { paymentExpiresAt: upExpAt } : {})
         };
         o.upgradeStatus = "pending";
         o.isUpgrade = true;

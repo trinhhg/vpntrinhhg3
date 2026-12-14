@@ -233,7 +233,7 @@ describe('SEO Audit Fixes (P0–P2) & Edge Worker (Step 3)', () => {
     const adminHtml = readSrc('admin.html');
     const adminJs = readSrc('src/admin.js');
     const wpaneStart = adminHtml.indexOf('<div id="wpane-ui"');
-    const wpaneEnd = adminHtml.indexOf('<!-- PANE 2: FAQ & FOOTER PHÁP LÝ -->');
+    const wpaneEnd = adminHtml.indexOf('<!-- 1B. SUB-TAB PHẲNG: FAQ & FOOTER PHÁP LÝ -->');
     const wpane = adminHtml.slice(wpaneStart, wpaneEnd);
 
     expect(wpane).toContain('id="blurHiddenInputHint"');

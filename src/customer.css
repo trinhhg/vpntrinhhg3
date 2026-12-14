@@ -679,7 +679,7 @@ a[role="button"]:active,
   max-height: 36px !important;
 }
 
-/* ===== MONOCHROME OBSIDIAN DARK THEME (CHUẨN INDEX.HTML CŨ) ===== */
+/* ===== PRISM UI DARK THEME (4-TIER NEUTRAL SURFACE + CRISP INDIGO ACCENT) ===== */
 :root {
   --color-primary: #4f46e5;
   --color-primary-hover: #4338ca;
@@ -689,31 +689,33 @@ a[role="button"]:active,
   --blur: blur(12px);
 }
 
-/* ==================== 3-LAYER DARK DESIGN SYSTEM (MONOCHROME ĐEN-TRẮNG + VIETQR TÍM ĐẦM) ==================== */
+/* ==================== 4-TIER PRISM DARK DESIGN SYSTEM (page #111113 -> card #242427 -> block #323236 -> inset #414146) ==================== */
 html.dark {
   color-scheme: dark;
-  scrollbar-color: #27272a #000000;
-  /* Layer 1: Primitive Neutral Zinc + Accent Muted Indigo (100% không xám xanh slate) */
-  --dm-bg-page: #000000;
-  --dm-bg-card: rgba(10, 10, 12, 0.90);
-  --dm-bg-elevated: #0a0a0c;
-  --dm-bg-sub: rgba(255, 255, 255, 0.045);
-  --dm-bd-subtle: rgba(255, 255, 255, 0.13);
-  --dm-bd-strong: rgba(255, 255, 255, 0.34);
-  --dm-t1: #ffffff;
-  --dm-t2: #d4d4d8;
+  scrollbar-color: #414146 #111113;
+  /* Layer 1: Prism Neutral 4-Tier Surface + Tone-97 OnSurface */
+  --dm-bg-page: #111113;
+  --dm-bg-card: #242427;
+  --dm-bg-block: #323236;
+  --dm-bg-inset: #414146;
+  --dm-bg-elevated: #2c2c30;
+  --dm-bg-sub: #323236;
+  --dm-bd-subtle: rgba(245, 245, 247, 0.14);
+  --dm-bd-strong: rgba(245, 245, 247, 0.24);
+  --dm-t1: #f5f5f7;
+  --dm-t2: #d1d1d6;
   --dm-t3: #a1a1aa;
   --dm-t4: #71717a;
-  /* Layer 2: Semantic Tokens */
-  --dm-accent-bg: #ffffff;
-  --dm-accent-bg-hover: #e4e4e7;
-  --dm-accent-fg: #000000;
+  /* Layer 2: Semantic Tokens (Prism Indigo Accent + Soft Surface Distinction) */
+  --dm-accent-bg: #6366f1;
+  --dm-accent-bg-hover: #818cf8;
+  --dm-accent-fg: #ffffff;
   --dm-qr-bg: rgba(99, 102, 241, 0.16);
-  --dm-qr-bd: rgba(129, 140, 248, 0.26);
+  --dm-qr-bd: rgba(129, 140, 248, 0.28);
   --dm-memo-bg: var(--dm-qr-bg);
   --dm-memo-bd: var(--dm-qr-bd);
-  --dm-memo-code-bg: #09090c;
-  --dm-memo-code-bd: rgba(129, 140, 248, 0.34);
+  --dm-memo-code-bg: #1c1c20;
+  --dm-memo-code-bd: rgba(129, 140, 248, 0.42);
   /* Layer 3: Legacy Aliases */
   --g-card: var(--dm-bg-card);
   --g-sub: var(--dm-bg-sub);
@@ -723,11 +725,11 @@ html.dark {
   --t2: var(--dm-t2);
   --t3: var(--dm-t3);
   --t4: var(--dm-t4);
-  --blur: blur(16px) saturate(140%);
-  --shadow: 0 16px 36px -10px rgba(0, 0, 0, 0.72), inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+  --blur: blur(14px) saturate(160%);
+  --shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.45);
 }
 
-/* Nền trang đen thuần 100% */
+/* Nền trang Prism Dark tone 6 (#111113) */
 html.dark body {
   background-color: var(--dm-bg-page) !important;
   background-image: none !important;
@@ -735,14 +737,14 @@ html.dark body {
   min-height: 100vh;
 }
 
-/* Chữ Dark Theme: Trắng sáng neon cho toàn bộ tiêu đề & nhãn (loại bỏ chữ tím/xám xanh) */
+/* Chữ Dark Theme: onSurface tone 97 (#f5f5f7) cho tiêu đề & nhãn chính */
 html.dark :is([class*="dark:text-indigo"], [class*="dark:text-purple"], [class*="dark:text-white"], [class*="dark:text-slate-100"], [class*="dark:text-slate-200"]) {
   color: var(--dm-t1);
 }
 
 html.dark #storeHeroSlogan {
   color: var(--dm-t1) !important;
-  text-shadow: 0 0 18px rgba(255, 255, 255, 0.34), 0 0 36px rgba(255, 255, 255, 0.10);
+  text-shadow: 0 2px 18px rgba(99, 102, 241, 0.25);
 }
 
 html.dark [class*="dark:text-slate-300"] {
@@ -758,7 +760,7 @@ html.dark :is([class*="dark:text-amber-3"], [class*="dark:text-amber-4"]) {
 }
 
 html.dark :is([class*="dark:text-red-3"], [class*="dark:text-red-4"]) {
-  color: #f87171;
+  color: #ff453a;
 }
 
 html.dark .dots {
@@ -767,60 +769,70 @@ html.dark .dots {
 
 html.dark .price-glow {
   color: var(--dm-t1) !important;
-  text-shadow: 0 0 14px rgba(255, 255, 255, 0.45), 0 0 28px rgba(255, 255, 255, 0.18);
+  text-shadow: none;
 }
 
-/* Tầng 1 Card chính: Đen kính trung tính (xóa 100% các nền slate/xám xanh) */
-html.dark :is([class*="dark:bg-[#0a0a0a]"], [class*="dark:bg-black"], [class*="dark:bg-[#1a1d24]"], [class*="dark:bg-[#1E293B]"], [class*="dark:bg-[#121318]"], [class*="dark:bg-[#14151a]"], [class*="dark:bg-[#14161c]"], [class*="dark:bg-[#111217]"], [class*="dark:from-[#1E293B]"]):not(body):not(nav):not(#mainNav):not(#floatingSocials):not(input):not(select):not(textarea):not(button):not(.dock-icon):not(.vietqr-frame):not(.highlight-copy) {
+/* Tầng 1 Card chính: Prism card surface (#242427) tách lớp bằng độ sáng, không lạm dụng viền sáng */
+html.dark :is([class*="dark:bg-[#0a0a0a]"], [class*="dark:bg-black"], [class*="dark:bg-[#1a1d24]"], [class*="dark:bg-[#1E293B]"], [class*="dark:bg-[#121318]"], [class*="dark:bg-[#14151a]"], [class*="dark:bg-[#14161c]"], [class*="dark:bg-[#111217]"], [class*="dark:from-[#1E293B]"]):not(body):not(nav):not(#mainNav):not(#floatingSocials):not(input):not(select):not(textarea):not(button):not(.dock-icon):not(.vietqr-frame):not(.highlight-copy):not(#paymentExportArea *) {
   background: var(--dm-bg-card) !important;
-  -webkit-backdrop-filter: var(--blur) !important;
-  backdrop-filter: var(--blur) !important;
   box-shadow: var(--shadow) !important;
+}
+
+html.dark #paymentExportArea :is([class*="dark:bg-black"], .bg-white) {
+  background: var(--dm-bg-block) !important;
+  border-color: var(--dm-bd-subtle) !important;
+  box-shadow: none !important;
 }
 
 html.dark :is([class*="dark:border-white"], [class*="dark:border-slate"], [class*="dark:border-indigo"], [class*="dark:border-purple"]):not(.neon-animated-card):not(.vietqr-frame):not(.highlight-copy):not(.pay-btn.active):not(.dur-btn.active) {
   border-color: var(--dm-bd-subtle) !important;
 }
 
-/* Tầng 2 Ô con & Nút phụ chưa chọn (bao gồm cả .dur-btn xám xanh slate-800 trước đây) */
+/* Tầng 2 Ô con & Nút phụ chưa chọn -> Prism block surface (#323236) */
 html.dark :is([class*="dark:bg-slate-"], [class*="dark:bg-[#111111]"], [class*="dark:bg-[#334155]"]):not(#floatingSocials):not(.vietqr-frame):not(.highlight-copy):not(.active):not(#btnConfirm):not(#loginSearchBtn):not(#mobileFabBtn):not(#btnPaidConfirm) {
-  background: var(--dm-bg-sub) !important;
-  border-color: var(--dm-bd-subtle) !important;
+  background: var(--dm-bg-block) !important;
+  border-color: transparent !important;
   box-shadow: none !important;
 }
 
 html.dark button.dur-btn:not(.active),
 html.dark button.pay-btn:not(.active) {
-  background: var(--dm-bg-elevated) !important;
+  background: var(--dm-bg-block) !important;
   color: var(--dm-t2) !important;
-  border-color: var(--dm-bd-subtle) !important;
+  border-color: transparent !important;
 }
 
-/* Khối thông tin từng phần Checkout/Portal vốn dùng nền indigo-900/950 -> chuyển sang Kính đen trung tính + chữ & viền trắng */
+html.dark button.dur-btn:not(.active):hover,
+html.dark button.pay-btn:not(.active):hover {
+  background: var(--dm-bg-inset) !important;
+  color: var(--dm-t1) !important;
+}
+
+/* Khối thông tin từng phần Checkout/Portal -> Prism block surface */
 html.dark :is([class*="dark:bg-indigo-"], [class*="dark:bg-purple-"]):not(.vietqr-frame):not(.highlight-copy):not(button):not(a.bg-indigo-600) {
-  background: var(--dm-bg-sub) !important;
-  border-color: var(--dm-bd-strong) !important;
+  background: var(--dm-bg-block) !important;
+  border-color: var(--dm-bd-subtle) !important;
   color: var(--dm-t1) !important;
   box-shadow: none !important;
 }
 
 html.dark #seoDeviceGuideLinks a {
-  background: var(--dm-bg-sub) !important;
-  border: 1px solid var(--dm-bd-subtle) !important;
+  background: var(--dm-bg-block) !important;
+  border: 1px solid transparent !important;
   color: var(--dm-t1) !important;
 }
 
 html.dark #seoDeviceGuideLinks a:hover {
-  background: rgba(255, 255, 255, 0.10) !important;
-  border-color: var(--dm-bd-strong) !important;
+  background: var(--dm-bg-inset) !important;
+  border-color: var(--dm-bd-subtle) !important;
 }
 
-/* Feature card #1 "Mở khóa mọi nền tảng" trong Dark Theme -> Đen kính viền trắng nổi thay vì nền tím */
+/* Feature card #1 "Mở khóa mọi nền tảng" trong Dark Theme -> Prism Elevated Block (#2c2c30) */
 html.dark #view-store .from-indigo-500.to-indigo-700 {
-  background: var(--dm-bg-card) !important;
+  background: var(--dm-bg-elevated) !important;
   background-image: none !important;
-  border: 1.5px solid rgba(255, 255, 255, 0.36) !important;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.10) !important;
+  border: 1px solid var(--dm-bd-subtle) !important;
+  box-shadow: var(--shadow) !important;
 }
 
 html.dark #view-store .from-indigo-500.to-indigo-700 p {
@@ -828,24 +840,25 @@ html.dark #view-store .from-indigo-500.to-indigo-700 p {
 }
 
 html.dark #view-store .from-indigo-500.to-indigo-700 .text-indigo-400\/40 {
-  color: rgba(255, 255, 255, 0.14) !important;
+  color: rgba(245, 245, 247, 0.14) !important;
 }
 
-/* Package Card Dark Mode: Viền mảnh kính obsidian bình thường đồng bộ các card khác */
+/* Package Card Dark Mode: Prism tier-2 card (#242427), tách lớp bằng fill */
 html.dark .neon-animated-card {
   background: var(--dm-bg-card) !important;
-  border: 1px solid var(--dm-bd-subtle) !important;
+  border: 1px solid rgba(245, 245, 247, 0.08) !important;
   box-shadow: var(--shadow) !important;
 }
 
 html.dark .neon-animated-card:hover {
-  border-color: rgba(255, 255, 255, 0.24) !important;
+  background: var(--dm-bg-elevated) !important;
+  border-color: var(--dm-bd-strong) !important;
   box-shadow: var(--shadow) !important;
 }
 
 /* Sticky bottom & Nút CTA chính Dark Mode */
 html.dark .sticky.bottom-0 {
-  background: rgba(10, 10, 12, 0.90);
+  background: rgba(17, 17, 19, 0.90);
   backdrop-filter: var(--blur);
   -webkit-backdrop-filter: var(--blur);
 }
@@ -855,8 +868,8 @@ html.dark #loginSearchBtn {
   background: var(--dm-accent-bg) !important;
   background-image: none !important;
   color: var(--dm-accent-fg) !important;
-  border: 1px solid rgba(255, 255, 255, 0.92) !important;
-  box-shadow: 0 4px 16px rgba(255, 255, 255, 0.14) !important;
+  border: 1px solid rgba(129, 140, 248, 0.55) !important;
+  box-shadow: 0 4px 14px rgba(99, 102, 241, 0.28) !important;
 }
 
 html.dark :is(button, a).bg-indigo-600:not(#linkBoxes button):not(#btnRequestData):not(#btnConfirm):not(#mobileFabBtn):not(.guide-cta-btn):not(.guide-toc-toggle):hover,
@@ -865,23 +878,23 @@ html.dark #loginSearchBtn:hover {
   color: var(--dm-accent-fg) !important;
 }
 
-/* Nút Tạo mã QR chuyển khoản: Obsidian nổi khối tinh tế, hài hòa với nền đen (không chói trắng gắt) */
+/* Nút Tạo mã QR chuyển khoản: Prism Indigo Accent nổi bật rõ ràng */
 html.dark #btnConfirm {
-  background: linear-gradient(180deg, #27272a 0%, #18181b 100%) !important;
-  background-image: linear-gradient(180deg, #27272a 0%, #18181b 100%) !important;
+  background: linear-gradient(180deg, #6366f1 0%, #4f46e5 100%) !important;
+  background-image: linear-gradient(180deg, #6366f1 0%, #4f46e5 100%) !important;
   color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, 0.26) !important;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+  border: 1px solid rgba(129, 140, 248, 0.48) !important;
+  box-shadow: 0 6px 18px rgba(79, 70, 229, 0.32) !important;
 }
 
 html.dark #btnConfirm:hover {
-  background: linear-gradient(180deg, #323236 0%, #222226 100%) !important;
-  background-image: linear-gradient(180deg, #323236 0%, #222226 100%) !important;
-  border-color: rgba(255, 255, 255, 0.42) !important;
+  background: linear-gradient(180deg, #818cf8 0%, #6366f1 100%) !important;
+  background-image: linear-gradient(180deg, #818cf8 0%, #6366f1 100%) !important;
+  border-color: rgba(165, 180, 252, 0.72) !important;
   color: #ffffff !important;
 }
 
-/* Nút Support Mobile FAB giữ nguyên sắc tím (kể cả Dark Theme) + hiệu ứng heartbeat tím nổi bật */
+/* Nút Support Mobile FAB giữ nguyên sắc tím + hiệu ứng heartbeat tím nổi bật */
 html.dark #mobileFabBtn {
   background-image: linear-gradient(to top right, #4f46e5, #9333ea) !important;
   color: #ffffff !important;
@@ -889,26 +902,26 @@ html.dark #mobileFabBtn {
 }
 
 html.dark :is([class*="dark:hover:bg-slate"], [class*="dark:hover:bg-[#111111]"]):hover {
-  background: rgba(255, 255, 255, 0.08) !important;
+  background: var(--dm-bg-inset) !important;
 }
 
-/* Nút đăng ký gói cước trên card trong Dark Mode: đen kính tối giản, chữ trắng sáng sắc nét */
+/* Nút đăng ký gói cước trên card trong Dark Mode: Prism block button sắc nét */
 html.dark .neon-animated-card button[onclick*="openCheckout"] {
-  background: #000000 !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  background: var(--dm-bg-block) !important;
+  color: var(--dm-t1) !important;
+  border: 1px solid var(--dm-bd-subtle) !important;
   border-radius: 0.75rem !important;
   box-shadow: none !important;
 }
 
 html.dark .neon-animated-card button[onclick*="openCheckout"]:hover {
-  background: rgba(255, 255, 255, 0.12) !important;
-  color: #ffffff !important;
-  border-color: rgba(255, 255, 255, 0.48) !important;
-  box-shadow: 0 4px 16px rgba(255, 255, 255, 0.12) !important;
+  background: var(--dm-accent-bg) !important;
+  color: var(--dm-accent-fg) !important;
+  border-color: transparent !important;
+  box-shadow: 0 4px 14px rgba(99, 102, 241, 0.30) !important;
 }
 
-/* VietQR Dark Theme: Viền bezel tím khói đầm cố định đồng điệu với khối Nội dung CK */
+/* VietQR Dark Theme: Viền bezel tím khói đồng điệu với khối Nội dung CK */
 html.dark .vietqr-frame {
   background: var(--dm-qr-bg) !important;
   border: 1px solid var(--dm-qr-bd) !important;
@@ -918,51 +931,51 @@ html.dark .vietqr-frame {
   animation: none !important;
 }
 
-/* Header & Modals Liquid Glass (100% neutral đen kính) */
+/* Header & Modals Prism Window Chrome + Elevated Dark Sheet */
 html.dark #mainNav {
-  background: rgba(8, 8, 10, 0.88) !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.09) !important;
+  background: rgba(24, 24, 27, 0.88) !important;
+  border-bottom: 1px solid var(--dm-bd-subtle) !important;
   -webkit-backdrop-filter: var(--blur) !important;
   backdrop-filter: var(--blur) !important;
 }
 
 html.dark #footerArea {
-  background: #000000 !important;
+  background: #18181b !important;
   border-color: var(--dm-bd-subtle) !important;
 }
 
 html.dark #wechatModal {
-  background: rgba(0, 0, 0, 0.84);
+  background: rgba(0, 0, 0, 0.48);
 }
 
 html.dark #wechatModal > div {
-  background: #0b0b0d;
+  background: var(--dm-bg-elevated);
   border-color: var(--dm-bd-subtle);
 }
 
-/* Input Dark Theme */
+/* Input Dark Theme -> Prism Inset Surface (#414146) */
 html.dark :is(input:not([type=checkbox]):not([type=hidden]), select, textarea) {
-  background: rgba(0, 0, 0, 0.55) !important;
+  background: var(--dm-bg-inset) !important;
   border-color: var(--dm-bd-subtle) !important;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+  box-shadow: none;
   color: var(--dm-t1) !important;
 }
 
 html.dark :is(input, select):focus {
-  border-color: rgba(255, 255, 255, 0.40) !important;
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(129, 140, 248, 0.72) !important;
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.28) !important;
 }
 
 html.dark ::placeholder {
   color: var(--dm-t3) !important;
 }
 
-/* Tab và nút chọn đang Active: Đen-Trắng sắc nét, bỏ hoàn toàn #0f172a & tím */
+/* Tab và nút chọn đang Active: Accent Indigo Prism UI */
 html.dark :is(.desktop-tab-btn, .dur-btn).active {
   background: var(--dm-accent-bg) !important;
   color: var(--dm-accent-fg) !important;
   border-color: var(--dm-accent-bg) !important;
-  box-shadow: 0 2px 10px rgba(255, 255, 255, 0.16) !important;
+  box-shadow: 0 2px 10px rgba(99, 102, 241, 0.28) !important;
 }
 
 html.dark .dur-btn.active span {
@@ -970,9 +983,9 @@ html.dark .dur-btn.active span {
 }
 
 html.dark .pay-btn.active {
-  background: rgba(255, 255, 255, 0.09) !important;
-  border-color: #ffffff !important;
-  color: #ffffff !important;
+  background: rgba(99, 102, 241, 0.16) !important;
+  border-color: #818cf8 !important;
+  color: var(--dm-t1) !important;
 }
 
 /* Tab lọc gói cước: Có block background chung, tab active nổi bật sắc nét */
@@ -983,9 +996,9 @@ html.dark .pay-btn.active {
 }
 
 html.dark .pkg-filters-wrap {
-  background: rgba(12, 12, 14, 0.94) !important;
-  border: 1px solid rgba(255, 255, 255, 0.16) !important;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65) !important;
+  background: var(--dm-bg-card) !important;
+  border: 1px solid var(--dm-bd-subtle) !important;
+  box-shadow: var(--shadow) !important;
 }
 
 .pkg-filters .tab-btn {
@@ -1009,7 +1022,7 @@ html.dark .pkg-filters .tab-btn.active {
   background: var(--dm-accent-bg) !important;
   color: var(--dm-accent-fg) !important;
   border: none !important;
-  box-shadow: 0 2px 10px rgba(255, 255, 255, 0.18) !important;
+  box-shadow: 0 2px 10px rgba(99, 102, 241, 0.30) !important;
 }
 
 html.dark .pkg-filters .tab-btn:not(.active) {
@@ -1019,18 +1032,18 @@ html.dark .pkg-filters .tab-btn:not(.active) {
 
 html.dark .pkg-filters .tab-btn:not(.active):hover {
   color: var(--dm-t1) !important;
-  background: rgba(255, 255, 255, 0.08) !important;
+  background: var(--dm-bg-block) !important;
 }
 
 /* Mục lục Xem nhanh trong Dark Mode */
 html.dark .guide-toc-box {
-  background: #0a0a0c !important;
-  border-color: rgba(255, 255, 255, 0.14) !important;
+  background: var(--dm-bg-card) !important;
+  border-color: var(--dm-bd-subtle) !important;
 }
 
 html.dark .guide-toc-box i,
 html.dark .guide-toc-box span {
-  color: #ffffff;
+  color: var(--dm-t1);
 }
 
 /* Căn chỉnh cụm Navigation Bar và Nút Hỗ trợ trên Mobile:
@@ -1055,9 +1068,9 @@ body.has-user-session #mobileBottomGroup,
 }
 
 html.dark #mobileNavWrapper {
-  background: rgba(10, 10, 12, 0.90) !important;
-  border-color: rgba(255, 255, 255, 0.12) !important;
-  box-shadow: 0 12px 30px -5px rgba(0, 0, 0, 0.7), inset 0 1px 1px 0 rgba(255, 255, 255, 0.10) !important;
+  background: rgba(50, 50, 54, 0.86) !important;
+  border-color: var(--dm-bd-subtle) !important;
+  box-shadow: 0 12px 30px -5px rgba(0, 0, 0, 0.55), inset 0 1px 0 0 rgba(245, 245, 247, 0.14) !important;
 }
 
 /* Ẩn hoàn toàn Footer trên mobile khi ở trong Portal */
@@ -1177,12 +1190,12 @@ html.dark .loader-ring.amber i {
 }
 
 html.dark .swal2-popup.swal2-toast {
-  background: #0b0b0d !important;
-  border-color: rgba(255, 255, 255, 0.16) !important;
+  background: var(--dm-bg-elevated) !important;
+  border-color: var(--dm-bd-subtle) !important;
 }
 
 html.dark .swal2-popup.swal2-toast .swal2-title {
-  color: #f1f5f9 !important;
+  color: var(--dm-t1) !important;
 }
 
 /* Hướng dẫn: căn chỉnh kích thước ảnh & video, hiệu ứng zoom ảnh */
@@ -1401,6 +1414,6 @@ html.dark .guide-content hr {
   width: 100%;
   max-width: 1320px;
   height: 540px;
-  background: radial-gradient(ellipse 75% 65% at 50% 8%, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.10) 24%, rgba(255, 255, 255, 0.045) 48%, rgba(255, 255, 255, 0.015) 70%, transparent 90%);
+  background: radial-gradient(ellipse 75% 65% at 50% 8%, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.08) 24%, rgba(255, 255, 255, 0.035) 48%, rgba(255, 255, 255, 0.01) 70%, transparent 90%);
   filter: blur(80px);
 }

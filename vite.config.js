@@ -19,8 +19,48 @@ function prioritizeStylesheetsInHead() {
   };
 }
 
+function devVietQrProxy() {
+  const mount = (middlewares) => {
+    middlewares.use('/api/vietqr-image', async (req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+      try {
+        const u = new URL(req.url || '/', 'http://127.0.0.1');
+        const amount = parseInt(u.searchParams.get('amount') || '0', 10);
+        const addInfo = (u.searchParams.get('addInfo') || u.searchParams.get('memo') || '').trim().slice(0, 50);
+        const isAllowedMemo = /^(?:DH[A-Za-z0-9_-]{4,25}|[A-Za-z0-9][A-Za-z0-9 ]{0,38}[A-Za-z0-9])$/i.test(addInfo);
+        if (!amount || amount < 1000 || !addInfo || !isAllowedMemo) {
+          res.statusCode = 400;
+          res.end('Invalid transaction parameters');
+          return;
+        }
+        const upstream = `https://img.vietqr.io/image/mbbank-0917678211-compact.png?amount=${amount}&addInfo=${encodeURIComponent(addInfo)}&accountName=${encodeURIComponent('TRINH THI XUAN HUONG')}`;
+        const r = await fetch(upstream, { headers: { 'User-Agent': 'VPNTrinhHg-LocalDev/1.0' } });
+        if (!r.ok) {
+          res.statusCode = 502;
+          res.end('Failed to fetch VietQR');
+          return;
+        }
+        const buf = Buffer.from(await r.arrayBuffer());
+        res.statusCode = 200;
+        res.setHeader('Content-Type', r.headers.get('content-type') || 'image/png');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Cache-Control', 'no-store');
+        res.end(buf);
+      } catch (err) {
+        res.statusCode = 502;
+        res.end('VietQR proxy error');
+      }
+    });
+  };
+  return {
+    name: 'dev-vietqr-proxy',
+    configureServer(server) { mount(server.middlewares); },
+    configurePreviewServer(server) { mount(server.middlewares); }
+  };
+}
+
 export default defineConfig({
-  plugins: [prioritizeStylesheetsInHead()],
+  plugins: [prioritizeStylesheetsInHead(), devVietQrProxy()],
   build: {
     outDir: 'dist',
     emptyOutDir: true,

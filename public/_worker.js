@@ -403,7 +403,9 @@ export default {
         const accNum = "0917678211";
         const accName = encodeURIComponent("TRINH THI XUAN HUONG");
 
-        if (!amount || amount < 1000 || !addInfo || !/^DH[A-Za-z0-9_-]{4,25}$/i.test(addInfo)) {
+        // Hỗ trợ cả mã đơn (DH...) lẫn nội dung chuyển khoản trung tính (chữ, số, khoảng trắng)
+        const isAllowedMemo = /^(?:DH[A-Za-z0-9_-]{4,25}|[A-Za-z0-9][A-Za-z0-9 ]{0,38}[A-Za-z0-9])$/i.test(addInfo);
+        if (!amount || amount < 1000 || !addInfo || !isAllowedMemo) {
           return new Response("Invalid transaction parameters", { status: 400 });
         }
 
