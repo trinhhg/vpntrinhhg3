@@ -148,7 +148,7 @@ const PDS = {
 let PD = /pages\.dev$/.test(location.hostname) ? location.origin : PDS[3];
 const GH_REPO = "trinhhg/vpntrinhhg3";
 const PKG_LIST = [["t1", "Gói 1 tháng - 60,000VND / ¥15.5 (100GB)", 30], ["t2", "Gói 1 tháng - 70,000VND / ¥18 (500GB)", 30], ["c1", "Gói 1 tháng - 80,000VND / ¥20.5 (1000GB)", 30], ["c2", "Gói Cao Cấp - 200,000VND / ¥50 (3000GB)", 30], ["c3", "Gói 1 Năm - 799,000VND / ¥199 (300GB/tháng)", 365], ["d1", "Không Giới Hạn - 200,000VND / ¥52 (200GB)", 0], ["d2", "Không Giới Hạn - 399,000VND / ¥102 (1000GB)", 0], ["d3", "Không Giới Hạn - 999,000VND / ¥256 (5000GB)", 0], ["o1", "[Giá cũ] Gói 1 tháng - 50,000VND / ¥12.5 (100GB)", 30], ["o2", "[Giá cũ] Gói 1 tháng - 60,000VND / ¥15 (500GB)", 30], ["o3", "[Giá cũ] Gói 1 tháng - 70,000VND / ¥17.5 (1000GB)", 30]];
-const TABS = [["t-ord", "fa-box", "Đơn hàng"], ["t-func", "fa-sliders", "Chức năng"], ["t-pkg", "fa-tags", "Bán hàng"], ["t-rev", "fa-chart-pie", "Doanh thu"], ["t-trans", "fa-file-invoice-dollar", "Đối soát"], ["t-check", "fa-clipboard-check", "Kiểm tra"], ["t-lnk", "fa-link", "Link Sub"], ["t-dead", "fa-ban", "Đã xóa"], ["t-mail", "fa-envelope", "Soạn mail"], ["t-cms", "fa-book", "H.Dẫn"], ["t-settings", "fa-cog", "Cài đặt"], ["t-more", "fa-ellipsis-h", "Thêm"]];
+const TABS = [["t-ord", "fa-box", "Đơn hàng"], ["t-pkg", "fa-tags", "Bán hàng"], ["t-rev", "fa-chart-pie", "Doanh thu"], ["t-trans", "fa-file-invoice-dollar", "Đối soát"], ["t-check", "fa-clipboard-check", "Kiểm tra"], ["t-lnk", "fa-link", "Link Sub"], ["t-dead", "fa-ban", "Đã xóa"], ["t-mail", "fa-envelope", "Soạn mail"], ["t-cms", "fa-book", "H.Dẫn"], ["t-settings", "fa-cog", "Cài đặt"], ["t-more", "fa-ellipsis-h", "Thêm"]];
 // PKG_DB: giá hiện tại + giá cũ (o1/o2/o3) để nhận diện dữ liệu lịch sử — TUYỆT ĐỐI không quy đổi totalVnd của đơn cũ sang giá mới.
 const PKG_DB = {
   t1: { n: "Gói 1 tháng", d: "100GB", vnd: 60000, cny: 15.5, m: 1 },
@@ -474,15 +474,19 @@ function getMe() {
 function linkBottom(l) {
   if (!l) return '<span class="text-purple-600 font-bold">Vĩnh viễn</span>';
   let exp = "";
-  if (l.orderId) {
-    const od = ordersDb.find(o => normId(o.id) === normId(l.orderId));
-    if (od && od.expDate) exp = od.expDate;
+  if (l.manualExp === true) {
+    exp = l.expDate || "";
+  } else {
+    if (l.orderId) {
+      const od = ordersDb.find(o => normId(o.id) === normId(l.orderId));
+      if (od && od.expDate) exp = od.expDate;
+    }
+    if (!exp && l.masked) {
+      const od = ordersDb.find(o => o.info1 === l.masked || o.info2 === l.masked || o.info3 === l.masked);
+      if (od && od.expDate) exp = od.expDate;
+    }
+    if (!exp) exp = l.expDate || "";
   }
-  if (!exp && l.masked) {
-    const od = ordersDb.find(o => o.info1 === l.masked || o.info2 === l.masked || o.info3 === l.masked);
-    if (od && od.expDate) exp = od.expDate;
-  }
-  if (!exp) exp = l.expDate || "";
 
   if (!exp) {
     return '<span class="text-slate-400 font-medium">Chưa xác định</span>';
@@ -892,7 +896,7 @@ async function pollMain() {
 
 // ===================== TAB NAVIGATION =====================
 const MOBILE_MAIN_TABS = ['t-ord', 't-lnk', 't-check', 't-trans', 't-more'];
-const MORE_SUB_TABS = ['t-func', 't-pkg', 't-rev', 't-dead', 't-mail', 't-cms', 't-settings', 't-more'];
+const MORE_SUB_TABS = ['t-pkg', 't-rev', 't-dead', 't-mail', 't-cms', 't-settings', 't-more'];
 let curSettingsTab = "setweb";
 let curWebSubTab = "ui";
 let adminEntryWasMore = false;
@@ -1007,19 +1011,25 @@ function switchPkgSubTab(tab, fromHistory = false) {
 }
 window.switchPkgSubTab = switchPkgSubTab;
 
+const DESKTOP_TAB_ORDER = ["t-ord", "t-lnk", "t-check", "t-trans", "t-pkg", "t-rev", "t-mail", "t-cms", "t-settings"];
+const DESKTOP_TAB_ALIAS = { "t-dead": "t-lnk" };
+
 function buildTabs() {
-  $("tabBar").innerHTML = TABS.filter(([id]) => id !== "t-more").map(([id, ic, lb]) => `
-    <button onclick="go('${id}')" id="btn-${id}" class="col-span-1 tab-btn flex flex-col md:flex-row items-center px-1 py-2 md:px-2.5 lg:px-3 xl:px-3.5 md:py-1.5 rounded-xl font-bold text-[10px] sm:text-xs xl:text-sm bg-white text-slate-600 border border-slate-200 shadow-sm justify-center gap-1 whitespace-nowrap shrink-0 relative">
-      <i class="fas ${ic} md:mr-0.5"></i>
+  const byId = new Map(TABS.map(t => [t[0], t]));
+  const desktopTabs = DESKTOP_TAB_ORDER.map(id => byId.get(id)).filter(Boolean);
+  $("tabBar").innerHTML = desktopTabs.map(([id, ic, lb]) => `
+    <button onclick="go('${id}')" id="btn-${id}" class="tab-btn inline-flex items-center px-2.5 lg:px-3 py-1.5 rounded-xl font-bold text-xs xl:text-[13px] justify-center gap-1.5 whitespace-nowrap shrink-0 relative">
+      <i class="fas ${ic}"></i>
       <span>${lb}</span>
-      ${id==='t-trans'?'<span id="transBadge" class="hidden absolute top-0.5 right-0.5 bg-red-500 text-white text-[9px] min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center font-black">!</span>':''}
-      ${id==='t-check'?'<span id="checkBadge" class="hidden absolute top-0.5 right-0.5 bg-purple-600 text-white text-[9px] min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center font-black">0</span>':''}
+      ${id==='t-trans'?'<span id="transBadge" class="hidden inline-flex items-center justify-center bg-red-500 text-white text-[10px] min-w-[18px] h-[18px] px-1.5 rounded-full font-black leading-none">!</span>':''}
+      ${id==='t-check'?'<span id="checkBadge" class="hidden inline-flex items-center justify-center bg-purple-600 text-white text-[10px] min-w-[18px] h-[18px] px-1.5 rounded-full font-black leading-none">0</span>':''}
     </button>
   `).join("");
 }
 
 function go(id, fromHistory) {
   if (id === "t-sales") id = "t-pkg";
+  if (id === "t-func") id = "t-ord";
   if (!TABS.some(t => t[0] === id)) id = "t-ord";
   const prevTab = getCurrentAdminTab();
   if (!fromHistory && prevTab !== id) {
@@ -1027,19 +1037,25 @@ function go(id, fromHistory) {
   }
   TABS.forEach(([t]) => {
     const el = $(t);
-    if (el) el.classList.add("hidden");
+    if (el) {
+      el.classList.add("hidden");
+      el.classList.remove("prism-tab-enter-slide", "prism-tab-enter-fade");
+    }
     const b = $("btn-" + t);
     if (b) {
       b.classList.remove("active");
-      b.classList.add("bg-white", "text-slate-600");
     }
   });
   const target = $(id);
-  if (target) target.classList.remove("hidden");
-  const a = $("btn-" + id);
+  if (target) {
+    target.classList.remove("hidden");
+    const animKind = (typeof loadPrismTheme === "function" ? loadPrismTheme().tabAnimation : "slide") === "fade" ? "prism-tab-enter-fade" : "prism-tab-enter-slide";
+    if (!fromHistory && prevTab !== id) target.classList.add(animKind);
+  }
+  const desktopId = DESKTOP_TAB_ALIAS[id] || id;
+  const a = $("btn-" + desktopId);
   if (a) {
     a.classList.add("active");
-    a.classList.remove("bg-white", "text-slate-600");
   }
 
   // Đồng bộ thanh điều hướng đáy Mobile (4 tab chính + 1 tab Thêm ngang hàng) & nút Back ngữ cảnh trên header
@@ -1077,6 +1093,9 @@ function go(id, fromHistory) {
   localStorage.setItem(SITE_KEY + "_lastTab", id);
 
   try {
+    if (id === "t-ord") {
+      updateOrderTogglesUI();
+    }
     if (id === "t-pkg") {
       loadAdminPkgs();
       loadFulfillmentConfig();
@@ -1087,10 +1106,6 @@ function go(id, fromHistory) {
       renderCheckTab();
       const savedSub = getAdminSubTab("t-check", "data");
       switchCheckSubTab(savedSub, true);
-    }
-    if (id === "t-func") {
-      updateOrderTogglesUI();
-      if ($("toggleLockExpiry")) $("toggleLockExpiry").checked = !!(cmsDb.settings && cmsDb.settings.lockExpiry);
     }
     if (id === "t-dead") {
       const savedDead = getAdminSubTab("t-dead", curDeadTab || "links");
@@ -1111,10 +1126,11 @@ function go(id, fromHistory) {
     }
     if (id === "t-trans") {
       localStorage.setItem(SITE_KEY + "_txSeen", Date.now());
+      const exCntNow = txData.filter(t => /unmatched|review|mismatch/.test(t.status)).length;
       const tb = $("transBadge");
-      if (tb) tb.classList.add("hidden");
+      if (tb) { tb.innerText = exCntNow; tb.classList.toggle("hidden", exCntNow === 0); }
       const tbm = $("transBadgeMobile");
-      if (tbm) tbm.classList.add("hidden");
+      if (tbm) { tbm.innerText = exCntNow; tbm.classList.toggle("hidden", exCntNow === 0); }
       const savedTx = getAdminSubTab("t-trans", curTxTab || "giamsat");
       switchTxTab(savedTx, true);
       if (!txData.length) loadTx(true);
@@ -1290,7 +1306,7 @@ function ordCard(o, ro) {
     const lockTs = parseDmy(o.expDate); // 00:00:00 ngày hết hạn theo chuẩn Worker
     if (lockTs) {
       if (now >= lockTs) {
-        // Chạm 00:00:00 ngày hết hạn -> Khóa link & đổi sang ĐÃ HẾT HẠN (xám ngoét)
+        // Chạm 00:00:00 ngày hết hạn -> Khóa link & làm xám thẻ đơn
         expired = true;
         daysLeft = -1;
       } else {
@@ -1331,10 +1347,10 @@ function ordCard(o, ro) {
   const amtBadge = `<span class="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded text-[10px] font-bold">Thực nhận: ${esc(ordAmountTxt(o))}</span>`;
   const mBadge = `<span class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded text-[10px] font-bold">${pkgOf(o)&&pkgOf(o).m===0?"Vĩnh viễn":ordMonths(o)+" tháng"}</span>`;
 
-  const acts = ro ? "" : `<div class="flex gap-1.5">${st==="success"&&o.expDate&&!expired&&!isLife(o.expDate)?`<button type="button" onclick="sendExpMail(${q(o.id)})" title="Nhắc hết hạn" aria-label="Nhắc hết hạn đơn ${esc(o.id)}" class="text-amber-500 font-bold px-2.5 py-1.5 bg-amber-50 border border-amber-100 rounded-lg text-xs hover:bg-amber-500 hover:text-white inline-flex items-center justify-center transition"><i class="fas fa-clock" aria-hidden="true"></i></button>`:""}<button type="button" onclick="sendZaloMail(${q(o.id)})" title="Nhắc hỗ trợ cài đặt (Zalo)" aria-label="Nhắc hỗ trợ Zalo đơn ${esc(o.id)}" class="text-blue-500 font-bold px-2.5 py-1.5 bg-blue-50 border border-blue-100 rounded-lg text-xs hover:bg-blue-500 hover:text-white inline-flex items-center justify-center transition"><i class="fas fa-comment-dots" aria-hidden="true"></i></button><button type="button" onclick="openOrdModal(${q(o.id)})" title="Sửa" aria-label="Sửa đơn ${esc(o.id)}" class="text-indigo-600 font-bold px-3 py-1.5 bg-indigo-50 border border-indigo-100 rounded-lg text-xs hover:bg-indigo-600 hover:text-white inline-flex items-center justify-center transition"><i class="fas fa-pen md:mr-1" aria-hidden="true"></i><span class="hidden md:inline">Sửa</span></button><button type="button" onclick="delOrd(${q(o.id)})" title="Xóa" aria-label="Xóa đơn ${esc(o.id)}" class="text-red-500 font-bold px-2.5 py-1.5 bg-red-50 border border-red-100 rounded-lg text-xs hover:bg-red-500 hover:text-white inline-flex items-center justify-center transition"><i class="fas fa-trash" aria-hidden="true"></i></button></div>`;
+  const acts = ro ? "" : `<div class="flex gap-1.5">${st==="success"&&o.expDate&&!expired&&!isLife(o.expDate)?`<button type="button" onclick="sendExpMail(${q(o.id)})" title="Nhắc hết hạn" aria-label="Nhắc hết hạn đơn ${esc(o.id)}" class="text-amber-500 font-bold min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 px-2.5 py-1.5 bg-amber-50 border border-amber-100 rounded-xl text-xs hover:bg-amber-500 hover:text-white inline-flex items-center justify-center transition"><i class="fas fa-clock" aria-hidden="true"></i></button>`:""}<button type="button" onclick="sendZaloMail(${q(o.id)})" title="Nhắc hỗ trợ cài đặt (Zalo)" aria-label="Nhắc hỗ trợ Zalo đơn ${esc(o.id)}" class="text-blue-500 font-bold min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 px-2.5 py-1.5 bg-blue-50 border border-blue-100 rounded-xl text-xs hover:bg-blue-500 hover:text-white inline-flex items-center justify-center transition"><i class="fas fa-comment-dots" aria-hidden="true"></i></button><button type="button" onclick="openOrdModal(${q(o.id)})" title="Sửa" aria-label="Sửa đơn ${esc(o.id)}" class="text-indigo-600 font-bold min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 px-3 py-1.5 bg-indigo-50 border border-indigo-100 rounded-xl text-xs hover:bg-indigo-600 hover:text-white inline-flex items-center justify-center transition"><i class="fas fa-pen md:mr-1" aria-hidden="true"></i><span class="hidden md:inline">Sửa</span></button><button type="button" onclick="delOrd(${q(o.id)})" title="Xóa" aria-label="Xóa đơn ${esc(o.id)}" class="text-red-500 font-bold min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 px-2.5 py-1.5 bg-red-50 border border-red-100 rounded-xl text-xs hover:bg-red-500 hover:text-white inline-flex items-center justify-center transition"><i class="fas fa-trash" aria-hidden="true"></i></button></div>`;
 
   return `<div class="${card} rounded-xl p-3 shadow-sm flex flex-col md:flex-row md:items-stretch justify-between gap-2 md:gap-3 w-full min-w-0"><div class="flex-1 min-w-0">
-  <div class="flex items-center gap-2 mb-1 flex-wrap">${dot}<span class="font-bold text-[10px] text-slate-400">#${ordersDb.indexOf(o)+1}</span><span class="font-mono font-extrabold text-indigo-600 text-xs md:text-base cp order-id-text" onclick="cp(${q(o.id)})">${esc(o.id)}</span>${nick}${kind}${st==="pending"?`<span class="bg-yellow-100 text-yellow-800 text-[10px] font-bold px-1.5 py-0.5 rounded ml-1">Chưa xác nhận CK</span>`:""}${bu}${lkb}${expired?`<span class="text-[10px] font-black bg-slate-200 text-slate-600 px-1.5 py-0.5 rounded ml-1">ĐÃ HẾT HẠN</span>`:""}</div>
+  <div class="flex items-center gap-2 mb-1 flex-wrap">${dot}<span class="font-bold text-[10px] text-slate-400">#${ordersDb.indexOf(o)+1}</span><span class="font-mono font-extrabold text-indigo-600 text-xs md:text-base cp order-id-text" onclick="cp(${q(o.id)})">${esc(o.id)}</span>${nick}${kind}${st==="pending"?`<span class="bg-yellow-100 text-yellow-800 text-[10px] font-bold px-1.5 py-0.5 rounded ml-1">Chưa xác nhận CK</span>`:""}${bu}${lkb}</div>
   <div class="font-bold text-slate-800 text-xs md:text-sm cp truncate pl-5 order-email-text" onclick="cp(${q(o.email)})">${esc(o.email||"—")}</div>
   <div class="text-[11px] md:text-sm text-slate-500 mt-1 pl-5 order-meta-text flex items-center gap-2 w-full"><div class="shrink-0 whitespace-nowrap">${zaloPart}</div><div class="flex-1 min-w-0 truncate">${hsdPart}</div></div>
   <div class="pl-5 mt-2 flex flex-wrap items-center gap-1.5">${methodBadge}${amtBadge}${mBadge}</div></div>
@@ -1366,62 +1382,70 @@ function renderOrd() {
   for (const key of Object.keys(groups).sort((a, b) => b.localeCompare(a))) {
     const g = groups[key];
     g.orders.sort((a, b) => oTs(b) - oTs(a));
-    html += `<div class="month-header"><i class="far fa-calendar-alt text-indigo-500"></i><span>${g.label}</span><span class="month-count">${g.orders.length} đơn</span></div><div class="space-y-3 mb-5">${g.orders.map(o=>ordCard(o,false)).join("")}</div>`;
+    html += `<div class="month-header"><i class="fas fa-calendar-alt text-indigo-500"></i><span>${g.label}</span><span class="month-count">${g.orders.length} đơn</span></div><div class="space-y-3 mb-5">${g.orders.map(o=>ordCard(o,false)).join("")}</div>`;
   }
   tb.innerHTML = html;
+  updateOrderTogglesUI();
 }
 function loadFuncSettingsUI() {
-  if ($("toggleFuncLockFulfill")) $("toggleFuncLockFulfill").checked = lockFulfillOn();
-  if ($("toggleFuncMailOnSave")) $("toggleFuncMailOnSave").checked = mailOnSaveOn();
-  if ($("toggleFuncManualEdit")) $("toggleFuncManualEdit").checked = manualEditOn();
-  if ($("toggleFuncLockExpiry")) $("toggleFuncLockExpiry").checked = expLocked();
+  const fFulfill = lockFulfillOn();
+  const fMail = mailOnSaveOn();
+  const fManual = manualEditOn();
+  const fExp = expLocked();
+
+  if ($("ordQuickMailOnSave")) $("ordQuickMailOnSave").checked = fMail;
+  const mailBadge = $("ordQuickMailBadge");
+  if (mailBadge) {
+    mailBadge.textContent = fMail ? "BẬT" : "TẮT";
+    mailBadge.className = fMail
+      ? "text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700"
+      : "text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-200 text-slate-600";
+  }
+  if ($("ordQuickLockFulfill")) $("ordQuickLockFulfill").checked = fFulfill;
+  if ($("ordQuickManualEdit")) $("ordQuickManualEdit").checked = fManual;
+  if ($("ordQuickLockExpiry")) $("ordQuickLockExpiry").checked = fExp;
+  const sgCount = $("ordSafeguardsCount");
+  if (sgCount) {
+    const activeLocks = [fFulfill, fManual, fExp].filter(Boolean).length;
+    sgCount.textContent = String(activeLocks);
+    sgCount.classList.toggle("hidden", activeLocks === 0);
+  }
+}
+
+function openOrdSafeguardsQuick() {
+  go("t-ord");
+  const det = $("ordSafeguardsDetails");
+  if (det) det.open = true;
 }
 
 function updateOrderTogglesUI() {
   loadFuncSettingsUI();
 }
 
-async function saveAllFuncSettings() {
-  const btn = $("btnSaveAllFunc");
-  if (btn) btn.disabled = true;
+const ORD_QUICK_SETTING_LABELS = {
+  mailOnSave: "Gửi mail khi lưu đơn",
+  lockFulfill: "Khóa tự cấp link",
+  manualEdit: "Sửa tay link Sub",
+  lockExpiry: "Khóa đổi HSD đơn"
+};
 
-  const draftLockFulfill = $("toggleFuncLockFulfill") ? $("toggleFuncLockFulfill").checked : lockFulfillOn();
-  const draftMailOnSave = $("toggleFuncMailOnSave") ? $("toggleFuncMailOnSave").checked : mailOnSaveOn();
-  const draftManualEdit = $("toggleFuncManualEdit") ? $("toggleFuncManualEdit").checked : manualEditOn();
-  const draftLockExpiry = $("toggleFuncLockExpiry") ? $("toggleFuncLockExpiry").checked : expLocked();
-
-  const prevFulfill = cmsDb.settings.lockFulfill;
-  const prevMailOnSave = cmsDb.settings.mailOnSave;
-  const prevManualEdit = cmsDb.settings.manualEdit;
-  const prevExpiry = cmsDb.settings.lockExpiry;
-
-  cmsDb.settings.lockFulfill = draftLockFulfill;
-  cmsDb.settings.mailOnSave = draftMailOnSave;
-  cmsDb.settings.manualEdit = draftManualEdit;
-  cmsDb.settings.lockExpiry = draftLockExpiry;
-
+async function quickToggleOrdSetting(key, checked) {
+  if (!ORD_QUICK_SETTING_LABELS[key]) return;
+  if (!cmsDb.settings || typeof cmsDb.settings !== "object") cmsDb.settings = {};
+  const prev = cmsDb.settings[key];
+  const nextVal = !!checked;
+  cmsDb.settings[key] = nextVal;
+  loadFuncSettingsUI();
   try {
-    await saveCmsDb({
-      settings: {
-        lockFulfill: draftLockFulfill,
-        mailOnSave: draftMailOnSave,
-        manualEdit: draftManualEdit,
-        lockExpiry: draftLockExpiry
-      }
-    });
-    localStorage.setItem(SITE_KEY + "_mailOnSave", draftMailOnSave ? "1" : "0");
-    localStorage.setItem(SITE_KEY + "_manualEdit", draftManualEdit ? "1" : "0");
-    toast("Đã lưu & đồng bộ 4 cấu hình chức năng!");
-    logEvent("ok", "admin", "Lưu cấu hình chức năng vận hành");
+    await saveCmsDb({ settings: { [key]: nextVal } });
+    if (key === "mailOnSave") localStorage.setItem(SITE_KEY + "_mailOnSave", nextVal ? "1" : "0");
+    if (key === "manualEdit") localStorage.setItem(SITE_KEY + "_manualEdit", nextVal ? "1" : "0");
+    toast(`${ORD_QUICK_SETTING_LABELS[key]}: ${nextVal ? "ĐÃ BẬT" : "ĐÃ TẮT"}`);
+    logEvent("ok", "admin", `Bật/tắt nhanh ${ORD_QUICK_SETTING_LABELS[key]}`, nextVal ? "BẬT" : "TẮT");
   } catch (e) {
-    cmsDb.settings.lockFulfill = prevFulfill;
-    cmsDb.settings.mailOnSave = prevMailOnSave;
-    cmsDb.settings.manualEdit = prevManualEdit;
-    cmsDb.settings.lockExpiry = prevExpiry;
+    cmsDb.settings[key] = prev;
     loadFuncSettingsUI();
     toast("Lỗi lưu cấu hình: " + e.message, "err");
-  } finally {
-    if (btn) btn.disabled = false;
   }
 }
 
@@ -1436,8 +1460,11 @@ function updMonths() {
 }
 function updAmountUi() {
   const bank = !/alipay|weixin/i.test($("mOMethod").value);
-  $("mOAmountLbl").textContent = bank ? "Số tiền thu (VND) — lưu vào totalVnd" : "Số tiền đã nhận (¥ CNY) — lưu vào totalCny";
-  $("mOAmountNote").textContent = bank ? "Bank VN: totalCny để trống." : "Alipay/Weixin: totalVnd để trống. Đơn mới tự lấy tiền từ gói; đơn cũ thiếu tiền thì bạn tự nhập.";
+  $("mOAmountLbl").textContent = bank ? "Số tiền thu (VND)" : "Số tiền nhận (¥ CNY)";
+  if ($("mOAmountNote")) {
+    $("mOAmountNote").textContent = "";
+    $("mOAmountNote").classList.add("hidden");
+  }
 }
 function fillAmount() {
   const pk = findModalPkgById($("mOPkg").value);
@@ -1591,8 +1618,6 @@ function openOrdModal(id) {
   $("upgChecks").innerHTML = [["Verify", "verify", "Đang xác minh"], ["Success", "success", "Thành công"], ["Reject", "reject", "Từ chối"]].map(([n, k, l]) => `<label class="flex items-center justify-center ${upgStyles[k]} px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-xl sm:rounded-full cursor-pointer border whitespace-nowrap text-center"><input type="checkbox" id="mOUpg${n}" onchange="syncUpg('${k}')" class="w-3.5 h-3.5 mr-1 shrink-0"><span class="text-[10px] font-bold whitespace-nowrap">${l}</span></label>`).join("");
   $("mOrdTtl").textContent = o ? "Sửa đơn" : "Tạo thủ công";
   $("mOId").value = o ? o.id : genId();
-  $("mOIdNote").classList.toggle("hidden", !o);
-  if (o) $("mOIdNote").textContent = "Đổi mã đơn ở ô trên = ĐỔI ID của chính đơn này (không tạo đơn trùng). Cần Worker hỗ trợ đổi ID.";
   $("mOEmail").value = o?.email || "";
   $("mONickname").value = o?.nickname || "";
   $("mOZalo").value = o?.zalo || "";
@@ -2726,9 +2751,9 @@ function revOver(R, b) {
 }
 // SUB-TAB 2: THANH TOÁN & BẢNG TỶ GIÁ TẬP TRUNG (CENTRALIZED EXCHANGE RATE TABLE)
 const PAYLBL = {
-  Bank: "🏦 Ngân hàng VN",
-  Alipay: "🔵 Alipay",
-  Weixin: "🟢 WeChat"
+  Bank: "Ngân hàng VN",
+  Alipay: "Alipay",
+  Weixin: "WeChat"
 };
 
 function getRevRates() {
@@ -2770,6 +2795,7 @@ async function savePkgRates() {
   if (vndCny <= 0) return toast("Vui lòng nhập tỷ giá định giá gói lớn hơn 0", "warn");
   cmsDb.settings = cmsDb.settings || {};
   cmsDb.settings.pkgRates = { ...(cmsDb.settings.pkgRates || {}), vndCny };
+  if ($("pkgRateSummaryBadge")) $("pkgRateSummaryBadge").textContent = `1 CNY = ${fmtVnd(vndCny)}đ`;
   try {
     await saveCmsDb({ settings: { pkgRates: cmsDb.settings.pkgRates } });
     toast("Đã lưu Bảng Tỷ Giá Định Giá Gói Cước thành công!");
@@ -2809,7 +2835,6 @@ function revPay(R, b) {
     return;
   }
   const revR = getRevRates();
-  const pkgR = getPkgRates();
   const m = {
     Bank: { n: 0, vnd: 0, cny: 0 },
     Alipay: { n: 0, vnd: 0, cny: 0 },
@@ -2838,14 +2863,14 @@ function revPay(R, b) {
   `;
 
   b.innerHTML = `
-    <!-- BLOCK 1: BẢNG TỶ GIÁ BÁO CÁO DOANH THU (KẾ TOÁN & THỰC THU) -->
+    <!-- BẢNG TỶ GIÁ BÁO CÁO DOANH THU (TỶ GIÁ GÓI ĐÃ DỜI VỀ BÁN HÀNG -> GÓI CƯỚC) -->
     <div class="bg-gradient-to-r from-emerald-50 via-teal-50 to-cyan-50 border-2 border-emerald-200 rounded-2xl p-4 md:p-5 shadow-sm space-y-3">
       <div class="flex items-center justify-between flex-wrap gap-2 border-b border-emerald-100 pb-2.5">
         <div>
           <div class="font-black text-sm md:text-base text-emerald-950 flex items-center gap-2">
-            <i class="fas fa-file-invoice-dollar text-emerald-600 text-base"></i>1. Bảng Tỷ Giá Báo Cáo Doanh Thu (Áp Quy Đổi Tính Tiền Doanh Thu)
+            <i class="fas fa-file-invoice-dollar text-emerald-600 text-base"></i>Bảng Tỷ Giá Báo Cáo Doanh Thu
           </div>
-          <p class="text-[11px] text-slate-500 mt-0.5">Dùng để quy đổi các đơn Alipay, WeChat (CNY) sang VND thực thu trong báo cáo và biểu đồ doanh thu.</p>
+          <p class="text-[11px] text-slate-500 mt-0.5">Quy đổi đơn Alipay, WeChat (CNY) sang VND thực thu trong báo cáo doanh thu.</p>
         </div>
         <button type="button" onclick="saveRevRates()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow-sm flex items-center gap-1.5 transition active:scale-95 whitespace-nowrap">
           <i class="fas fa-save"></i>LƯU TỶ GIÁ DOANH THU
@@ -2860,37 +2885,6 @@ function revPay(R, b) {
             <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400">VND/¥</span>
           </div>
           <span class="text-[10px] text-slate-400 mt-1 block">1 CNY nhận = ${fmtVnd(revR.vndCny)} VND doanh thu</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- BLOCK 2: BẢNG TỶ GIÁ ĐỊNH GIÁ GÓI CƯỚC (BÁN HÀNG & CỬA HÀNG) -->
-    <div class="bg-gradient-to-r from-indigo-50 via-purple-50 to-pink-50 border-2 border-indigo-200 rounded-2xl p-4 md:p-5 shadow-sm space-y-3">
-      <div class="flex items-center justify-between flex-wrap gap-2 border-b border-indigo-100 pb-2.5">
-        <div>
-          <div class="font-black text-sm md:text-base text-indigo-950 flex items-center gap-2">
-            <i class="fas fa-tags text-indigo-600 text-base"></i>2. Bảng Tỷ Giá Định Giá Gói Cước (Tự Quy Đổi VND ⟷ CNY Cho Gói)
-          </div>
-          <p class="text-[11px] text-slate-500 mt-0.5">Dùng để tự động tính toán giá niêm yết CNY từ giá VND gốc của toàn bộ gói cước (hiển thị cho tiếng Trung &amp; tiếng Anh).</p>
-        </div>
-        <div class="flex items-center gap-2 flex-wrap">
-          <button type="button" onclick="savePkgRates()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3 py-1.5 rounded-xl text-xs shadow-sm flex items-center gap-1 transition active:scale-95 whitespace-nowrap">
-            <i class="fas fa-save mr-1"></i>LƯU TỶ GIÁ GÓI
-          </button>
-          <button type="button" onclick="syncRatesToPackages()" class="bg-purple-600 hover:bg-purple-700 text-white font-bold px-3 py-1.5 rounded-xl text-xs shadow-sm flex items-center gap-1 transition active:scale-95 whitespace-nowrap" title="Tự động tính lại giá CNY từ VND cho toàn bộ gói cước">
-            <i class="fas fa-rotate mr-1"></i>ĐỒNG BỘ VÀO GÓI CƯỚC
-          </button>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-1 gap-3 text-xs">
-        <div class="bg-white p-3 rounded-xl border border-indigo-100 shadow-sm">
-          <label class="block font-bold text-slate-700 mb-1">Tỷ giá VND ⟷ CNY (Giá bán):</label>
-          <div class="relative">
-            <input type="number" id="pkgRateVndCny" step="10" value="${pkgR.vndCny}" placeholder="VD: 3500" class="w-full p-2 border border-slate-200 rounded-lg font-mono font-bold text-indigo-700 outline-none pr-14 text-sm">
-            <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400">VND/¥</span>
-          </div>
-          <span class="text-[10px] text-slate-400 mt-1 block">1 CNY = ${fmtVnd(pkgR.vndCny)} VND</span>
         </div>
       </div>
     </div>
@@ -4493,7 +4487,7 @@ function renderDataRequests() {
   let html = "";
   for (const key of Object.keys(groups).sort((a, b) => b.localeCompare(a))) {
     const g = groups[key];
-    html += `<div class="month-header"><i class="far fa-calendar-alt text-indigo-400"></i><span>${g.label}</span><span class="month-count">${g.items.length} yêu cầu</span></div><div class="space-y-3 mb-6">`;
+    html += `<div class="month-header"><i class="fas fa-calendar-alt text-indigo-400"></i><span>${g.label}</span><span class="month-count">${g.items.length} yêu cầu</span></div><div class="space-y-3 mb-6">`;
     html += g.items.map(({ r, i }) => {
       const isDone = r.seen || r.status === "success";
       const hasReplied = r.status === "success";
@@ -4632,20 +4626,17 @@ async function loadTx(force) {
       exB.textContent = exCnt;
       exB.classList.toggle("hidden", exCnt === 0);
     }
+    if ($("transBadge")) {
+      $("transBadge").innerText = exCnt;
+      $("transBadge").classList.toggle("hidden", exCnt === 0);
+    }
+    if ($("transBadgeMobile")) {
+      $("transBadgeMobile").innerText = exCnt;
+      $("transBadgeMobile").classList.toggle("hidden", exCnt === 0);
+    }
     if (!$("t-trans").classList.contains("hidden")) {
       if (curTxTab === "exception" && typeof renderExceptionsTab === "function") renderExceptionsTab();
       else if (curTxTab !== "rev") renderTransactions();
-    } else {
-      const seen = +localStorage.getItem(SITE_KEY + "_txSeen") || 0;
-      const n = txData.filter(t => /unmatched|review|mismatch/.test(t.status) && parseAny(t.created_at) > seen).length;
-      if ($("transBadge")) {
-        $("transBadge").innerText = n;
-        $("transBadge").classList.toggle("hidden", n === 0);
-      }
-      if ($("transBadgeMobile")) {
-        $("transBadgeMobile").innerText = n;
-        $("transBadgeMobile").classList.toggle("hidden", n === 0);
-      }
     }
   } catch (e) {
     txFails++;
@@ -4740,18 +4731,18 @@ function renderTransactions() {
     return;
   }
   if (curTxTab === "giamsat") {
-    th.innerHTML = '<tr><th>STT</th><th>Mã Đơn</th><th>Giờ Tạo Đơn</th><th>Email Khách</th><th>Tiền Thu & SL</th><th>Nguồn Web</th><th>Mã CK (Regex)</th><th>Trạng Thái</th><th class="col-ok">Khớp</th><th class="col-x">Xóa</th></tr>';
+    th.innerHTML = '<tr><th>STT</th><th>Mã Đơn</th><th>Giờ Tạo</th><th>Email Khách</th><th>Tiền &amp; SL</th><th>Web</th><th>Mã CK</th><th>Trạng Thái</th><th class="col-ok">Khớp</th><th class="col-x">Xóa</th></tr>';
     tb.innerHTML = txData.map((tx, i) => {
       const m = txRowViewModel(tx);
       return `<tr>
     <td class="text-xs font-bold text-slate-500">${i+1}</td>
-    <td><span class="font-mono font-black text-xs px-2 py-1 rounded-md border cp inline-block ${m.oIdBadge}" onclick="cp(${q(m.oId)})">${esc(m.oId)}</span></td>
-    <td class="text-xs text-slate-600 whitespace-nowrap">${m.tc}</td>
-    <td class="text-xs font-bold text-slate-700 cp" onclick="cp(${q(m.email)})">${esc(m.email)}</td>
-    <td><span class="font-black text-rose-600 whitespace-nowrap">${m.amt.toLocaleString("en-US")}VND</span> <span class="text-xs text-slate-600 font-bold">x${m.sl}</span></td>
-    <td class="text-xs font-bold text-slate-600">${esc(m.web)}</td>
-    <td>${m.rx?`<span class="font-bold text-[11px] cp text-slate-700" onclick="cp('${m.rx}')">${m.rx}</span>`:'<span class="text-slate-500 font-bold text-xs">Trống</span>'}</td>
-    <td><span class="${m.badgeCls} border px-2 py-1 rounded text-[10px] font-bold uppercase" title="${esc(tx.review_note||"")}">${esc(m.badgeLabel)}</span></td>
+    <td><span class="font-mono font-black text-[11px] px-1.5 py-0.5 rounded-md border cp inline-block ${m.oIdBadge}" onclick="cp(${q(m.oId)})">${esc(m.oId)}</span></td>
+    <td class="text-[11px] text-slate-600 whitespace-nowrap">${m.tc}</td>
+    <td class="text-xs font-bold text-slate-700 cp max-w-[160px] break-words" onclick="cp(${q(m.email)})">${esc(m.email)}</td>
+    <td><span class="font-black text-rose-600 whitespace-nowrap">${m.amt.toLocaleString("en-US")}đ</span> <span class="text-xs text-slate-600 font-bold">x${m.sl}</span></td>
+    <td class="text-xs font-bold text-slate-600 whitespace-nowrap">${esc(m.web)}</td>
+    <td class="max-w-[120px] break-words">${m.rx?`<span class="font-bold text-[11px] cp text-slate-700" onclick="cp('${m.rx}')">${m.rx}</span>`:'<span class="text-slate-500 font-bold text-xs">Trống</span>'}</td>
+    <td><span class="${m.badgeCls} border px-1.5 py-0.5 rounded text-[10px] font-bold uppercase whitespace-nowrap" title="${esc(tx.review_note||"")}">${esc(m.badgeLabel)}</span></td>
     <td class="col-ok">${!m.canApprove?'<span class="text-slate-400">—</span>':`<button type="button" onclick="approveTransaction(${tx.id})" title="Ép khớp giao dịch" aria-label="Ép khớp giao dịch #${tx.id}" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold w-8 h-8 rounded-lg shadow text-xs flex items-center justify-center mx-auto transition active:scale-95"><i class="fas fa-bolt" aria-hidden="true"></i></button>`}</td>
     <td class="col-x">${delBtn(tx.id)}</td>
    </tr>`;
@@ -4770,7 +4761,7 @@ function renderTransactions() {
           </div>
           <div class="text-xs font-bold text-slate-800 break-all">${esc(m.email)}</div>
           <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-slate-600">
-            <span><i class="far fa-clock mr-1" aria-hidden="true"></i>${m.tc} · <b>${esc(m.web)}</b></span>
+            <span><i class="fas fa-clock mr-1" aria-hidden="true"></i>${m.tc} · <b>${esc(m.web)}</b></span>
             <span>Regex: <b>${m.rx ? esc(m.rx) : 'Trống'}</b></span>
           </div>
           ${tx.review_note ? (() => {
@@ -4795,7 +4786,7 @@ function renderTransactions() {
             <span class="text-xs font-bold text-slate-600">#${i+1} · ${fmtBank(tx.created_at)}</span>
             <span class="font-black text-sm text-rose-700">${Number(tx.amount).toLocaleString("en-US")}đ</span>
           </div>
-          <div class="font-mono text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-2.5 break-all">${esc(tx.notification||tx.content||"—")}</div>
+          <div class="font-mono text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-2.5 break-words [overflow-wrap:anywhere]">${esc(tx.notification||tx.content||"—")}</div>
           <div class="flex justify-end pt-1">
             <button type="button" onclick="deleteTx(${tx.id})" aria-label="Xóa giao dịch thô #${tx.id}" class="px-3 py-1.5 bg-rose-50 hover:bg-rose-500 text-rose-600 hover:text-white border border-rose-200 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition"><i class="fas fa-trash" aria-hidden="true"></i>Xóa</button>
           </div>
@@ -5103,10 +5094,10 @@ function onOrigUrlInput(leg = 1) {
   const info = analyzeSourceUrl(val, provSel ? provSel.value : "auto", protoSel ? protoSel.value : "auto");
   if (info.verified) {
     badge.className = info.conflict ? "text-[10px] text-amber-600 font-black" : "text-[10px] text-emerald-600 font-black";
-    badge.textContent = (info.conflict ? "⚠️ " : "✔ ") + info.reason;
+    badge.textContent = (info.conflict ? "Cảnh báo: " : "") + info.reason;
   } else {
     badge.className = "text-[10px] text-rose-600 font-black";
-    badge.textContent = "❗ " + info.reason;
+    badge.textContent = "Chưa hợp lệ: " + info.reason;
   }
 }
 window.onOrigUrlInput = onOrigUrlInput;
@@ -5191,6 +5182,9 @@ function openRootEditModal(groupKey) {
   const o1 = isCombo ? parts[1] : groupKey;
   const o2 = isCombo ? parts[2] : "";
 
+  if ($("mRELegBadge")) {
+    $("mRELegBadge").textContent = isCombo ? "Đầy đủ 2 chân" : "Link Đơn (1 chân)";
+  }
   $("mREGroupKey").value = groupKey;
   $("mREOrig1").value = o1;
   $("mREOrig2").value = o2;
@@ -5314,7 +5308,7 @@ function renderLinks() {
       const allVerified = g.isCombo ? (info1.verified && info2 && info2.verified) : info1.verified;
       const isManualMode = (pItem.detectMode === "manual" || pItem.detectMode2 === "manual");
       if (!allVerified) {
-        verifyBadge = `<span class="bg-rose-100 text-rose-700 border border-rose-300 text-[10px] font-black px-2 py-0.5 rounded-full whitespace-nowrap" title="Nguồn chưa xác minh hoặc thiếu token — đã khóa cấp tự động">⚠️ Needs Check</span>`;
+        verifyBadge = `<span class="inline-flex items-center gap-1 bg-rose-100 text-rose-700 border border-rose-300 text-[10px] font-black px-2 py-0.5 rounded-full whitespace-nowrap" title="Nguồn chưa xác minh hoặc thiếu token — đã khóa cấp tự động"><i class="fas fa-triangle-exclamation text-[9px]" aria-hidden="true"></i>Needs Check</span>`;
       } else if (isManualMode) {
         verifyBadge = `<span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-sky-100 text-sky-700 border border-sky-300 shrink-0" title="Đã xác minh thủ công — Sẵn sàng cấp tự động" aria-label="Manual Verified"><i class="fas fa-wrench text-[9px]" aria-hidden="true"></i></span>`;
       } else {
@@ -5332,24 +5326,29 @@ function renderLinks() {
       const bottom = linkBottom(l);
       const nameDisplay = esc(l.email || "Khách");
 
+      const syncTag = l.manualExp === true
+        ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 whitespace-nowrap" title="HSD sửa tay (không tự đồng bộ theo đơn)"><i class="fas fa-pen-to-square mr-0.5"></i>HSD tay${l.orderId ? " · " + esc(l.orderId) : ""}</span>`
+        : (l.orderId ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 whitespace-nowrap" title="Đồng bộ theo đơn ${esc(l.orderId)}"><i class="fas fa-link mr-0.5"></i>${esc(l.orderId)}</span>` : "");
+
       return `
-   <div class="py-2.5 px-3 border rounded-xl mb-2 ${locked ? "bg-red-50/70 border-red-200" : "hover:bg-slate-50 border-slate-100 bg-white"} flex flex-col gap-2 w-full min-w-0">
+   <div class="prism-link-child py-2.5 px-3 border rounded-xl mb-2 ${locked ? "prism-link-locked bg-red-50/70 border-red-200" : "hover:bg-slate-50 border-slate-100 bg-white"} flex flex-col gap-2 w-full min-w-0">
      <div class="flex items-center justify-between gap-2 min-w-0">
        <div class="flex items-center gap-2 min-w-0">
          ${locked ? '<div class="dot-red" title="Đã khóa"></div>' : '<div class="dot-green" title="Hoạt động"></div>'}
          <span class="text-indigo-600 font-mono text-xs font-black cp shrink-0" onclick="cp('${idx}')">#${idx}</span>
          <span class="font-bold text-xs text-slate-800 cp truncate" onclick="cp(${q(l.email)})">${nameDisplay}</span>
        </div>
+       ${syncTag}
      </div>
 
      <div class="font-mono text-[10px] md:text-xs text-slate-500 cp break-all select-all" onclick="cp(${q(l.masked)})">${esc(l.masked)}</div>
 
-     <div class="flex items-center justify-between mt-0.5 pt-2 border-t border-slate-100">
+     <div class="flex items-center justify-between mt-0.5 pt-2 border-t border-slate-100 gap-2">
        <div class="text-[10px] font-bold text-slate-500">${bottom}</div>
        <div class="flex gap-1.5 shrink-0 items-center">
-         <button onclick="openLnkModal(${q(l.id)})" title="Sửa link con" class="text-indigo-600 hover:text-white w-7 h-7 flex items-center justify-center bg-indigo-50 border border-indigo-100 rounded-lg hover:bg-indigo-600 transition"><i class="fas fa-pen text-xs"></i></button>
-         <button onclick="toggleLock(${q(tok)},${locked})" title="${locked ? "Mở khóa" : "Khóa link"}" class="${locked ? "text-white bg-green-500 hover:bg-green-600" : "text-orange-500 bg-orange-50 border-orange-100 border hover:bg-orange-500 hover:text-white"} w-7 h-7 flex items-center justify-center rounded-lg transition"><i class="fas ${locked ? "fa-lock-open" : "fa-lock"} text-xs"></i></button>
-         <button onclick="delLink(${q(l.id)})" title="Xóa link" class="text-red-500 hover:text-white w-7 h-7 flex items-center justify-center bg-red-50 border border-red-100 rounded-lg hover:bg-red-500 transition"><i class="fas fa-trash text-xs"></i></button>
+         <button onclick="openLnkModal(${q(l.id)})" title="Sửa link con" class="text-indigo-600 hover:text-white w-10 h-10 sm:w-8 sm:h-8 flex items-center justify-center bg-indigo-50 border border-indigo-100 rounded-xl sm:rounded-lg hover:bg-indigo-600 transition"><i class="fas fa-pen text-xs"></i></button>
+         <button onclick="toggleLock(${q(tok)},${locked})" title="${locked ? "Mở khóa" : "Khóa link"}" class="${locked ? "text-white bg-green-500 hover:bg-green-600" : "text-orange-500 bg-orange-50 border-orange-100 border hover:bg-orange-500 hover:text-white"} w-10 h-10 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl sm:rounded-lg transition"><i class="fas ${locked ? "fa-lock-open" : "fa-lock"} text-xs"></i></button>
+         <button onclick="delLink(${q(l.id)})" title="Xóa link" class="text-red-500 hover:text-white w-10 h-10 sm:w-8 sm:h-8 flex items-center justify-center bg-red-50 border border-red-100 rounded-xl sm:rounded-lg hover:bg-red-500 transition"><i class="fas fa-trash text-xs"></i></button>
        </div>
      </div>
    </div>`;
@@ -5367,10 +5366,10 @@ function renderLinks() {
         </div>
         <!-- GÓC PHẢI: Nút Con Mắt (Ẩn/Hiện thông số) + Cây Bút Chì sửa cụm -->
         <div class="flex items-center gap-1.5 shrink-0">
-          <button onclick="toggleClusterSpecs(${idxId})" title="Ẩn/Hiện thông số chi tiết (GB, Tải máy)" class="text-slate-600 hover:text-indigo-600 bg-white border border-slate-200 hover:border-indigo-300 w-7 h-7 flex items-center justify-center rounded-lg shadow-sm transition">
+          <button onclick="toggleClusterSpecs(${idxId})" title="Ẩn/Hiện thông số chi tiết (GB, Tải máy)" class="text-slate-600 hover:text-indigo-600 bg-white border border-slate-200 hover:border-indigo-300 w-10 h-10 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl sm:rounded-lg shadow-sm transition">
             <i id="eye-icon-${idxId}" class="fas fa-eye text-xs"></i>
           </button>
-          <button onclick="openRootEditModal(${q(g.key)})" title="Sửa nguồn cụm" class="text-indigo-600 hover:bg-indigo-600 hover:text-white bg-white border border-indigo-200 w-7 h-7 flex items-center justify-center rounded-lg shadow-sm transition">
+          <button onclick="openRootEditModal(${q(g.key)})" title="Sửa nguồn cụm" class="text-indigo-600 hover:bg-indigo-600 hover:text-white bg-white border border-indigo-200 w-10 h-10 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl sm:rounded-lg shadow-sm transition">
             <i class="fas fa-pen text-xs"></i>
           </button>
         </div>
@@ -5507,7 +5506,7 @@ async function saveRootEdit() {
           delete l.provider2;
           delete l.protocol2;
         }
-        if (expToApply) l.expDate = expToApply;
+        if (expToApply && !l.orderId && String(l.email || "").trim().toLowerCase() === "auto") l.expDate = expToApply;
       }
     });
   }
@@ -5785,32 +5784,103 @@ async function createLink() {
   }
 }
 
+let curModalLinkPrevOrderId = "";
+
+function populateLinkOrderSuggestions() {
+  const dl = $("mLOrderSuggestions");
+  if (!dl) return;
+  const recent = (Array.isArray(ordersDb) ? ordersDb : [])
+    .filter(o => o && o.id)
+    .slice(0, 120);
+  dl.innerHTML = recent.map(o => `<option value="${esc(o.id)}">${esc(o.email || "Khách")} · ${esc(o.expDate || "—")}</option>`).join("");
+}
+
+function onLinkModalSyncChange() {
+  const oidEl = $("mLOrderId");
+  const manualEl = $("mLManualExp");
+  const expEl = $("mLEExp") || $("mLExp");
+  const hintEl = $("mLEExpSyncHint");
+  const syncInfoWrap = $("mLSyncOrderInfoWrap");
+  const curOid = normId(oidEl ? oidEl.value : "");
+  const manualChecked = !!(manualEl && manualEl.checked);
+  const ord = curOid ? ordersDb.find(o => normId(o.id) === curOid) : null;
+  const isAutoSynced = !!(ord && !manualChecked);
+
+  if (expEl) {
+    expEl.readOnly = isAutoSynced;
+    expEl.classList.toggle("bg-slate-100", isAutoSynced);
+    expEl.classList.toggle("text-slate-500", isAutoSynced);
+    if (isAutoSynced && ord.expDate) {
+      expEl.value = isLife(ord.expDate) ? "Vĩnh viễn" : ord.expDate;
+    }
+  }
+  if (syncInfoWrap) {
+    const changedToOtherOrder = !!(ord && normId(ord.id) !== normId(curModalLinkPrevOrderId));
+    syncInfoWrap.classList.toggle("hidden", !changedToOtherOrder);
+  }
+  if (hintEl) {
+    if (isAutoSynced) {
+      const effectiveExp = ord.expDate ? (isLife(ord.expDate) ? "Vĩnh viễn" : ord.expDate) : "—";
+      hintEl.innerHTML = `<span class="text-indigo-700 font-semibold"><i class="fas fa-link mr-1"></i>Đang đồng bộ theo đơn <b>${esc(ord.id)}</b> (${esc(effectiveExp)}). Tích <b>"Sửa tay HSD"</b> hoặc bấm <b>"Gỡ liên kết"</b> bên dưới để tự chỉnh HSD / gắn đơn khác mà giữ nguyên link cũ.</span>`;
+    } else if (ord && manualChecked) {
+      hintEl.innerHTML = `<span class="text-amber-700 font-semibold"><i class="fas fa-pen-to-square mr-1"></i>Đang gắn mã đơn <b>${esc(ord.id)}</b> với <b>HSD sửa tay</b> — Cron &amp; Router sẽ giữ nguyên HSD bạn nhập.</span>`;
+    } else if (curOid && !ord) {
+      hintEl.innerHTML = `<span class="text-slate-600 font-semibold"><i class="fas fa-circle-info mr-1"></i>Mã đơn <b>${esc(curOid)}</b> chưa có trong kho đơn hiện tại — có thể nhập HSD tự do.</span>`;
+    } else {
+      hintEl.innerHTML = `<span class="text-emerald-700 font-semibold"><i class="fas fa-unlock mr-1"></i>Link độc lập (không gắn đơn) — tự do chỉnh HSD, giữ nguyên 100% token cũ.</span>`;
+    }
+  }
+}
+
+function applyOrderToLinkModal() {
+  const curOid = normId($("mLOrderId")?.value || "");
+  if (!curOid) return toast("Nhập mã đơn hàng (DH...) trước khi lấy thông tin!", "warn");
+  const ord = ordersDb.find(o => normId(o.id) === curOid);
+  if (!ord) return toast("Không tìm thấy đơn " + curOid + " trong kho hiện tại", "warn");
+  if (ord.email && $("mLEmail")) $("mLEmail").value = ord.email;
+  const expEl = $("mLEExp") || $("mLExp");
+  if (expEl && ord.expDate) expEl.value = isLife(ord.expDate) ? "Vĩnh viễn" : ord.expDate;
+  if ($("mLManualExp")) $("mLManualExp").checked = false;
+  onLinkModalSyncChange();
+  toast("Đã nạp HSD & Email từ đơn " + ord.id);
+}
+
+function unlinkOrderFromLinkModal() {
+  if ($("mLOrderId")) $("mLOrderId").value = "";
+  if ($("mLManualExp")) $("mLManualExp").checked = true;
+  if ($("mLSyncOrderInfo")) $("mLSyncOrderInfo").checked = false;
+  onLinkModalSyncChange();
+  const expEl = $("mLEExp") || $("mLExp");
+  if (expEl) {
+    expEl.readOnly = false;
+    expEl.focus();
+  }
+  toast("Đã gỡ liên kết đơn cũ — giữ nguyên link ẩn & có thể nhập HSD tự do!");
+}
+
 function openLnkModal(id) {
   const l = linksDb.find(x => x.id === id);
   if (!l) return;
+  curModalLinkPrevOrderId = l.orderId || "";
+  populateLinkOrderSuggestions();
   const ord = l.orderId ? ordersDb.find(o => normId(o.id) === normId(l.orderId)) : null;
-  const effectiveExp = ord && ord.expDate ? (isLife(ord.expDate) ? "Vĩnh viễn" : ord.expDate) : (l.expDate || "");
+  const effectiveExp = (l.manualExp !== true && ord && ord.expDate) ? (isLife(ord.expDate) ? "Vĩnh viễn" : ord.expDate) : (l.expDate || "");
   const expEl = $("mLEExp") || $("mLExp");
-  if (expEl) {
-    expEl.value = effectiveExp;
-    expEl.readOnly = !!ord;
-    expEl.classList.toggle("bg-slate-100", !!ord);
-    expEl.classList.toggle("text-slate-500", !!ord);
-  }
-  const hintEl = $("mLEExpSyncHint");
-  if (hintEl) {
-    hintEl.innerHTML = ord ? `<span class="text-indigo-700 font-semibold"><i class="fas fa-link mr-1"></i>Đang đồng bộ theo đơn <b>${esc(ord.id)}</b> (${esc(effectiveExp)}). Muốn đổi HSD, vui lòng sửa tại tab Đơn hàng.</span>` : "";
-  }
+  if (expEl) expEl.value = effectiveExp;
+  if ($("mLOrderId")) $("mLOrderId").value = l.orderId || "";
+  if ($("mLManualExp")) $("mLManualExp").checked = !!l.manualExp;
+  if ($("mLSyncOrderInfo")) $("mLSyncOrderInfo").checked = false;
   $("mLId").value = id;
   $("mLOrig").value = l.orig || "";
   if ($("mLOrig2")) $("mLOrig2").value = l.orig2 || "";
   $("mLEmail").value = l.email || "";
   $("mLIdx").value = l.linkIndex || l.machine || "";
+  onLinkModalSyncChange();
   $("mLnk").classList.remove("hidden");
   pushAdminModalState("mLnk");
 }
 
-// 7. Bút chì con: Sửa Email, HSD, Index VÀ SỬA LINK GỐC / CHUYỂN ĐƠN <-> COMBO cho riêng link đó (bảo toàn manual metadata)
+// 7. Bút chì con: Sửa Email, HSD, OrderId, Index VÀ SỬA LINK GỐC / CHUYỂN ĐƠN <-> COMBO cho riêng link đó (bảo toàn manual metadata)
 async function saveLnkEdit() {
   const l = linksDb.find(x => x.id === $("mLId").value);
   if (!l) return;
@@ -5861,9 +5931,14 @@ async function saveLnkEdit() {
   }
 
   const expEl = $("mLEExp") || $("mLExp");
-  const linkedOrd = l.orderId ? ordersDb.find(o => normId(o.id) === normId(l.orderId)) : null;
+  const hasOrderInput = !!$("mLOrderId");
+  const newOrderId = hasOrderInput ? normId($("mLOrderId").value) : (l.orderId || "");
+  const manualChecked = !!($("mLManualExp") && $("mLManualExp").checked);
+  const linkedOrd = newOrderId ? ordersDb.find(o => normId(o.id) === normId(newOrderId)) : null;
+  const referencedByOldOrd = hasOrderInput && !newOrderId && ordersDb.some(o => o.info1 === l.masked || o.info2 === l.masked || o.info3 === l.masked);
+  const useManualExp = manualChecked || referencedByOldOrd;
   const rawExpInput = expEl ? expEl.value.trim() : (l.expDate || "");
-  const effectiveExpDate = (linkedOrd && linkedOrd.expDate) ? (isLife(linkedOrd.expDate) ? "Vĩnh viễn" : linkedOrd.expDate) : rawExpInput;
+  const effectiveExpDate = (!useManualExp && linkedOrd && linkedOrd.expDate) ? (isLife(linkedOrd.expDate) ? "Vĩnh viễn" : linkedOrd.expDate) : rawExpInput;
 
   Object.assign(l, {
     email: $("mLEmail").value.trim(),
@@ -5874,6 +5949,17 @@ async function saveLnkEdit() {
     provider: finalInfo1 ? finalInfo1.provider : l.provider,
     protocol: finalInfo1 ? finalInfo1.protocol : l.protocol
   });
+  if (newOrderId) l.orderId = newOrderId;
+  else delete l.orderId;
+  if (useManualExp) l.manualExp = true;
+  else delete l.manualExp;
+
+  let autoUnlocked = false;
+  if (l.isLocked && effectiveExpDate && (isLife(effectiveExpDate) || expEnd(effectiveExpDate) > nowMs())) {
+    l.isLocked = false;
+    autoUnlocked = true;
+  }
+
   if (isCombo) {
     l.orig2 = finalOrig2;
     if (finalInfo2) {
@@ -5889,9 +5975,25 @@ async function saveLnkEdit() {
 
   try {
     await saveLinks();
+    if ($("mLSyncOrderInfo")?.checked && linkedOrd && l.masked) {
+      const me = getMe();
+      const orderPatch = {
+        id: linkedOrd.id,
+        [me.field]: l.masked,
+        lockAuto: true,
+        manualEdit: true
+      };
+      try {
+        const resOrd = await aj("/api/admin/order", { method: "POST", body: orderPatch, soft: true });
+        if (resOrd && resOrd.order) {
+          const idxOrd = ordersDb.findIndex(o => normId(o.id) === normId(linkedOrd.id));
+          if (idxOrd >= 0) ordersDb[idxOrd] = resOrd.order;
+        }
+      } catch (_) {}
+    }
     closeAdminModal("mLnk");
     renderLinks();
-    toast("Đã cập nhật link con thành công! Token khách giữ nguyên.");
+    toast(autoUnlocked ? "Đã cập nhật & tự mở khóa link! Token khách giữ nguyên." : "Đã cập nhật link con thành công! Token khách giữ nguyên.");
   } catch (e) {
     toast("Lỗi: " + e.message, "err");
   }
@@ -5945,8 +6047,9 @@ async function delLink(id) {
 async function sortAllLinks() {
   const b = $("btnSortLinks");
   b.disabled = true;
-  // Lấy HSD từ Tab Đơn hàng làm chuẩn duy nhất để so sánh
+  // Lấy HSD chuẩn để so sánh (tôn trọng HSD sửa tay nếu manualExp === true)
   const getOrderExp = l => {
+    if (l.manualExp === true) return l.expDate || "";
     if (l.orderId) {
       const od = ordersDb.find(o => normId(o.id) === normId(l.orderId));
       if (od && od.expDate) return od.expDate;
@@ -6023,16 +6126,16 @@ async function triggerGitHub() {
 
 async function runGC() {
   const b = $("btnRunGC");
-  b.disabled = true;
-  toast("Đang quét KV...");
+  if (b) b.disabled = true;
+  toast("Đang quét key KV legacy...");
   try {
     const r = await aj("/api/gc", { method: "POST" });
-    await rebuildAllMAP();
-    toast(`Dọn xong! Xóa ${r.deleted} key rác.`);
+    toast(`Dọn xong! Đã xóa ${r.deleted} key rác cũ.`);
   } catch (e) {
     toast("Lỗi GC: " + e.message, "err");
+  } finally {
+    if (b) b.disabled = false;
   }
-  b.disabled = false;
 }
 
 async function rebuildAllMAP() {
@@ -6060,7 +6163,7 @@ async function rebuildAllMAP() {
     linksDb.forEach(l => {
       if (!l) return;
       const od = (l.orderId && orderMap.get(normId(l.orderId))) || (l.masked && orderByMask.get(String(l.masked).trim()));
-      if (od && od.expDate !== undefined) {
+      if (od && od.expDate !== undefined && l.manualExp !== true) {
         const odExp = isLife(od.expDate) ? "Vĩnh viễn" : String(od.expDate || "").trim();
         if (odExp && l.expDate !== odExp) {
           l.expDate = odExp;
@@ -6393,6 +6496,20 @@ async function saveTopNotice() {
   }
 }
 
+function normalizePkgOrder() {
+  if (!Array.isArray(adminPkgsList) || !adminPkgsList.length) return [];
+  const visible = [];
+  const hidden = [];
+  for (const p of adminPkgsList) {
+    if (!p) continue;
+    if (p.hidden) hidden.push(p);
+    else visible.push(p);
+  }
+  adminPkgsList = [...visible, ...hidden];
+  window.adminPkgsList = adminPkgsList;
+  return adminPkgsList;
+}
+
 async function loadAdminPkgs() {
   try {
     const j = await aj("/api/packages").catch(() => null);
@@ -6411,17 +6528,44 @@ async function loadAdminPkgs() {
     }
   } catch { adminPkgsList = getDefaultAdminPkgs();
   }
+  normalizePkgOrder();
   renderPkgAdmin();
   renderFlashSaleAdmin();
   renderCouponAdmin();
 }
 
 async function toggleHidePkg(idx) {
-  adminPkgsList[idx].hidden = !adminPkgsList[idx].hidden;
+  if (!adminPkgsList[idx]) return;
+  const target = adminPkgsList[idx];
+  target.hidden = !target.hidden;
+  normalizePkgOrder();
   renderPkgAdmin();
   renderFulfillmentUI();
-  const isHidden = adminPkgsList[idx].hidden;
-  toast(isHidden ? `Đã ẩn gói ${adminPkgsList[idx].name || adminPkgsList[idx].id} bên Index` : `Đã hiện lại gói bên Index`);
+  toast(target.hidden ? `Đã ẩn gói ${target.name || target.id} và dồn xuống cuối` : `Đã hiện lại gói ${target.name || target.id} lên nhóm hiển thị`);
+}
+
+function movePkgToPosition(fromIdx, rawPos) {
+  normalizePkgOrder();
+  const total = adminPkgsList.length;
+  if (fromIdx < 0 || fromIdx >= total) return;
+  const parsed = parseInt(String(rawPos || "").trim(), 10);
+  if (isNaN(parsed)) {
+    renderPkgAdmin();
+    return;
+  }
+  const visibleCount = adminPkgsList.filter(p => !p.hidden).length;
+  const item = adminPkgsList[fromIdx];
+  const minPos = item.hidden ? visibleCount + 1 : 1;
+  const maxPos = item.hidden ? total : visibleCount;
+  const clampedPos = Math.min(Math.max(parsed, minPos), Math.max(minPos, maxPos));
+  const targetIdx = clampedPos - 1;
+  if (targetIdx !== fromIdx) {
+    const [moved] = adminPkgsList.splice(fromIdx, 1);
+    adminPkgsList.splice(targetIdx, 0, moved);
+    normalizePkgOrder();
+  }
+  renderPkgAdmin();
+  renderFulfillmentUI();
 }
 
 window.updatePkgField = function (idx, field, val) {
@@ -6460,10 +6604,14 @@ function delPkgFeature(idx, fIdx) {
 window.delPkgFeature = delPkgFeature;
 
 function renderPkgAdmin(openFeatIdx = null) {
+  const pkgR = getPkgRates();
+  if ($("pkgRateVndCny")) $("pkgRateVndCny").value = pkgR.vndCny;
+  if ($("pkgRateSummaryBadge")) $("pkgRateSummaryBadge").textContent = `1 CNY = ${fmtVnd(pkgR.vndCny)}đ`;
   const container = $("pkgCardsList");
   if (!container) return;
   if (!adminPkgsList.length) adminPkgsList = getDefaultAdminPkgs();
-  window.adminPkgsList = adminPkgsList;
+  normalizePkgOrder();
+  const visibleCount = adminPkgsList.filter(x => !x.hidden).length;
 
   container.innerHTML = adminPkgsList.map((p, idx) => {
     const isFixed = FIXED_PKG_IDS.has(p.id);
@@ -6472,19 +6620,21 @@ function renderPkgAdmin(openFeatIdx = null) {
     const catCount = (p.category || []).length;
     const tagCount = [1, 2, 3, 4].filter(n => p[`tag${n}On`]).length;
     const featPreview = feats.filter(Boolean)[0] || "Chưa có dòng bổ sung";
+    const sttMin = isHidden ? visibleCount + 1 : 1;
+    const sttMax = isHidden ? adminPkgsList.length : Math.max(1, visibleCount);
 
     return `
-    <div data-pkg-id="${esc(p.id)}" class="pkg-sort-item bg-white border-2 ${isHidden ? 'border-amber-300 bg-amber-50/20' : 'border-slate-200'} rounded-2xl p-3.5 sm:p-4 shadow-sm flex flex-col gap-3 transition hover:border-indigo-300">
+    <div data-pkg-id="${esc(p.id)}" class="pkg-sort-item bg-white border-2 ${isHidden ? 'border-amber-300 bg-amber-50/20 opacity-85' : 'border-slate-200'} rounded-2xl p-3.5 sm:p-4 shadow-sm flex flex-col gap-3 transition hover:border-indigo-300">
       <!-- HÀNG 1: TÊN GÓI & GRIP KÉO THẢ -->
       <div class="flex items-center gap-2 border-b border-slate-100 pb-2">
         <span class="grip-pkg cursor-grab text-slate-400 hover:text-indigo-600 px-1" title="Kéo để đổi thứ tự hiển thị"><i class="fas fa-grip-vertical text-base"></i></span>
         <input type="text" value="${esc(p.name || '')}" oninput="updatePkgField(${idx}, 'name', this.value)" placeholder="Tên gói cước..." class="p-1.5 text-xs font-extrabold text-slate-800 border border-slate-200 rounded-lg outline-none focus:border-indigo-500 bg-white flex-1 min-w-0">
       </div>
 
-      <!-- HÀNG 2: BADGE MÃ GÓI & NÚT ẨN/XÓA -->
+      <!-- HÀNG 2: Ô #STT NHẬP NHANH + BADGE MÃ GÓI & NÚT ẨN/XÓA -->
       <div class="flex items-center justify-between flex-wrap gap-1.5">
         <div class="flex items-center gap-1.5 flex-wrap">
-          <span class="text-[10px] font-black bg-slate-100 text-slate-600 px-2 py-0.5 rounded border border-slate-200">#${idx + 1}</span>
+          <label class="prism-stt-wrap" title="Nhập số thứ tự (${sttMin}–${sttMax}) rồi Enter để đổi vị trí">#<input type="number" min="${sttMin}" max="${sttMax}" value="${idx + 1}" aria-label="Thứ tự gói ${esc(p.name || p.id)}" class="prism-stt-input" onchange="movePkgToPosition(${idx}, this.value)" onkeydown="if(event.key==='Enter'){this.blur()}"></label>
           <span class="bg-indigo-100 text-indigo-700 font-mono font-black text-[10px] px-2 py-0.5 rounded border border-indigo-200">
             ${esc(p.id)}
           </span>
@@ -6609,6 +6759,7 @@ function setupSortablePkgs() {
         if (found) newOrderedList.push(found);
       });
       adminPkgsList = newOrderedList;
+      normalizePkgOrder();
       setTimeout(() => renderPkgAdmin(), 0);
     }
   });
@@ -6674,6 +6825,7 @@ function addCustomPkg() {
     features: ["Băng thông lên đến 3Gbps"]
   });
   // v1 — 2026-11-06 20:15 (UTC+7) — Gán alias addNewCustomPkg đồng bộ với nút + Thêm gói trong admin.html
+  normalizePkgOrder();
   renderPkgAdmin();
   toast("Đã thêm gói mới! Hãy điều chỉnh thông số và bấm Lưu Toàn Bộ Cửa Hàng.");
 }
@@ -6727,6 +6879,7 @@ async function saveAllPkgs() {
   });
 
   delete cmsDb.packages;
+  normalizePkgOrder();
 
   try {
     await aj("/api/packages", { method: "POST", body: { packages: adminPkgsList } });
@@ -7309,7 +7462,6 @@ function openArt(slug) {
   curArtWatermark = a.watermark || "";
   curArtFaqs = arr(a.faqs).map(f => ({ ...f }));
   curArtRelated = arr(a.relatedArts);
-  renderArtList();
   renderCmsEditor();
 }
 function artAdd() {
@@ -7345,72 +7497,8 @@ async function artDel(slug) {
   } catch (e) {
     toast("Lỗi đồng bộ xóa bài: " + e.message, "err");
   }
-  renderArtList();
   renderCmsEditor();
   renderGuideCategoriesTree();
-}
-function renderArtList() {
-  const el = $("cmsArtList");
-  if (!el) return;
-  const list = artsOf(curCms);
-  el.innerHTML = `<div class="flex items-center justify-between mb-2"><div class="font-bold text-sm text-slate-800"><i class="fas fa-newspaper text-indigo-500 mr-1"></i>Bài viết của tab này (${list.length}) <span class="text-[10px] font-normal text-slate-400">— bấm vào bài để soạn · bấm icon Link để lấy link gửi khách</span></div><button onclick="artAdd()" class="bg-indigo-50 text-indigo-600 font-bold px-3 py-1.5 rounded-lg text-xs hover:bg-indigo-100"><i class="fas fa-plus mr-1"></i>Bài mới</button></div><div class="grid grid-cols-1 md:grid-cols-2 gap-2">${list.map(a=>{
-  const s=a.slug||toSlug(a.name);
-  const on=s===curArt;
-  return `<div onclick="openArt(${q(s)})" class="cursor-pointer border-2 ${on?"border-indigo-500 bg-indigo-50":"border-slate-200 hover:border-indigo-300 bg-white"} rounded-xl p-2.5 flex items-center justify-between gap-2"><div class="min-w-0"><div class="flex items-center gap-1.5"><span class="font-bold text-sm text-slate-800 truncate">${esc(a.name||"(chưa đặt tên)")}</span></div><div class="text-[10px] text-slate-500 mt-0.5">Cập nhật: ${a.updated?fmtBank(a.updated):"chưa lưu"} · Tác giả: ${esc(a.author||"—")}</div></div><div class="flex gap-1 shrink-0"><button title="Copy Link trực tiếp tới bài viết này" onclick="event.stopPropagation();copyArtDeepLink(${q(curCms)},${q(s)})" class="text-emerald-600 bg-emerald-50 border border-emerald-200 hover:bg-emerald-600 hover:text-white px-2.5 py-1 rounded-lg text-xs font-bold transition"><i class="fas fa-link mr-1"></i>Link</button><button onclick="event.stopPropagation();openArt(${q(s)})" class="text-indigo-600 bg-white border border-indigo-100 px-2 py-1 rounded-lg text-xs"><i class="fas fa-pen"></i></button><button onclick="event.stopPropagation();artDel(${q(s)})" class="text-red-500 bg-white border border-red-100 px-2 py-1 rounded-lg text-xs"><i class="fas fa-trash"></i></button></div></div>`;}).join("")}</div>`;
-}
-function renderCmsTabBtns() {
-  const host = $("cmsDevBtns");
-  if (!host) return;
-  const tabs = guideTabList();
-  host.innerHTML = tabs.map((t, i) => {
-    const on = t.id === curCms;
-    const ic = t.img ? `<img src="${esc(safeUrl(t.img))}" class="w-5 h-5 mr-2 rounded object-contain">` : `<i class="${esc(t.ic||"fas fa-book")} ${on?"":esc(t.col||"")} mr-2"></i>`;
-    return `<div data-tabid="${esc(t.id)}" class="flex items-center border-2 rounded-xl transition ${on?"bg-indigo-600 text-white border-indigo-600 shadow-lg":"bg-white border-slate-200 text-slate-600"}"><span class="grip cursor-grab px-2 py-2 ${on?"text-indigo-200":"text-slate-400"}" title="Kéo để đổi thứ tự"><i class="fas fa-grip-vertical"></i></span><button onclick="setCms(${q(t.id)})" class="pr-3 py-1.5 font-bold text-xs flex items-center">${ic}${esc(t.name)}${i===0?`<span class="ml-2 text-[9px] font-black px-1.5 py-0.5 rounded ${on?"bg-white/25":"bg-emerald-100 text-emerald-700"}">Mặc định</span>`:""}</button></div>`;
-  }).join("") + `<button onclick="cmsAddTab()" class="border-2 border-dashed border-indigo-300 text-indigo-600 px-3 py-1.5 rounded-xl font-bold text-xs hover:bg-indigo-50"><i class="fas fa-plus mr-1"></i>Thêm tab</button>`;
-  setupSortableCmsTabs();
-}
-let sortableCmsTabs = null;
-function setupSortableCmsTabs() {
-  const el = $("cmsDevBtns");
-  if (!el || typeof Sortable === "undefined") return;
-  if (sortableCmsTabs) sortableCmsTabs.destroy();
-  sortableCmsTabs = new Sortable(el, {
-    handle: ".grip",
-    draggable: "[data-tabid]",
-    animation: 150,
-    delay: 80,
-    delayOnTouchOnly: true,
-    touchStartThreshold: 4,
-    onEnd: async () => {
-      cmsEnsureTabs();
-      const currentIds = [...el.querySelectorAll("[data-tabid]")].map(d => d.dataset.tabid);
-      guides._tabs.sort((a, b) => currentIds.indexOf(a.id) - currentIds.indexOf(b.id));
-      renderCmsTabBtns();
-      try {
-        const g = await aj("/api/guides");
-        const s = g && typeof g === "object" && !Array.isArray(g) ? g : {};
-        s._tabs = guides._tabs.map(t => ({ ...t }));
-        await aj("/api/guides", { method: "POST", body: s });
-        toast("Đã lưu thứ tự tab thành công!");
-      } catch (e) {
-        toast("Lỗi lưu thứ tự: " + e.message, "err");
-      }
-    }
-  });
-}
-function renderCmsTabEdit() {
-  const host = $("cmsTabEdit");
-  if (!host) return;
-  const tabs = guideTabList(), t = tabs.find(x => x.id === curCms) || tabs[0], isDef = DEF_TABS.some(d => d.id === t.id);
-  host.innerHTML = `<div class="sm:col-span-2"><label class="block text-[10px] font-bold text-slate-500 mb-0.5">Tên tab đang sửa</label><input value="${esc(t.name)}" oninput="cmsTabSet('name',this.value)" class="w-full p-2 text-xs border border-slate-200 rounded-lg outline-none"></div><div class="sm:col-span-2"><div class="flex items-end gap-2"><div class="flex-1"><label class="block text-[10px] font-bold text-slate-500 mb-0.5">Link ảnh làm icon tab (để trống = icon mặc định)</label><input value="${esc(t.img||"")}" oninput="cmsTabSet('img',this.value)" placeholder="https://..." class="w-full p-2 text-xs border border-slate-200 rounded-lg outline-none font-mono"></div>${isDef?"":`<button onclick="cmsDelTab()" title="Xóa tab này" class="bg-red-50 hover:bg-red-600 text-red-600 hover:text-white font-bold py-2 px-3.5 rounded-lg text-xs border border-red-200 transition shrink-0"><i class="fas fa-trash mr-1"></i>Xóa</button>`}</div></div>`;
-}
-function cmsTabSet(k, v) {
-  cmsEnsureTabs();
-  const t = guides._tabs.find(x => x.id === curCms);
-  if (t) {
-    t[k] = v;
-    renderCmsTabBtns();
-  }
 }
 const CMS_NEW_TAB_COLORS = ["text-indigo-500", "text-emerald-500", "text-amber-500", "text-rose-500", "text-sky-500"];
 async function cmsAddTab() {
@@ -7483,8 +7571,6 @@ function cmsGoto(tab, artId, detail) {
   if (!tabs.some(t => t.id === tab)) return toast("Tab đích không tồn tại", "warn");
   curCms = tab;
   curArt = null;
-  renderCmsTabBtns();
-  renderCmsTabEdit();
   const list = artsOf(tab), a = list.find(x => x.id === artId) || list[0];
   if (!a) return;
   openArt(a.id);
@@ -7637,10 +7723,10 @@ function cmsPrev() {
   if (el) {
     let html = buildRichArticleView(curArtHtml, curArtShowToc, `${curCms}-${curArt}`);
     const faqs = (curArtShowFaqs ? curArtFaqs : []).filter(f => (f.q || "").trim());
-    if (faqs.length) html += `<div style="margin-top:28px;padding-top:18px;border-top:1px solid #e2e8f0"><div style="font-weight:800;font-size:15px;margin-bottom:10px;color:#1e293b">❓ Câu hỏi thường gặp về bài viết này</div>${faqs.map(f => `<details style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px 14px;margin-bottom:8px"><summary style="font-weight:700;font-size:13px;color:#4338ca;cursor:pointer">${esc(f.q)}</summary><p style="margin:8px 0 0;font-size:13px;color:#475569;line-height:1.6">${esc(f.a)}</p></details>`).join("")}</div>`;
+    if (faqs.length) html += `<div style="margin-top:28px;padding-top:18px;border-top:1px solid #e2e8f0"><div style="font-weight:800;font-size:15px;margin-bottom:10px;color:#1e293b"><i class="fas fa-circle-question text-indigo-600 mr-1.5"></i>Câu hỏi thường gặp về bài viết này</div>${faqs.map(f => `<details style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px 14px;margin-bottom:8px"><summary style="font-weight:700;font-size:13px;color:#4338ca;cursor:pointer">${esc(f.q)}</summary><p style="margin:8px 0 0;font-size:13px;color:#475569;line-height:1.6">${esc(f.a)}</p></details>`).join("")}</div>`;
     const rel = curArtShowRelated ? guideTabList().flatMap(t => artsOf(t.id).map(x => ({ x, tabName: t.name }))).filter(({ x }) => curArtRelated.includes(x.slug || toSlug(x.name))) : [];
     if (rel.length) {
-      html += `<div style="margin-top:24px;padding-top:18px;border-top:1px solid #e2e8f0"><div style="font-weight:800;font-size:14px;margin-bottom:10px;color:#1e293b">📰 Bài viết khác có thể bạn quan tâm:</div><div style="display:flex;flex-direction:column;gap:10px">${rel.map(({ x, tabName }) => {
+      html += `<div style="margin-top:24px;padding-top:18px;border-top:1px solid #e2e8f0"><div style="font-weight:800;font-size:14px;margin-bottom:10px;color:#1e293b"><i class="fas fa-newspaper text-indigo-600 mr-1.5"></i>Bài viết khác có thể bạn quan tâm:</div><div style="display:flex;flex-direction:column;gap:10px">${rel.map(({ x, tabName }) => {
         const tmp = document.createElement("div");
         tmp.innerHTML = x.html || "";
         const firstP = Array.from(tmp.querySelectorAll("p, li, blockquote")).map(el => (el.textContent || "").replace(/\s+/g, " ").trim()).find(Boolean) || (tmp.textContent || "").replace(/\s+/g, " ").trim();
@@ -7707,31 +7793,35 @@ function renderCmsEditor() {
     w.classList.add("hidden");
     return;
   }
+  $("cmsCategoriesView")?.classList.add("hidden");
   w.classList.remove("hidden");
-  const a = artsOf(curCms).find(x => (x.slug || toSlug(x.name)) === curArt);
   const deepLink = `${PD.replace(/\/$/,"")}/portal/guide/${encodeURIComponent(curCms)}/${encodeURIComponent(curArtSlug||curArt)}`;
   const stickyTitleEl = $("cmsStickyArtTitle");
   if (stickyTitleEl) stickyTitleEl.textContent = curArtName || curArtSlug || "Soạn bài viết";
   const relatedOpts = guideTabList().flatMap(t => artsOf(t.id).filter(x => (x.slug || toSlug(x.name)) !== curArt).map(other => ({ tName: t.name, slug: other.slug || toSlug(other.name), label: other.name || other.slug })));
+
   $("cmsArtMeta").innerHTML = `
-  <div class="sm:col-span-2 lg:col-span-2"><label class="block text-[10px] font-bold text-slate-500 mb-0.5">Tên bài viết</label><input id="cmsArtNameInp" value="${esc(curArtName)}" oninput="curArtName=this.value;if($('cmsStickyArtTitle'))$('cmsStickyArtTitle').textContent=this.value||'Soạn bài viết';if(!curArtSlug||curArtSlug.startsWith('bai-viet-moi-')){$('cmsArtSlugInp').value=toSlug(this.value);curArtSlug=toSlug(this.value);}" class="w-full p-2 text-xs border border-slate-200 rounded-xl outline-none focus:border-indigo-500 font-bold"></div>
-  <div><label class="block text-[10px] font-bold text-indigo-600 mb-0.5">Slug URL (không dấu, cách nhau -)</label><input id="cmsArtSlugInp" value="${esc(curArtSlug||curArt)}" oninput="this.value=toSlug(this.value);curArtSlug=this.value;" class="w-full p-2 text-xs border border-indigo-200 rounded-xl outline-none focus:border-indigo-500 font-mono font-bold bg-indigo-50/30"></div>
-  <div><label class="block text-[10px] font-bold text-slate-500 mb-0.5">Tác giả</label><input id="cmsArtAuthorInp" value="${esc(curArtAuthor)}" oninput="curArtAuthor=this.value" class="w-full p-2 text-xs border border-slate-200 rounded-xl outline-none focus:border-indigo-500"></div>
-  <div class="sm:col-span-2 lg:col-span-4 flex items-center gap-2 bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-200 min-w-0">
-   <span class="text-[11px] font-bold text-slate-600 shrink-0 whitespace-nowrap"><i class="fas fa-link text-indigo-600 mr-1"></i>Link:</span>
+  <div class="sm:col-span-2"><label class="block text-[10px] font-bold text-slate-500 mb-1">Tên bài viết</label><input id="cmsArtNameInp" value="${esc(curArtName)}" oninput="curArtName=this.value;if($('cmsStickyArtTitle'))$('cmsStickyArtTitle').textContent=this.value||'Soạn bài viết';if(!curArtSlug||curArtSlug.startsWith('bai-viet-moi-')){$('cmsArtSlugInp').value=toSlug(this.value);curArtSlug=toSlug(this.value);}" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl outline-none focus:border-indigo-500 font-extrabold"></div>
+  <div><label class="block text-[10px] font-bold text-indigo-600 mb-1">Slug URL (không dấu)</label><input id="cmsArtSlugInp" value="${esc(curArtSlug||curArt)}" oninput="this.value=toSlug(this.value);curArtSlug=this.value;" class="w-full px-2.5 py-2 text-xs border border-indigo-200 rounded-xl outline-none focus:border-indigo-500 font-mono font-bold"></div>
+  <div><label class="block text-[10px] font-bold text-slate-500 mb-1">Tác giả</label><input id="cmsArtAuthorInp" value="${esc(curArtAuthor)}" oninput="curArtAuthor=this.value" class="w-full px-2.5 py-2 text-xs border border-slate-200 rounded-xl outline-none focus:border-indigo-500 font-semibold"></div>
+  <div class="sm:col-span-2 lg:col-span-4 flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 min-w-0">
+   <span class="text-[11px] font-bold text-slate-500 shrink-0 whitespace-nowrap"><i class="fas fa-link text-indigo-600 mr-1"></i>Link:</span>
    <code class="text-[11px] bg-white text-indigo-700 px-2 py-1 rounded-lg border border-slate-200 truncate min-w-0 flex-1 font-mono">${esc(deepLink)}</code>
-   <button type="button" onclick="copyArtDeepLink(${q(curCms)},${q(curArtSlug||curArt)})" class="bg-indigo-600 text-white hover:bg-indigo-700 font-bold px-2.5 py-1 rounded-lg text-[11px] transition shrink-0 whitespace-nowrap shadow-xs flex items-center justify-center gap-1"><i class="fas fa-copy"></i><span>Copy</span></button>
-  </div>
-  <div class="sm:col-span-2 lg:col-span-4 space-y-2 border-t border-slate-100 pt-2.5">
-   <details class="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2">
-    <summary class="cursor-pointer select-none flex items-center justify-between gap-2 text-xs font-extrabold text-slate-700 list-none">
-     <span><i class="fas fa-sliders text-indigo-600 mr-1.5"></i>Hiển thị: Mục lục &amp; Watermark</span>
-     <span class="text-[10px] font-bold text-slate-500 bg-white px-2 py-0.5 rounded-full border border-slate-200">${curArtShowToc ? 'Bật Xem nhanh' : 'Tắt Xem nhanh'} · ${curArtWmOpacity || 12}%</span>
+   <button type="button" onclick="copyArtDeepLink(${q(curCms)},${q(curArtSlug||curArt)})" class="bg-indigo-50 text-indigo-700 hover:bg-indigo-600 hover:text-white font-bold px-2.5 py-1 rounded-lg text-[11px] transition shrink-0 whitespace-nowrap flex items-center gap-1"><i class="fas fa-copy"></i><span>Copy</span></button>
+  </div>`;
+
+  const optWrap = $("cmsArtOptionsWrap");
+  if (optWrap) {
+    optWrap.innerHTML = `
+   <details class="prism-disclosure rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+    <summary class="cursor-pointer select-none flex items-center justify-between gap-2 text-xs font-extrabold text-slate-800 list-none">
+     <span class="flex items-center gap-1.5"><i class="fas fa-sliders text-indigo-600"></i><span>Hiển thị &amp; Watermark</span></span>
+     <span class="flex items-center gap-2 shrink-0"><span class="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">${curArtShowToc ? 'Bật TOC' : 'Tắt TOC'} · ${curArtWmOpacity || 12}%</span><i class="fas fa-chevron-down prism-disclosure-chevron text-[10px] text-slate-400 transition-transform duration-200"></i></span>
     </summary>
-    <div class="space-y-2.5 pt-2.5 mt-2 border-t border-slate-200/70">
-     <label class="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer"><input type="checkbox" id="chkArtShowToc" ${curArtShowToc?"checked":""} onchange="curArtShowToc=this.checked;cmsPrev();" class="w-4 h-4 accent-indigo-600 shrink-0"><span>Tự động hiện khung Mục lục Xem nhanh (từ H2, H3)</span></label>
-     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-      <div class="sm:col-span-2">
+    <div class="space-y-2.5 pt-3 mt-2.5 border-t border-slate-100">
+     <label class="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer"><input type="checkbox" id="chkArtShowToc" ${curArtShowToc?"checked":""} onchange="curArtShowToc=this.checked;cmsPrev();" class="w-4 h-4 accent-indigo-600 shrink-0"><span>Tự động hiện Mục lục Xem nhanh (từ H2, H3)</span></label>
+     <div class="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-1 gap-2">
+      <div class="sm:col-span-2 xl:col-span-1">
        <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Watermark nền</label>
        <input id="cmsArtWatermarkInp" value="${esc(curArtWatermark)}" oninput="curArtWatermark=this.value;cmsPrev();" placeholder="VD: VPNTrinhHg" class="w-full p-2 text-xs border border-slate-200 bg-white rounded-xl outline-none">
       </div>
@@ -7746,15 +7836,15 @@ function renderCmsEditor() {
     </div>
    </details>
 
-   <details class="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2">
-    <summary class="cursor-pointer select-none flex items-center justify-between gap-2 text-xs font-extrabold text-slate-700 list-none">
-     <span><i class="fas fa-circle-question text-indigo-600 mr-1.5"></i>FAQ riêng bài viết</span>
-     <span class="text-[10px] font-bold text-slate-500 bg-white px-2 py-0.5 rounded-full border border-slate-200">${curArtFaqs.length} câu hỏi${curArtShowFaqs ? ' · Đang bật' : ''}</span>
+   <details class="prism-disclosure rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+    <summary class="cursor-pointer select-none flex items-center justify-between gap-2 text-xs font-extrabold text-slate-800 list-none">
+     <span class="flex items-center gap-1.5"><i class="fas fa-circle-question text-indigo-600"></i><span>FAQ riêng bài viết</span></span>
+     <span class="flex items-center gap-2 shrink-0"><span class="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">${curArtFaqs.length} câu${curArtShowFaqs ? ' · Bật' : ''}</span><i class="fas fa-chevron-down prism-disclosure-chevron text-[10px] text-slate-400 transition-transform duration-200"></i></span>
     </summary>
-    <div class="space-y-2.5 pt-2.5 mt-2 border-t border-slate-200/70">
+    <div class="space-y-2.5 pt-3 mt-2.5 border-t border-slate-100">
      <div class="flex flex-wrap items-center justify-between gap-2">
-      <label class="flex items-center gap-2 font-bold text-xs text-slate-700 cursor-pointer"><input type="checkbox" id="chkArtShowFaqs" ${curArtShowFaqs?"checked":""} onchange="curArtShowFaqs=this.checked;$('artFaqsContainerWrap').classList.toggle('hidden',!this.checked);commitCms();saveCms(true);cmsPrev();" class="accent-indigo-600 w-4 h-4 shrink-0"><span>Hiển thị FAQ riêng cuối bài</span></label>
-      <button type="button" onclick="addArtFaqRow()" class="bg-indigo-600 text-white hover:bg-indigo-700 font-bold px-2.5 py-1.5 rounded-lg text-[11px] whitespace-nowrap transition shadow-xs"><i class="fas fa-plus mr-1"></i>Thêm câu hỏi</button>
+      <label class="flex items-center gap-2 font-bold text-xs text-slate-700 cursor-pointer"><input type="checkbox" id="chkArtShowFaqs" ${curArtShowFaqs?"checked":""} onchange="curArtShowFaqs=this.checked;$('artFaqsContainerWrap').classList.toggle('hidden',!this.checked);commitCms();saveCms(true);cmsPrev();" class="accent-indigo-600 w-4 h-4 shrink-0"><span>Hiển thị FAQ cuối bài</span></label>
+      <button type="button" onclick="addArtFaqRow()" class="bg-indigo-600 text-white hover:bg-indigo-700 font-bold px-2.5 py-1.5 rounded-lg text-[11px] whitespace-nowrap transition shadow-xs"><i class="fas fa-plus mr-1"></i>Thêm</button>
      </div>
      <div id="artFaqsContainerWrap" class="${curArtShowFaqs?'':'hidden'} space-y-2">
       <div id="artFaqsContainer" class="space-y-2"></div>
@@ -7762,17 +7852,17 @@ function renderCmsEditor() {
     </div>
    </details>
 
-   <details class="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2">
-    <summary class="cursor-pointer select-none flex items-center justify-between gap-2 text-xs font-extrabold text-slate-700 list-none">
-     <span><i class="fas fa-newspaper text-indigo-600 mr-1.5"></i>Bài viết liên quan</span>
-     <span class="text-[10px] font-bold text-slate-500 bg-white px-2 py-0.5 rounded-full border border-slate-200">${curArtRelated.length} bài${curArtShowRelated ? ' · Đang bật' : ''}</span>
+   <details class="prism-disclosure rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+    <summary class="cursor-pointer select-none flex items-center justify-between gap-2 text-xs font-extrabold text-slate-800 list-none">
+     <span class="flex items-center gap-1.5"><i class="fas fa-newspaper text-indigo-600"></i><span>Bài viết liên quan</span></span>
+     <span class="flex items-center gap-2 shrink-0"><span class="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">${curArtRelated.length} bài${curArtShowRelated ? ' · Bật' : ''}</span><i class="fas fa-chevron-down prism-disclosure-chevron text-[10px] text-slate-400 transition-transform duration-200"></i></span>
     </summary>
-    <div class="space-y-2 pt-2.5 mt-2 border-t border-slate-200/70">
-     <label class="flex items-center gap-2 font-bold text-xs text-slate-700 cursor-pointer"><input type="checkbox" id="chkArtShowRelated" ${curArtShowRelated?"checked":""} onchange="curArtShowRelated=this.checked;$('artRelatedContainerWrap').classList.toggle('hidden',!this.checked);cmsPrev();commitCms();saveCms(true);" class="accent-indigo-600 w-4 h-4 shrink-0"><span>Hiện Mục bài viết liên quan</span></label>
+    <div class="space-y-2 pt-3 mt-2.5 border-t border-slate-100">
+     <label class="flex items-center gap-2 font-bold text-xs text-slate-700 cursor-pointer"><input type="checkbox" id="chkArtShowRelated" ${curArtShowRelated?"checked":""} onchange="curArtShowRelated=this.checked;$('artRelatedContainerWrap').classList.toggle('hidden',!this.checked);cmsPrev();commitCms();saveCms(true);" class="accent-indigo-600 w-4 h-4 shrink-0"><span>Hiện mục bài liên quan</span></label>
      <div id="artRelatedContainerWrap" class="${curArtShowRelated?'':'hidden'}">
-      <div class="max-h-36 overflow-y-auto border border-slate-200 rounded-xl p-2 bg-white space-y-1.5 scroll-hide">
+      <div class="max-h-44 overflow-y-auto border border-slate-200 rounded-xl p-2 bg-slate-50 space-y-1.5 scroll-hide">
       ${relatedOpts.map(other=>`
-       <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 bg-slate-50 p-1.5 rounded-lg border border-slate-100 cursor-pointer hover:bg-indigo-50/50">
+       <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 bg-white p-1.5 rounded-lg border border-slate-100 cursor-pointer hover:bg-indigo-50/50">
         <input type="checkbox" data-slug="${esc(other.slug)}" value="${esc(other.slug)}" ${curArtRelated.includes(other.slug)?'checked':''} onchange="toggleRelatedArtPick('${esc(other.slug)}', this.checked)" class="accent-indigo-600 w-4 h-4 shrink-0">
         <span class="text-[10px] font-bold text-slate-400 shrink-0">[${esc(other.tName)}]</span>
         <span class="truncate flex-1">${esc(other.label)}</span>
@@ -7781,8 +7871,8 @@ function renderCmsEditor() {
       </div>
      </div>
     </div>
-   </details>
-  </div>`;
+   </details>`;
+  }
   setTimeout(renderArtFaqsUI, 20);
   $("cmsAddBtns").innerHTML = `
   <div class="flex items-center justify-between gap-2 min-w-0 flex-1">
@@ -8225,43 +8315,44 @@ function renderGuideCategoriesTree() {
     const arts = artsOf(tab.id);
     const isProtectedTab = DEF_TABS.some(d => d.id === tab.id) || /lưu ý chung|tiktok/i.test(tab.name || "") || ["tmuamybok", "tmubcksib", "t_general", "t_tiktok"].includes(tab.id);
     return `
-    <div data-tabid="${esc(tab.id)}" class="cms-cat-box bg-white border border-slate-200 rounded-xl p-3 sm:p-4 space-y-2.5">
-      <div class="flex items-center justify-between gap-2">
+    <div data-tabid="${esc(tab.id)}" class="cms-cat-box bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-slate-50/80 border-b border-slate-100">
         <div class="flex items-center gap-2 min-w-0 flex-1">
           <span class="grip-cat cursor-grab text-slate-400 hover:text-indigo-600 px-1 py-1 shrink-0" title="Kéo thả đổi thứ tự"><i class="fas fa-grip-vertical text-sm"></i></span>
+          <label class="prism-stt-wrap" title="Nhập số thứ tự để đổi vị trí danh mục">#<input type="number" min="1" max="${tabs.length}" value="${tIdx + 1}" aria-label="Thứ tự danh mục ${esc(tab.name)}" class="prism-stt-input" onchange="moveGuideCatToPosition(${tIdx}, this.value)" onkeydown="if(event.key==='Enter'){this.blur()}"></label>
           ${tab.img ? `<img src="${esc(safeUrl(tab.img))}" class="w-5 h-5 rounded object-contain shrink-0">` : `<i class="${esc(tab.ic || "fas fa-book-open")} ${esc(tab.col || "text-indigo-500")} text-sm shrink-0"></i>`}
-          <span class="font-bold text-sm text-slate-800 truncate cms-cat-title">${esc(tab.name)}</span>
-          <span class="bg-slate-100 text-slate-600 border border-slate-200 font-semibold text-[11px] px-2 py-0.5 rounded-full whitespace-nowrap shrink-0">${arts.length} bài</span>
+          <span class="font-extrabold text-sm text-slate-800 truncate cms-cat-title">${esc(tab.name)}</span>
+          <span class="bg-white text-slate-600 border border-slate-200 font-bold text-[10px] px-2 py-0.5 rounded-full whitespace-nowrap shrink-0">${arts.length} bài</span>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
-          <button type="button" onclick="this.closest('.cms-cat-box').querySelector('.cms-cat-edit')?.classList.toggle('hidden')" class="min-h-[36px] whitespace-nowrap bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-semibold px-2.5 py-1 rounded-lg text-xs transition flex items-center gap-1" title="Chỉnh tên & icon danh mục"><i class="fas fa-sliders text-slate-400 text-[11px]"></i><span>Sửa</span></button>
-          <button type="button" onclick="addArticleToCategory(${q(tab.id)})" class="min-h-[36px] whitespace-nowrap bg-indigo-50 text-indigo-700 hover:bg-indigo-600 hover:text-white border border-indigo-200/70 font-bold px-2.5 py-1 rounded-lg text-xs transition flex items-center gap-1"><i class="fas fa-plus"></i><span>Bài</span></button>
+          <button type="button" onclick="this.closest('.cms-cat-box').querySelector('.cms-cat-edit')?.classList.toggle('hidden')" class="min-h-[34px] whitespace-nowrap bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 font-bold px-2.5 py-1 rounded-xl text-xs transition flex items-center gap-1.5" title="Chỉnh tên & icon danh mục"><i class="fas fa-sliders text-slate-400 text-[11px]"></i><span>Sửa mục</span></button>
+          <button type="button" onclick="addArticleToCategory(${q(tab.id)})" class="min-h-[34px] whitespace-nowrap bg-indigo-50 text-indigo-700 hover:bg-indigo-600 hover:text-white font-bold px-3 py-1 rounded-xl text-xs transition flex items-center gap-1"><i class="fas fa-plus"></i><span>Bài</span></button>
         </div>
       </div>
-      <div class="cms-cat-edit hidden bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-2">
+      <div class="cms-cat-edit hidden bg-slate-50 border-b border-slate-200 px-3.5 py-2.5 space-y-2">
         <div class="flex items-center gap-2 min-w-0">
-          <input type="text" value="${esc(tab.name)}" oninput="cmsUpdateTabField(${tIdx}, 'name', this.value);this.closest('.cms-cat-box').querySelector('.cms-cat-title').textContent=this.value;" placeholder="Tên danh mục..." class="flex-1 min-w-0 font-bold text-xs text-slate-800 border border-slate-200 rounded-lg px-2.5 py-2 outline-none focus:border-indigo-500 bg-white">
-          ${isProtectedTab ? "" : `<button type="button" onclick="cmsDelTabById(${q(tab.id)})" class="min-h-[36px] text-rose-600 hover:text-white hover:bg-rose-600 bg-white border border-rose-200 px-2.5 py-1.5 rounded-lg text-xs shrink-0 whitespace-nowrap transition" title="Xóa danh mục"><i class="fas fa-trash"></i></button>`}
+          <input type="text" value="${esc(tab.name)}" oninput="cmsUpdateTabField(${tIdx}, 'name', this.value);this.closest('.cms-cat-box').querySelector('.cms-cat-title').textContent=this.value;" placeholder="Tên danh mục..." class="flex-1 min-w-0 font-bold text-xs text-slate-800 border border-slate-200 rounded-xl px-2.5 py-2 outline-none focus:border-indigo-500 bg-white">
+          ${isProtectedTab ? "" : `<button type="button" onclick="cmsDelTabById(${q(tab.id)})" class="min-h-[34px] text-rose-600 hover:text-white hover:bg-rose-600 bg-rose-50 px-3 py-1.5 rounded-xl text-xs shrink-0 whitespace-nowrap transition font-bold" title="Xóa danh mục"><i class="fas fa-trash"></i></button>`}
         </div>
-        <input type="text" value="${esc(tab.img || "")}" oninput="cmsUpdateTabField(${tIdx}, 'img', this.value)" placeholder="URL icon (để trống = mặc định)" class="w-full px-2.5 py-1.5 text-[11px] border border-slate-200 rounded-lg outline-none focus:border-indigo-500 font-mono bg-white">
+        <input type="text" value="${esc(tab.img || "")}" oninput="cmsUpdateTabField(${tIdx}, 'img', this.value)" placeholder="URL icon (để trống = mặc định)" class="w-full px-2.5 py-1.5 text-[11px] border border-slate-200 rounded-xl outline-none focus:border-indigo-500 font-mono bg-white">
       </div>
-      <div class="divide-y divide-slate-100 border-t border-slate-100 pt-1">
+      <div class="divide-y divide-slate-100 px-3.5 py-1">
         ${arts.map(a => {
           const sl = a.slug || toSlug(a.name);
           const timeStr = a.updated ? fmtBank(a.updated) : "Mới";
           return `
-          <div onclick="openCmsEditorForArt(${q(tab.id)}, ${q(sl)})" class="cursor-pointer hover:bg-slate-50/80 py-2.5 px-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition rounded-lg">
+          <div onclick="openCmsEditorForArt(${q(tab.id)}, ${q(sl)})" class="cursor-pointer hover:bg-slate-50/70 py-2.5 px-1.5 -mx-1.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition rounded-xl">
             <div class="min-w-0">
-              <div class="font-semibold text-xs sm:text-sm text-slate-800 break-words leading-snug">${esc(a.name || "(Chưa đặt tên)")}</div>
-              <div class="text-[11px] text-slate-500 mt-0.5 truncate">${esc(a.author || "Admin")} · ${timeStr}</div>
+              <div class="font-bold text-xs sm:text-sm text-slate-800 break-words leading-snug">${esc(a.name || "(Chưa đặt tên)")}</div>
+              <div class="text-[11px] text-slate-500 mt-0.5 truncate"><i class="fas fa-user text-[9px] mr-1 opacity-70"></i>${esc(a.author || "Admin")} · <i class="fas fa-clock text-[9px] mr-0.5 opacity-70"></i>${timeStr}</div>
             </div>
             <div class="flex items-center justify-end gap-1.5 shrink-0" onclick="event.stopPropagation()">
-              <button type="button" onclick="copyArtDeepLink(${q(tab.id)}, ${q(sl)})" class="min-h-[36px] whitespace-nowrap shrink-0 text-slate-700 bg-white border border-slate-200 px-2.5 py-1 rounded-lg text-xs font-semibold hover:bg-slate-50 transition"><i class="fas fa-link mr-1 text-slate-400"></i>Link</button>
-              <button type="button" onclick="openCmsEditorForArt(${q(tab.id)}, ${q(sl)})" class="min-h-[36px] whitespace-nowrap shrink-0 text-indigo-700 bg-indigo-50/70 border border-indigo-200/70 px-3 py-1 rounded-lg text-xs font-bold hover:bg-indigo-600 hover:text-white transition"><i class="fas fa-pen mr-1"></i>Sửa</button>
-              <button type="button" onclick="artDelInTab(${q(tab.id)}, ${q(sl)})" class="min-h-[36px] whitespace-nowrap shrink-0 text-rose-600 bg-white border border-slate-200 px-2.5 py-1 rounded-lg text-xs hover:bg-rose-50 hover:border-rose-200 transition" title="Xóa bài viết"><i class="fas fa-trash"></i></button>
+              <button type="button" onclick="copyArtDeepLink(${q(tab.id)}, ${q(sl)})" class="min-h-[34px] whitespace-nowrap shrink-0 text-slate-700 bg-slate-100 hover:bg-slate-200 px-2.5 py-1 rounded-xl text-xs font-bold transition inline-flex items-center gap-1"><i class="fas fa-link text-[11px]"></i><span>Link</span></button>
+              <button type="button" onclick="openCmsEditorForArt(${q(tab.id)}, ${q(sl)})" class="min-h-[34px] whitespace-nowrap shrink-0 text-indigo-700 bg-indigo-50 hover:bg-indigo-600 hover:text-white px-3 py-1 rounded-xl text-xs font-bold transition inline-flex items-center gap-1"><i class="fas fa-pen text-[11px]"></i><span>Sửa</span></button>
+              <button type="button" onclick="artDelInTab(${q(tab.id)}, ${q(sl)})" class="min-h-[34px] whitespace-nowrap shrink-0 text-rose-600 bg-rose-50 hover:bg-rose-600 hover:text-white px-2.5 py-1 rounded-xl text-xs transition inline-flex items-center justify-center" title="Xóa bài viết"><i class="fas fa-trash text-[11px]"></i></button>
             </div>
           </div>`;
-        }).join("") || '<div class="text-xs text-slate-400 italic py-2.5">Chưa có bài viết. Bấm "+ Bài" để tạo mới.</div>'}
+        }).join("") || '<div class="text-xs text-slate-400 italic py-3 text-center">Chưa có bài viết. Bấm "+ Bài" để tạo mới.</div>'}
       </div>
     </div>`;
   }).join("");
@@ -8286,6 +8377,31 @@ function renderGuideCategoriesTree() {
         }
       }
     });
+  }
+}
+
+async function moveGuideCatToPosition(fromIdx, rawPos) {
+  cmsEnsureTabs();
+  const total = guides._tabs.length;
+  if (fromIdx < 0 || fromIdx >= total) return;
+  const parsed = parseInt(String(rawPos || "").trim(), 10);
+  if (isNaN(parsed)) {
+    renderGuideCategoriesTree();
+    return;
+  }
+  const targetIdx = Math.min(Math.max(parsed, 1), total) - 1;
+  if (targetIdx === fromIdx) {
+    renderGuideCategoriesTree();
+    return;
+  }
+  const [moved] = guides._tabs.splice(fromIdx, 1);
+  guides._tabs.splice(targetIdx, 0, moved);
+  renderGuideCategoriesTree();
+  try {
+    await aj("/api/guides", { method: "POST", body: guides });
+    toast("Đã lưu thứ tự danh mục thành công!");
+  } catch (e) {
+    if (e && e.message !== "401") toast("Lỗi lưu thứ tự danh mục: " + e.message, "err");
   }
 }
 // ===================== CÀI ĐẶT =====================
@@ -8334,11 +8450,11 @@ function switchCheckSubTab(tab, fromHistory = false) {
 }
 window.switchCheckSubTab = switchCheckSubTab;
 
-// Điều hướng đúng chuẩn 5 Sub-tab trong Cài đặt - Khớp 100% ID HTML, triệt tiêu lỗi TypeError classList of null
+// Điều hướng đúng chuẩn 6 Sub-tab trong Cài đặt - bao gồm Prism UI Giao diện
 function switchSettingsTab(t, fromHistory = false) {
   curSettingsTab = t;
   saveAdminSubTab("t-settings", t);
-  const tabs = ["webadmin", "setweb", "log", "dev", "time"];
+  const tabs = ["webadmin", "setweb", "theme", "log", "dev", "time"];
   tabs.forEach(x => {
     const view = $("settings-view-" + x);
     const btn = $("stab-" + x);
@@ -8353,6 +8469,7 @@ function switchSettingsTab(t, fromHistory = false) {
   });
   if (t === "webadmin") loadWebAdminUI();
   if (t === "setweb") loadSettingsUI();
+  if (t === "theme" && typeof renderPrismThemeSettings === "function") renderPrismThemeSettings();
   if (t === "log") loadLogs();
   if (t === "dev") renderDev();
   if (t === "time") paintTimeUI();
@@ -8646,7 +8763,7 @@ function renderFaqAdmin() {
       <div class="flex items-center justify-between border-b border-slate-100 pb-2">
         <div class="flex items-center gap-2">
           <span class="grip-faq cursor-grab text-slate-400 hover:text-indigo-600 px-1" title="Kéo để đổi vị trí"><i class="fas fa-grip-vertical"></i></span>
-          <span class="text-xs font-black bg-slate-100 text-slate-500 px-2 py-0.5 rounded">#${idx + 1}</span>
+          <label class="prism-stt-wrap" title="Nhập số STT để đổi vị trí FAQ">#<input type="number" min="1" max="${adminFaqsList.length}" value="${idx + 1}" aria-label="Thứ tự FAQ ${idx + 1}" class="prism-stt-input" onchange="moveFaqToPosition(${idx}, this.value)" onkeydown="if(event.key==='Enter'){this.blur()}"></label>
           <span class="font-bold text-xs text-indigo-700 font-mono">${esc(item.id || 'faq')}</span>
         </div>
         <div class="flex items-center gap-1">
@@ -8703,6 +8820,22 @@ function moveFaq(idx, dir) {
   if (target < 0 || target >= adminFaqsList.length) return;
   const [item] = adminFaqsList.splice(idx, 1);
   adminFaqsList.splice(target, 0, item);
+  renderFaqAdmin();
+}
+
+function moveFaqToPosition(fromIdx, rawPos) {
+  const total = adminFaqsList.length;
+  if (fromIdx < 0 || fromIdx >= total) return;
+  const parsed = parseInt(String(rawPos || "").trim(), 10);
+  if (isNaN(parsed)) {
+    renderFaqAdmin();
+    return;
+  }
+  const targetIdx = Math.min(Math.max(parsed, 1), total) - 1;
+  if (targetIdx !== fromIdx) {
+    const [moved] = adminFaqsList.splice(fromIdx, 1);
+    adminFaqsList.splice(targetIdx, 0, moved);
+  }
   renderFaqAdmin();
 }
 
@@ -8822,6 +8955,7 @@ function renderFtCols() {
    <div data-col-idx="${ci}" class="ft-col-item border-2 border-slate-200 rounded-2xl p-3.5 bg-slate-50/70 space-y-3 transition hover:border-indigo-300">
     <div class="flex items-center gap-1.5 pb-2 border-b border-slate-200">
      <span class="grip-ft-col cursor-grab text-slate-400 hover:text-indigo-600 px-1" title="Kéo để đổi vị trí cột"><i class="fas fa-grip-vertical"></i></span>
+     <label class="prism-stt-wrap" title="Nhập số STT để đổi vị trí cột">#<input type="number" min="1" max="${ftCols.length}" value="${ci + 1}" aria-label="Thứ tự cột ${ci + 1}" class="prism-stt-input" onchange="moveFtColToPosition(${ci}, this.value)" onkeydown="if(event.key==='Enter'){this.blur()}"></label>
      <input value="${esc(c.title || '')}" oninput="ftCols[${ci}].title=this.value" placeholder="Tên cột" class="flex-1 min-w-0 p-1.5 text-xs font-black border border-slate-200 rounded-lg bg-white uppercase outline-none focus:border-indigo-500">
      <button type="button" onclick="ftDelCol(${ci})" title="Xóa cả cột" class="text-red-500 hover:text-red-700 px-1.5 text-xs"><i class="fas fa-trash"></i></button>
     </div>
@@ -8829,7 +8963,7 @@ function renderFtCols() {
      <div class="ft-link-item bg-white p-2.5 rounded-xl border border-slate-200 shadow-sm space-y-1.5 transition hover:border-indigo-300">
       <div class="flex items-center gap-1.5">
        <span class="grip-ft-link cursor-grab text-slate-300 hover:text-indigo-600 px-0.5"><i class="fas fa-grip-vertical text-xs"></i></span>
-       <span class="text-[10px] font-bold text-slate-400 shrink-0">Tên:</span>
+       <label class="prism-stt-wrap" title="Nhập số STT để đổi vị trí liên kết">#<input type="number" min="1" max="${(c.links || []).length}" value="${li + 1}" aria-label="Thứ tự liên kết ${li + 1}" class="prism-stt-input" onchange="moveFtLinkToPosition(${ci}, ${li}, this.value)" onkeydown="if(event.key==='Enter'){this.blur()}"></label>
        <input value="${esc(l.title || '')}" oninput="ftCols[${ci}].links[${li}].title=this.value" placeholder="Tên hiển thị..." class="flex-1 p-1 text-xs border border-slate-200 rounded-lg outline-none font-bold text-slate-800 focus:border-indigo-500">
        <button type="button" onclick="ftDelLink(${ci},${li})" title="Xóa liên kết" class="text-red-400 hover:text-red-600 px-1 text-xs shrink-0"><i class="fas fa-times"></i></button>
       </div>
@@ -8882,6 +9016,40 @@ window.ftDelLink = ftDelLink;
 window.saveFooterConfig = saveFooterConfig;
 function ftAddCol() {
   ftCols.push({ title: "Cột mới", links: [] });
+  renderFtCols();
+}
+
+function moveFtColToPosition(fromIdx, rawPos) {
+  const total = ftCols.length;
+  if (fromIdx < 0 || fromIdx >= total) return;
+  const parsed = parseInt(String(rawPos || "").trim(), 10);
+  if (isNaN(parsed)) {
+    renderFtCols();
+    return;
+  }
+  const targetIdx = Math.min(Math.max(parsed, 1), total) - 1;
+  if (targetIdx !== fromIdx) {
+    const [moved] = ftCols.splice(fromIdx, 1);
+    ftCols.splice(targetIdx, 0, moved);
+  }
+  renderFtCols();
+}
+
+function moveFtLinkToPosition(colIdx, fromIdx, rawPos) {
+  const col = ftCols[colIdx];
+  if (!col || !Array.isArray(col.links)) return;
+  const total = col.links.length;
+  if (fromIdx < 0 || fromIdx >= total) return;
+  const parsed = parseInt(String(rawPos || "").trim(), 10);
+  if (isNaN(parsed)) {
+    renderFtCols();
+    return;
+  }
+  const targetIdx = Math.min(Math.max(parsed, 1), total) - 1;
+  if (targetIdx !== fromIdx) {
+    const [moved] = col.links.splice(fromIdx, 1);
+    col.links.splice(targetIdx, 0, moved);
+  }
   renderFtCols();
 }
 function ftDelCol(ci) {
@@ -9939,7 +10107,7 @@ function initAdminModalAccessibility() {
   if (typeof document === 'undefined' || adminModalA11yBound) return;
   adminModalA11yBound = true;
 
-  const modalSpecs = [['mOrd', 'mOrdHandle', () => closeAdminModal('mOrd')], ['mRootEdit', 'mRootEditHandle', () => closeAdminModal('mRootEdit')], ['mLnk', 'mLnkHandle', () => closeAdminModal('mLnk')], ['mCouponModal', 'mCouponModalHandle', () => closeCouponModal()], ['mGiftRuleModal', 'mGiftRuleModalHandle', () => closeGiftRuleModal()]];
+  const modalSpecs = [['mOrd', 'mOrdHandle', () => closeAdminModal('mOrd')], ['mRootEdit', 'mRootEditHandle', () => closeAdminModal('mRootEdit')], ['mLnk', 'mLnkHandle', () => closeAdminModal('mLnk')], ['mCouponModal', 'mCouponModalHandle', () => closeCouponModal()], ['mGiftRuleModal', 'mGiftRuleModalHandle', () => closeGiftRuleModal()], ['mPrismColorSheet', 'mPrismColorSheetHandle', () => closeAdminModal('mPrismColorSheet')]];
   modalSpecs.forEach(([overlayId, handleId, closeFn]) => {
     bindVaulDialog(overlayId, { handleId, closeFn, breakpointPx: 640 });
   });
@@ -10245,6 +10413,74 @@ async function testPingProd() {
   }
 }
 
+const PROD_EXPORT_STRIP_KEYS = new Set([
+  "pkgName", "pkgData", "originalVnd", "discountVnd", "couponCode", "coupon",
+  "bonusText", "giftName", "giftRuleId", "isTest", "subLinkDecision", "targetLink",
+  "renewOf", "fulfillResult", "fallbackNew"
+]);
+
+function sanitizeProdOrderForExport(row) {
+  if (!row || typeof row !== "object" || Array.isArray(row)) return row;
+  const out = {};
+  for (const col of PROD_ORDERS_SCHEMA_COLS) {
+    if (Object.prototype.hasOwnProperty.call(row, col) && row[col] !== undefined) {
+      out[col] = row[col];
+    }
+  }
+  for (const [k, v] of Object.entries(row)) {
+    if (v === undefined || PROD_EXPORT_STRIP_KEYS.has(k) || Object.prototype.hasOwnProperty.call(out, k)) continue;
+    out[k] = v;
+  }
+  return out;
+}
+
+async function exportProdToJson() {
+  const btn = $("btnExportProdJson");
+  const logEl = $("prodActionLog");
+  if (btn) btn.disabled = true;
+  if (logEl) logEl.innerHTML = '<span class="text-emerald-700"><i class="fas fa-spinner fa-spin mr-1"></i>Đang tải dữ liệu Kho Thật (ALL_ORDERS)...</span>';
+  try {
+    let rawOrders = null;
+    const directRes = await aj("/api/admin/prod/export", { method: "GET", isTest: false, soft: true });
+    if (directRes && directRes.ok && Array.isArray(directRes.orders)) {
+      rawOrders = directRes.orders;
+    } else {
+      const pollRes = await aj("/api/admin/poll", { method: "GET", isTest: false });
+      if (!pollRes || pollRes.sbOk !== true || pollRes.isTest !== false || !Array.isArray(pollRes.orders)) {
+        throw new Error((pollRes && pollRes.sbError) || "Không thể đọc dữ liệu Kho Thật (ALL_ORDERS)");
+      }
+      rawOrders = pollRes.orders;
+    }
+    const cleanedOrders = rawOrders.map(sanitizeProdOrderForExport);
+    const now = new Date(Date.now() + 7 * 3600000);
+    const y = now.getUTCFullYear();
+    const m = String(now.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(now.getUTCDate()).padStart(2, "0");
+    const fileName = `Backup_Orders_PROD_${y}_${m}_${d}.json`;
+    const jsonStr = JSON.stringify(cleanedOrders, null, 2);
+    const blob = new Blob([jsonStr], { type: "application/json;charset=utf-8" });
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = blobUrl;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+    if (logEl) {
+      logEl.innerHTML = `<span class="text-emerald-700 font-bold">✔ Đã xuất <b>${cleanedOrders.length}</b> đơn Kho Thật ra file <code>${esc(fileName)}</code>.</span>`;
+    }
+    toast(`Đã xuất ${cleanedOrders.length} đơn Kho Thật (${fileName})!`);
+    return { ok: true, count: cleanedOrders.length, fileName, orders: cleanedOrders };
+  } catch (e) {
+    if (logEl) logEl.innerHTML = `<span class="text-red-600 font-bold">✘ Xuất JSON thất bại: ${esc(e.message)}</span>`;
+    toast("Lỗi xuất JSON Kho Thật: " + e.message, "err");
+    return { ok: false, error: e.message };
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 const PROD_ORDERS_SCHEMA_COLS = [
   "id", "email", "nickname", "zalo", "method", "pkgId", "qty", "pkg", "totalVnd", "totalCny",
   "days", "expDate", "status", "createdTs", "date", "dateCreated", "expFinal", "fulfilledAt",
@@ -10437,7 +10673,7 @@ function renderProdJsonReport(report, fileName = "") {
     ? `<div class="bg-red-50 border border-red-200 rounded-lg p-2 text-red-700 space-y-0.5">${report.fatalErrors.map(e => `<div>✖ ${esc(e)}</div>`).join("")}</div>`
     : "";
   const warnHtml = report.warnings.length
-    ? `<div class="bg-amber-50 border border-amber-200 rounded-lg p-2 text-amber-800 space-y-0.5">${report.warnings.map(w => `<div>⚠ ${esc(w)}</div>`).join("")}</div>`
+    ? `<div class="bg-amber-50 border border-amber-200 rounded-lg p-2 text-amber-800 space-y-0.5">${report.warnings.map(w => `<div><i class="fas fa-triangle-exclamation mr-1"></i>${esc(w)}</div>`).join("")}</div>`
     : `<div class="text-emerald-700 font-bold">✔ Toàn bộ cấu trúc cột, mã đơn và tên gói đều khớp hoàn toàn với schema Kho Thật!</div>`;
   const sampleHtml = report.pkgMismatchSamples.length
     ? `<div class="text-[10px] text-slate-500">Mẫu gói khác chuẩn: ${report.pkgMismatchSamples.map(s => `<code>${esc(s.id)}</code>: ${esc(s.pkg)}`).join(" | ")}</div>`
@@ -10494,7 +10730,7 @@ async function overwriteProdFromJson() {
   const legacyNote = pendingProdImportReport.legacyColsFound.length
     ? `\n• Cột thừa cũ (${pendingProdImportReport.legacyColsFound.join(", ")}) sẽ được Worker tự bỏ để giữ chuẩn 1 cột pkg.`
     : "";
-  if (!confirm(`⚠️ XÁC NHẬN GHI ĐÈ TOÀN BỘ KHO THẬT (ALL_ORDERS)?\n\n• Số lượng sẽ ghi đè: ${count} đơn hàng\n• Đánh giá schema: ${pendingProdImportReport.schemaLabel}${legacyNote}\n• Hệ thống sẽ tự bắn Backup Kho Thật sang Telegram trước khi xóa cũ & nạp mới.\n• Không đụng tới KV ALL_LINKS.\n\nBạn chắc chắn muốn thực hiện?`)) {
+  if (!confirm(`XÁC NHẬN GHI ĐÈ TOÀN BỘ KHO THẬT (ALL_ORDERS)?\n\n• Số lượng sẽ ghi đè: ${count} đơn hàng\n• Đánh giá schema: ${pendingProdImportReport.schemaLabel}${legacyNote}\n• Hệ thống sẽ tự bắn Backup Kho Thật sang Telegram trước khi xóa cũ & nạp mới.\n• Không đụng tới KV ALL_LINKS.\n\nBạn chắc chắn muốn thực hiện?`)) {
     return;
   }
   const btn = $("btnProdOverwriteJson");
@@ -10646,7 +10882,508 @@ async function testTelegramOrderAlert() {
 }
 window.testTelegramOrderAlert = testTelegramOrderAlert;
 
+// ==================== PRISM UI THEME ENGINE & SETTINGS (FlClash Hg v0.9.5-hg.6) ====================
+const PRISM_THEME_KEY = "vpn_admin_prism_theme_v1";
+const PRISM_DEFAULT_SEED = "#4F46E5";
+const PRISM_DEFAULT_COLORS = [
+  "#4F46E5",
+  "#007AFF",
+  "#CB30E0",
+  "#FF2D55",
+  "#FF383C",
+  "#FF8D28",
+  "#FFCC00",
+  "#34C759",
+  "#8E8E93"
+];
+const PRISM_FONT_OPTIONS = [
+  { id: "", label: "Mặc định (Plus Jakarta Sans)", stack: '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' },
+  { id: "system", label: "Hệ thống (System UI)", stack: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' },
+  { id: "rounded", label: "Bo tròn mềm (SF Pro Rounded / Sans)", stack: '"SF Pro Rounded", "Plus Jakarta Sans", ui-rounded, system-ui, sans-serif' },
+  { id: "mono", label: "Kỹ thuật (Monospace)", stack: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' }
+];
+const PRISM_DEFAULT_STATE = {
+  themeMode: "system",
+  pureBlack: false,
+  primaryColor: null,
+  primaryColors: [...PRISM_DEFAULT_COLORS],
+  colorStyle: "vivid",
+  liquidGlass: "none",
+  fontFamily: null,
+  textScale: { enable: false, scale: 1.0 },
+  floatingNavigationBar: true,
+  tabAnimation: "slide"
+};
+
+let prismPreviewTab = 0;
+let prismSheetMode = "grid";
+let prismSheetDraftHex = PRISM_DEFAULT_SEED;
+let prismSheetEditIndex = -1;
+
+function cloneDefaultPrismTheme() {
+  return {
+    ...PRISM_DEFAULT_STATE,
+    primaryColors: [...PRISM_DEFAULT_COLORS],
+    textScale: { ...PRISM_DEFAULT_STATE.textScale }
+  };
+}
+
+function loadPrismTheme() {
+  try {
+    const raw = localStorage.getItem(PRISM_THEME_KEY);
+    if (!raw) return cloneDefaultPrismTheme();
+    const p = JSON.parse(raw);
+    return {
+      themeMode: ["system", "light", "dark"].includes(p.themeMode) ? p.themeMode : "system",
+      pureBlack: !!p.pureBlack,
+      primaryColor: /^#[0-9a-f]{6}$/i.test(p.primaryColor || "") ? p.primaryColor.toUpperCase() : null,
+      primaryColors: Array.isArray(p.primaryColors) && p.primaryColors.length ? p.primaryColors.filter(c => /^#[0-9a-f]{6}$/i.test(c || "")) : [...PRISM_DEFAULT_COLORS],
+      colorStyle: ["vivid", "tinted", "soft", "monochrome"].includes(p.colorStyle) ? p.colorStyle : "vivid",
+      liquidGlass: ["none", "standard", "ultra"].includes(p.liquidGlass) ? p.liquidGlass : "none",
+      fontFamily: typeof p.fontFamily === "string" && p.fontFamily ? p.fontFamily : null,
+      textScale: {
+        enable: !!(p.textScale && p.textScale.enable),
+        scale: p.textScale && !isNaN(Number(p.textScale.scale)) ? Math.min(1.4, Math.max(0.8, Math.round(Number(p.textScale.scale) * 20) / 20)) : 1.0
+      },
+      floatingNavigationBar: p.floatingNavigationBar !== false,
+      tabAnimation: p.tabAnimation === "fade" ? "fade" : "slide"
+    };
+  } catch (_) {
+    return cloneDefaultPrismTheme();
+  }
+}
+
+function prismColorLuminance(hex) {
+  const m = String(hex || PRISM_DEFAULT_SEED).replace("#", "");
+  const n = parseInt(m.length === 3 ? m.split("").map(c => c + c).join("") : m, 16);
+  const r = ((n >> 16) & 255) / 255;
+  const g = ((n >> 8) & 255) / 255;
+  const b = (n & 255) / 255;
+  return 0.299 * r + 0.587 * g + 0.114 * b;
+}
+
+function getEffectivePrismBrightness(state) {
+  if (state.themeMode === "dark") return "dark";
+  if (state.themeMode === "light") return "light";
+  return typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function applyPrismTheme(state = loadPrismTheme()) {
+  if (typeof document === "undefined") return state;
+  const root = document.documentElement;
+  const eff = getEffectivePrismBrightness(state);
+  const seed = state.primaryColor || PRISM_DEFAULT_SEED;
+  const isMono = state.colorStyle === "monochrome";
+  const primary = isMono ? (eff === "dark" ? "#f5f5f7" : "#18181b") : seed;
+  const onPrimary = isMono ? (eff === "dark" ? "#111113" : "#ffffff") : (prismColorLuminance(primary) > 0.64 ? "#18181b" : "#ffffff");
+  const fontOpt = PRISM_FONT_OPTIONS.find(f => f.id === (state.fontFamily || "")) || PRISM_FONT_OPTIONS[0];
+  const scale = state.textScale && state.textScale.enable ? state.textScale.scale : 1.0;
+
+  root.setAttribute("data-prism-app", "admin");
+  root.setAttribute("data-prism-theme", eff);
+  root.setAttribute("data-prism-pure-black", eff === "dark" && state.pureBlack ? "true" : "false");
+  root.setAttribute("data-prism-style", state.colorStyle);
+  root.setAttribute("data-prism-glass", state.liquidGlass);
+  root.setAttribute("data-prism-nav", state.floatingNavigationBar ? "floating" : "docked");
+  root.setAttribute("data-prism-tab-anim", state.tabAnimation);
+  root.style.setProperty("--prism-seed", seed);
+  root.style.setProperty("--prism-primary", primary);
+  root.style.setProperty("--prism-on-primary", onPrimary);
+  root.style.setProperty("--prism-text-scale", String(scale));
+  root.style.setProperty("--prism-font-family", fontOpt.stack);
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute("content", eff === "dark" ? (state.pureBlack ? "#000000" : "#111113") : "#f8fafc");
+  return state;
+}
+
+function savePrismTheme(patch) {
+  const cur = loadPrismTheme();
+  const next = {
+    ...cur,
+    ...patch,
+    textScale: patch && patch.textScale ? { ...cur.textScale, ...patch.textScale } : cur.textScale
+  };
+  try {
+    localStorage.setItem(PRISM_THEME_KEY, JSON.stringify(next));
+  } catch (_) {}
+  applyPrismTheme(next);
+  renderPrismThemeSettings();
+  return next;
+}
+
+function updatePrismSetting(key, val) {
+  const next = savePrismTheme({ [key]: val });
+  if (key === "tabAnimation") {
+    prismPreviewTab = (prismPreviewTab + 1) % 4;
+    renderPrismThemeSettings();
+  }
+  return next;
+}
+
+function setPrismTextScaleEnabled(enabled) {
+  const cur = loadPrismTheme();
+  savePrismTheme({ textScale: { ...cur.textScale, enable: !!enabled } });
+}
+
+function setPrismTextScaleValue(val) {
+  const cur = loadPrismTheme();
+  const sc = Math.min(1.4, Math.max(0.8, Math.round(Number(val) * 20) / 20));
+  savePrismTheme({ textScale: { ...cur.textScale, enable: true, scale: sc } });
+}
+
+function resetPrismThemeColors() {
+  if (!confirm("Đặt lại màu chủ đề và phong cách màu về mặc định Prism UI?")) return;
+  savePrismTheme({ primaryColor: null, primaryColors: [...PRISM_DEFAULT_COLORS], colorStyle: "vivid" });
+  toast("Đã đặt lại màu chủ đề mặc định");
+}
+
+function resetPrismTextScale() {
+  savePrismTheme({ textScale: { enable: false, scale: 1.0 } });
+  toast("Đã đặt lại cỡ chữ mặc định");
+}
+
+function openPrismThemeQuick() {
+  go("t-settings");
+  switchSettingsTab("theme");
+}
+
+function isPrismColorCustomized(state) {
+  if (state.primaryColor !== null || state.colorStyle !== "vivid") return true;
+  if (state.primaryColors.length !== PRISM_DEFAULT_COLORS.length) return true;
+  return state.primaryColors.some((c, i) => c.toUpperCase() !== PRISM_DEFAULT_COLORS[i]);
+}
+
+function prismMiniThumb(opts) {
+  const { dark = false, pureBlack = false, split = false, floating = true, docked = false, glass = "none", primary = PRISM_DEFAULT_SEED, slideMark = false, fadeMark = false } = opts || {};
+  const bg = dark ? (pureBlack ? "#000000" : "#111113") : "#f8fafc";
+  const card = dark ? (pureBlack ? "#161618" : "#242427") : "#ffffff";
+  const barBg = glass !== "none" ? (dark ? "rgba(65,65,70,0.65)" : "rgba(255,255,255,0.78)") : (dark ? "#323236" : "#ffffff");
+  if (split) {
+    return `<div class="prism-thumb" style="background:#f8fafc">
+      <div style="position:absolute;inset:0;background:#111113;clip-path:polygon(70% 0,100% 0,100% 100%,30% 100%)"></div>
+      <div style="position:absolute;top:6px;left:6px;width:16px;height:6px;border-radius:3px;background:#ffffff"></div>
+      <div style="position:absolute;bottom:6px;right:6px;width:16px;height:6px;border-radius:3px;background:#242427"></div>
+    </div>`;
+  }
+  return `<div class="prism-thumb" style="background:${bg}">
+    <div style="position:absolute;top:5px;left:5px;right:5px;height:9px;border-radius:4px;background:${card};${slideMark ? "transform:translateX(-6px);opacity:0.85;" : ""}${fadeMark ? "opacity:0.55;" : ""}"></div>
+    <div style="position:absolute;top:17px;left:5px;width:24px;height:6px;border-radius:3px;background:${primary};opacity:0.85"></div>
+    ${docked ? `<div style="position:absolute;left:0;right:0;bottom:0;height:8px;background:${card};border-top:1px solid rgba(128,128,128,0.2)"></div>` : floating ? `<div style="position:absolute;left:7px;right:7px;bottom:4px;height:7px;border-radius:999px;background:${barBg};box-shadow:0 1px 4px rgba(0,0,0,0.2)"></div>` : ""}
+  </div>`;
+}
+
+function renderPrismThemeSettings() {
+  const root = $("prismThemeSettingsRoot");
+  if (!root) return;
+  const st = loadPrismTheme();
+  const eff = getEffectivePrismBrightness(st);
+  const seed = st.primaryColor || PRISM_DEFAULT_SEED;
+  const primary = st.colorStyle === "monochrome" ? (eff === "dark" ? "#f5f5f7" : "#18181b") : seed;
+  const onPrimary = st.colorStyle === "monochrome" ? (eff === "dark" ? "#111113" : "#ffffff") : (prismColorLuminance(primary) > 0.64 ? "#18181b" : "#ffffff");
+  const curFont = PRISM_FONT_OPTIONS.find(f => f.id === (st.fontFamily || "")) || PRISM_FONT_OPTIONS[0];
+  const scalePct = Math.round((st.textScale.enable ? st.textScale.scale : 1) * 100);
+  const checkMark = `<i class="fas fa-check text-sm" style="color:var(--prism-primary)" aria-hidden="true"></i>`;
+
+  const previewTabs = [
+    { label: "Đơn", kpi: "273", sub: "Thành công", rows: ["DHGYHBWOXBLO", "DHFYI5KK0Q7V"] },
+    { label: "Link", kpi: "48", sub: "Link Sub", rows: ["Liangxin · v1", "Kitty · v3"] },
+    { label: "K.Tra", kpi: "21", sub: "Bù link", rows: ["Chờ kiểm tra", "Auto Ready"] },
+    { label: "C.Đặt", kpi: "99%", sub: "Hệ thống", rows: ["Supabase OK", "Telegram OK"] }
+  ];
+  const curTab = previewTabs[prismPreviewTab % 4];
+  const pBg = eff === "dark" ? (st.pureBlack ? "#000000" : "#111113") : "#f8fafc";
+  const pCard = eff === "dark" ? (st.pureBlack ? "#161618" : "#242427") : "#ffffff";
+  const pBlock = eff === "dark" ? (st.pureBlack ? "#242427" : "#323236") : "#f1f5f9";
+  const pText = eff === "dark" ? "#f5f5f7" : "#0f172a";
+  const pMuted = eff === "dark" ? "#a1a1aa" : "#64748b";
+  const pDockGlass = st.liquidGlass !== "none" && st.floatingNavigationBar;
+  const pDockBg = pDockGlass ? (eff === "dark" ? "rgba(65,65,70,0.62)" : "rgba(255,255,255,0.78)") : (eff === "dark" ? "#242427" : "#ffffff");
+
+  root.innerHTML = `<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start"><div class="space-y-4 min-w-0">
+    <!-- 1. ThemeLivePreview (168px 9:17 Interactive Phone Mockup) -->
+    <div class="prism-card prism-no-scale flex flex-col items-center justify-center py-6 px-4 rounded-[28px]" style="background:var(--surface-card)">
+      <div class="prism-live-phone" style="background:${pBg};color:${pText}">
+        <div class="flex items-center justify-between px-1 text-[9px] font-black opacity-80">
+          <span>Admin</span>
+          <span style="color:${primary}">${esc(curTab.label)}</span>
+        </div>
+        <div class="flex-1 py-2 space-y-1.5 overflow-hidden ${st.tabAnimation === "fade" ? "prism-tab-enter-fade" : "prism-tab-enter-slide"}" key="${prismPreviewTab}">
+          <div class="rounded-2xl p-2" style="background:${pCard}">
+            <div class="text-[8px] font-bold" style="color:${pMuted}">${esc(curTab.sub)}</div>
+            <div class="text-base font-black leading-tight" style="color:${primary}">${esc(curTab.kpi)}</div>
+          </div>
+          ${curTab.rows.map(r => `<div class="rounded-xl px-2 py-1.5 text-[9px] font-bold flex items-center justify-between" style="background:${pCard}">
+            <span class="truncate">${esc(r)}</span>
+            <span class="w-2 h-2 rounded-full" style="background:${primary}"></span>
+          </div>`).join("")}
+          <div class="rounded-xl px-2 py-1.5 text-[8px] font-bold" style="background:${pBlock};color:${pMuted}">Surface: ${eff === "dark" ? (st.pureBlack ? "Pure Black" : "Dark") : "Light"} · ${esc(st.colorStyle)}</div>
+        </div>
+        <div style="${st.floatingNavigationBar ? "border-radius:9999px;padding:3px;" : "margin:0 -8px -8px;padding:4px 6px;border-top:1px solid rgba(128,128,128,0.16);"}background:${pDockBg};${pDockGlass ? "backdrop-filter:blur(10px) saturate(190%);" : ""}">
+          <div class="grid grid-cols-4 gap-0.5 text-[8px] font-extrabold">
+            ${previewTabs.map((t, idx) => `<button type="button" onclick="setPrismPreviewTab(${idx})" class="py-1 rounded-full transition" style="${idx === prismPreviewTab ? `background:${primary};color:${onPrimary}` : `color:${pMuted}`}">${esc(t.label)}</button>`).join("")}
+          </div>
+        </div>
+      </div>
+      <div class="text-[11px] font-bold mt-3" style="color:var(--on-surface-muted)">Bấm 4 tab trên mockup để xem trực tiếp hiệu ứng chuyển tab (${st.tabAnimation === "fade" ? "Mờ dần" : "Trượt"})</div>
+    </div>
+
+    <!-- 2. Chế độ giao diện (Theme Mode) -->
+    <div>
+      <div class="prism-section-header"><span><i class="fas fa-sun mr-1.5"></i>Chế độ giao diện</span></div>
+      <div class="prism-list-group">
+        ${[
+          ["system", "Tự động (Theo hệ thống)", prismMiniThumb({ split: true })],
+          ["light", "Sáng (Light Mode)", prismMiniThumb({ dark: false, primary })],
+          ["dark", "Tối (Dark Mode)", prismMiniThumb({ dark: true, primary })]
+        ].map(([k, lbl, th]) => `<button type="button" class="prism-list-row" onclick="updatePrismSetting('themeMode','${k}')">
+          <div class="flex items-center gap-3 min-w-0">${th}<span class="text-sm font-bold">${lbl}</span></div>
+          ${st.themeMode === k ? checkMark : ""}
+        </button>`).join("")}
+      </div>
+    </div>
+
+    <!-- 3. Chế độ đen thuần (Pure Black) -->
+    <div>
+      <div class="prism-section-header"><span><i class="fas fa-moon mr-1.5"></i>Chế độ đen thuần (OLED)</span></div>
+      <div class="prism-list-group">
+        ${[
+          [false, "Tiêu chuẩn (Nền tối #111113)", prismMiniThumb({ dark: true, pureBlack: false, primary })],
+          [true, "Đen thuần (Pure Black #000000)", prismMiniThumb({ dark: true, pureBlack: true, primary })]
+        ].map(([v, lbl, th]) => `<button type="button" class="prism-list-row" onclick="updatePrismSetting('pureBlack',${v})">
+          <div class="flex items-center gap-3 min-w-0">${th}<span class="text-sm font-bold">${lbl}</span></div>
+          ${st.pureBlack === v ? checkMark : ""}
+        </button>`).join("")}
+      </div>
+    </div>
+
+    <!-- 4. Màu chủ đề & Phong cách màu -->
+    <div>
+      <div class="prism-section-header">
+        <span><i class="fas fa-palette mr-1.5"></i>Màu chủ đề</span>
+        ${isPrismColorCustomized(st) ? `<button type="button" onclick="resetPrismThemeColors()" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold" style="background:var(--prism-primary-tint);color:var(--prism-primary)">Reset</button>` : ""}
+      </div>
+      <div class="space-y-2.5">
+        <div class="prism-swatch-grid">
+          <button type="button" class="prism-swatch-btn ${st.primaryColor === null ? "selected" : ""}" style="--swatch-color:${PRISM_DEFAULT_SEED}" onclick="updatePrismSetting('primaryColor',null)" title="Theo hệ thống (Tím mặc định)">
+            <span class="prism-swatch-dot" style="background:${PRISM_DEFAULT_SEED}"><i class="fas fa-eye-dropper text-[11px]"></i></span>
+          </button>
+          ${st.primaryColors.map((hex, i) => `<button type="button" class="prism-swatch-btn ${st.primaryColor === hex ? "selected" : ""}" style="--swatch-color:${hex}" onclick="updatePrismSetting('primaryColor','${hex}')" oncontextmenu="event.preventDefault();openPrismColorSheet(${i});" title="${hex} (Chuột phải để sửa)">
+            <span class="prism-swatch-dot" style="background:${hex}">${st.primaryColor === hex ? `<i class="fas fa-check text-[11px]" style="color:${prismColorLuminance(hex) > 0.64 ? "#18181b" : "#fff"}"></i>` : ""}</span>
+          </button>`).join("")}
+          <button type="button" class="prism-swatch-btn" onclick="openPrismColorSheet(-1)" title="Thêm màu tùy chỉnh">
+            <span class="prism-swatch-dot" style="background:var(--surface-inset);color:var(--on-surface)"><i class="fas fa-plus text-xs"></i></span>
+          </button>
+        </div>
+        <div class="prism-list-group">
+          ${[
+            ["vivid", "Vivid (Rực rỡ mặc định)"],
+            ["tinted", "Tinted (Ám sắc nhẹ theo màu chủ đề)"],
+            ["soft", "Soft (Dịu nhẹ)"],
+            ["monochrome", "Monochrome (Đen trắng tối giản)"]
+          ].map(([k, lbl]) => `<button type="button" class="prism-list-row" onclick="updatePrismSetting('colorStyle','${k}')">
+            <span class="text-sm font-bold">${lbl}</span>
+            ${st.colorStyle === k ? checkMark : ""}
+          </button>`).join("")}
+        </div>
+      </div>
+    </div>
+    </div><div class="space-y-4 min-w-0">
+
+    <!-- 5. Kiểu thanh điều hướng (Mobile Bottom Dock) -->
+    <div>
+      <div class="prism-section-header"><span><i class="fas fa-layer-group mr-1.5"></i>Kiểu thanh điều hướng (Mobile)</span></div>
+      <div class="prism-list-group">
+        ${[
+          [true, "Nổi (Floating Pill)", prismMiniThumb({ dark: eff === "dark", floating: true, glass: st.liquidGlass, primary })],
+          [false, "Cố định (Docked sát đáy)", prismMiniThumb({ dark: eff === "dark", docked: true, primary })]
+        ].map(([v, lbl, th]) => `<button type="button" class="prism-list-row" onclick="updatePrismSetting('floatingNavigationBar',${v})">
+          <div class="flex items-center gap-3 min-w-0">${th}<span class="text-sm font-bold">${lbl}</span></div>
+          ${st.floatingNavigationBar === v ? checkMark : ""}
+        </button>`).join("")}
+      </div>
+    </div>
+
+    <!-- 6. Hiệu ứng chuyển tab -->
+    <div>
+      <div class="prism-section-header"><span><i class="fas fa-wand-magic-sparkles mr-1.5"></i>Hiệu ứng chuyển tab</span></div>
+      <div class="prism-list-group">
+        ${[
+          ["slide", "Trượt (Slide 300ms)", prismMiniThumb({ dark: eff === "dark", slideMark: true, primary })],
+          ["fade", "Mờ dần (Fade 220ms)", prismMiniThumb({ dark: eff === "dark", fadeMark: true, primary })]
+        ].map(([k, lbl, th]) => `<button type="button" class="prism-list-row" onclick="updatePrismSetting('tabAnimation','${k}')">
+          <div class="flex items-center gap-3 min-w-0">${th}<span class="text-sm font-bold">${lbl}</span></div>
+          ${st.tabAnimation === k ? checkMark : ""}
+        </button>`).join("")}
+      </div>
+    </div>
+
+    <!-- 7. Liquid Glass -->
+    <div>
+      <div class="prism-section-header"><span><i class="fas fa-droplet mr-1.5"></i>Liquid Glass</span></div>
+      <div class="prism-list-group">
+        ${[
+          ["none", "Không", prismMiniThumb({ dark: eff === "dark", floating: true, glass: "none", primary })],
+          ["standard", "Tiêu chuẩn", prismMiniThumb({ dark: eff === "dark", floating: true, glass: "standard", primary })],
+          ["ultra", "Siêu mượt", prismMiniThumb({ dark: eff === "dark", floating: true, glass: "ultra", primary })]
+        ].map(([k, lbl, th]) => `<button type="button" class="prism-list-row" onclick="updatePrismSetting('liquidGlass','${k}')">
+          <div class="flex items-center gap-3 min-w-0">${th}<span class="text-sm font-bold">${lbl}</span></div>
+          ${st.liquidGlass === k ? checkMark : ""}
+        </button>`).join("")}
+      </div>
+    </div>
+
+    <!-- 8. Phông chữ -->
+    <div>
+      <div class="prism-section-header"><span><i class="fas fa-font mr-1.5"></i>Phông chữ</span></div>
+      <div class="prism-list-group">
+        ${PRISM_FONT_OPTIONS.map(f => `<button type="button" class="prism-list-row" onclick="updatePrismSetting('fontFamily',${f.id ? `'${f.id}'` : "null"})">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="w-9 h-9 rounded-xl flex items-center justify-center font-black text-sm shrink-0" style="background:var(--surface-inset);font-family:${f.stack}">Aa</span>
+            <span class="text-sm font-bold truncate" style="font-family:${f.stack}">${esc(f.label)}</span>
+          </div>
+          ${(st.fontFamily || "") === f.id ? checkMark : ""}
+        </button>`).join("")}
+      </div>
+    </div>
+
+    <!-- 9. Cỡ chữ (Text Scale 80% - 140%) -->
+    <div>
+      <div class="prism-section-header">
+        <span><i class="fas fa-text-height mr-1.5"></i>Cỡ chữ</span>
+        ${st.textScale.enable && st.textScale.scale !== 1 ? `<button type="button" onclick="resetPrismTextScale()" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold" style="background:var(--prism-primary-tint);color:var(--prism-primary)">Reset</button>` : ""}
+      </div>
+      <div class="prism-list-group p-4 space-y-3">
+        <div class="grid grid-cols-2 gap-1 p-1 rounded-2xl" style="background:var(--surface-block)">
+          <button type="button" onclick="setPrismTextScaleEnabled(false)" class="py-2 rounded-xl text-xs font-extrabold transition" style="${!st.textScale.enable ? `background:var(--prism-primary);color:var(--prism-on-primary)` : `color:var(--on-surface-muted)`}">Theo hệ thống</button>
+          <button type="button" onclick="setPrismTextScaleEnabled(true)" class="py-2 rounded-xl text-xs font-extrabold transition" style="${st.textScale.enable ? `background:var(--prism-primary);color:var(--prism-on-primary)` : `color:var(--on-surface-muted)`}">Tùy chỉnh</button>
+        </div>
+        <div class="flex items-center justify-between gap-3 p-3 rounded-2xl" style="background:var(--surface-block)">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="text-xl font-black" style="font-family:${esc(curFont.stack)}">Aa</span>
+            <span class="text-xs font-semibold truncate">VPN Trinh Hg Admin — ${scalePct}%</span>
+          </div>
+          <span class="px-2.5 py-1 rounded-full text-[11px] font-black tabular-nums shrink-0" style="background:var(--surface-inset)">${scalePct}%</span>
+        </div>
+        <div class="prism-no-scale flex items-center gap-3 px-1">
+          <span class="text-xs font-bold">A</span>
+          <input type="range" min="0.8" max="1.4" step="0.05" value="${st.textScale.enable ? st.textScale.scale : 1}" ${!st.textScale.enable ? "disabled" : ""} oninput="setPrismTextScaleValue(this.value)" class="flex-1 accent-[var(--prism-primary)] cursor-pointer disabled:opacity-40">
+          <span class="text-lg font-black">A</span>
+        </div>
+      </div>
+    </div>
+  </div></div>`;
+}
+
+function setPrismPreviewTab(idx) {
+  prismPreviewTab = idx;
+  renderPrismThemeSettings();
+}
+
+function hslToHex(h, s, l) {
+  s /= 100;
+  l /= 100;
+  const k = n => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return "#" + [0, 8, 4].map(n => Math.round(255 * f(n)).toString(16).padStart(2, "0")).join("").toUpperCase();
+}
+
+function renderPrismColorSheet() {
+  const body = $("prismColorSheetBody");
+  if (!body) return;
+  const hex = /^#[0-9a-f]{6}$/i.test(prismSheetDraftHex) ? prismSheetDraftHex.toUpperCase() : PRISM_DEFAULT_SEED;
+  const gridPalette = [
+    "#4F46E5", "#007AFF", "#5856D6", "#AF52DE", "#CB30E0", "#FF2D55",
+    "#FF383C", "#FF8D28", "#FFCC00", "#34C759", "#00C7BE", "#8E8E93"
+  ];
+  body.innerHTML = `
+    <div class="flex items-center justify-between">
+      <h3 class="text-base font-black">${prismSheetEditIndex >= 0 ? "Chỉnh sửa màu chủ đề" : "Thêm màu chủ đề"}</h3>
+      <button type="button" onclick="closeAdminModal('mPrismColorSheet')" class="w-8 h-8 rounded-full flex items-center justify-center" style="background:var(--surface-block)"><i class="fas fa-times text-xs"></i></button>
+    </div>
+    <div class="grid grid-cols-2 gap-3 p-3 rounded-2xl" style="background:var(--surface-block)">
+      <div class="rounded-xl p-2.5 text-center space-y-1.5" style="background:#f8fafc;color:#0f172a">
+        <div class="text-[10px] font-bold opacity-70">Light</div>
+        <div class="h-6 rounded-full mx-auto w-20 flex items-center justify-center text-[10px] font-black" style="background:${hex};color:${prismColorLuminance(hex) > 0.64 ? "#18181b" : "#fff"}">Button</div>
+      </div>
+      <div class="rounded-xl p-2.5 text-center space-y-1.5" style="background:#111113;color:#f5f5f7">
+        <div class="text-[10px] font-bold opacity-70">Dark</div>
+        <div class="h-6 rounded-full mx-auto w-20 flex items-center justify-center text-[10px] font-black" style="background:${hex};color:${prismColorLuminance(hex) > 0.64 ? "#18181b" : "#fff"}">Button</div>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <input type="color" value="${hex}" oninput="prismUpdateSheetHex(this.value)" class="w-11 h-10 rounded-xl cursor-pointer border-0 p-0">
+      <input id="prismHexInput" type="text" maxlength="7" value="${hex}" oninput="if(/^#[0-9a-f]{6}$/i.test(this.value.trim())) prismUpdateSheetHex(this.value.trim())" class="flex-1 p-2.5 font-mono text-xs font-black uppercase rounded-xl">
+    </div>
+    <div class="grid grid-cols-3 gap-1 p-1 rounded-2xl" style="background:var(--surface-block)">
+      ${[["grid", "Lưới màu"], ["spectrum", "Quang phổ"], ["sliders", "Thanh trượt"]].map(([m, lb]) => `<button type="button" onclick="prismSetColorSheetMode('${m}')" class="py-1.5 rounded-xl text-xs font-bold" style="${prismSheetMode === m ? `background:var(--prism-primary);color:var(--prism-on-primary)` : `color:var(--on-surface-muted)`}">${lb}</button>`).join("")}
+    </div>
+    ${prismSheetMode === "grid" ? `<div class="grid grid-cols-6 gap-2 py-1">${gridPalette.map(c => `<button type="button" onclick="prismUpdateSheetHex('${c}')" class="w-10 h-10 rounded-xl mx-auto" style="background:${c};outline:${c === hex ? "2px solid var(--prism-primary)" : "none"};outline-offset:2px"></button>`).join("")}</div>` : prismSheetMode === "spectrum" ? `<div class="grid grid-cols-8 gap-1 py-1">${Array.from({ length: 24 }, (_, idx) => { const c = hslToHex((idx % 8) * 45, 85, 38 + Math.floor(idx / 8) * 14); return `<button type="button" onclick="prismUpdateSheetHex('${c}')" class="h-8 rounded-lg" style="background:${c}"></button>`; }).join("")}</div>` : `<div class="space-y-2 text-xs">
+      <label class="block font-bold">Hue <input id="prismHueRange" type="range" min="0" max="355" value="210" oninput="prismUpdateFromHsl()" class="w-full"></label>
+      <label class="block font-bold">Saturation <input id="prismSatRange" type="range" min="20" max="100" value="90" oninput="prismUpdateFromHsl()" class="w-full"></label>
+      <label class="block font-bold">Lightness <input id="prismLitRange" type="range" min="30" max="70" value="50" oninput="prismUpdateFromHsl()" class="w-full"></label>
+    </div>`}
+    <div class="flex gap-2 pt-2">
+      ${prismSheetEditIndex >= 0 ? `<button type="button" onclick="deletePrismCustomColor(${prismSheetEditIndex})" class="px-4 py-2.5 rounded-xl text-xs font-bold text-white" style="background:var(--prism-destructive)">Xóa</button>` : ""}
+      <button type="button" onclick="savePrismCustomColor()" class="flex-1 py-2.5 rounded-xl text-xs font-black" style="background:var(--prism-primary);color:var(--prism-on-primary)">Áp dụng màu</button>
+    </div>
+  `;
+}
+
+function openPrismColorSheet(editIdx = -1) {
+  const st = loadPrismTheme();
+  prismSheetEditIndex = editIdx;
+  prismSheetDraftHex = editIdx >= 0 && st.primaryColors[editIdx] ? st.primaryColors[editIdx] : (st.primaryColor || PRISM_DEFAULT_SEED);
+  renderPrismColorSheet();
+  $("mPrismColorSheet")?.classList.remove("hidden");
+  pushAdminModalState("mPrismColorSheet");
+}
+
+function prismSetColorSheetMode(mode) {
+  prismSheetMode = mode;
+  renderPrismColorSheet();
+}
+
+function prismUpdateSheetHex(hex) {
+  prismSheetDraftHex = String(hex || PRISM_DEFAULT_SEED).toUpperCase();
+  renderPrismColorSheet();
+}
+
+function prismUpdateFromHsl() {
+  const h = Number($("prismHueRange")?.value || 210);
+  const s = Number($("prismSatRange")?.value || 90);
+  const l = Number($("prismLitRange")?.value || 50);
+  prismSheetDraftHex = hslToHex(h, s, l);
+  if ($("prismHexInput")) $("prismHexInput").value = prismSheetDraftHex;
+}
+
+function savePrismCustomColor() {
+  const hex = /^#[0-9a-f]{6}$/i.test(prismSheetDraftHex) ? prismSheetDraftHex.toUpperCase() : PRISM_DEFAULT_SEED;
+  const st = loadPrismTheme();
+  const list = [...st.primaryColors];
+  if (prismSheetEditIndex >= 0 && prismSheetEditIndex < list.length) {
+    list[prismSheetEditIndex] = hex;
+  } else if (!list.includes(hex)) {
+    list.push(hex);
+  }
+  closeAdminModal("mPrismColorSheet");
+  setTimeout(() => savePrismTheme({ primaryColors: list, primaryColor: hex }), 180);
+}
+
+function deletePrismCustomColor(idx) {
+  const st = loadPrismTheme();
+  if (st.primaryColors.length <= 1) return toast("Phải giữ lại ít nhất 1 màu trong bảng màu!", "warn");
+  const removed = st.primaryColors[idx];
+  const nextList = st.primaryColors.filter((_, i) => i !== idx);
+  closeAdminModal("mPrismColorSheet");
+  setTimeout(() => savePrismTheme({
+    primaryColors: nextList,
+    primaryColor: st.primaryColor === removed ? null : st.primaryColor
+  }), 180);
+}
+
 function bootAdmin() {
+  applyPrismTheme();
   if (TOKEN) startApp(false);
   else {
     buildTabs();
@@ -11286,7 +12023,7 @@ function renderExceptionsTab() {
                 <span class="font-bold text-xs text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-lg">${esc(tx.payment_method || "Ngân hàng")}</span>
                 ${statusBadge}
               </div>
-              <div class="text-[11px] text-slate-400 font-medium"><i class="far fa-clock mr-1"></i>${time}</div>
+              <div class="text-[11px] text-slate-400 font-medium"><i class="fas fa-clock mr-1"></i>${time}</div>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
@@ -11377,8 +12114,8 @@ window.rejectTxItem = rejectTxItem;
 
 // Expose all admin functions and state to window for HTML inline event handlers
 if (typeof window !== 'undefined') {
-  const _exposed = [['mcSetMobilePane', typeof mcSetMobilePane !== 'undefined' ? mcSetMobilePane : undefined], ['closeAdminModal', typeof closeAdminModal !== 'undefined' ? closeAdminModal : undefined], ['saveAllFuncSettings', typeof saveAllFuncSettings !== 'undefined' ? saveAllFuncSettings : undefined], ['renderGiftRulesAdmin', typeof renderGiftRulesAdmin !== 'undefined' ? renderGiftRulesAdmin : undefined], ['openAddGiftRuleModal', typeof openAddGiftRuleModal !== 'undefined' ? openAddGiftRuleModal : undefined], ['closeGiftRuleModal', typeof closeGiftRuleModal !== 'undefined' ? closeGiftRuleModal : undefined], ['saveGiftRuleModal', typeof saveGiftRuleModal !== 'undefined' ? saveGiftRuleModal : undefined], ['toggleGiftRuleStatus', typeof toggleGiftRuleStatus !== 'undefined' ? toggleGiftRuleStatus : undefined], ['deleteGiftRuleItem', typeof deleteGiftRuleItem !== 'undefined' ? deleteGiftRuleItem : undefined], ['updateGiftRulePkgCheckboxes', typeof updateGiftRulePkgCheckboxes !== 'undefined' ? updateGiftRulePkgCheckboxes : undefined], ['renderFlashSaleAdmin', typeof renderFlashSaleAdmin !== 'undefined' ? renderFlashSaleAdmin : undefined], ['saveFlashSaleConfig', typeof saveFlashSaleConfig !== 'undefined' ? saveFlashSaleConfig : undefined], ['renderCouponAdmin', typeof renderCouponAdmin !== 'undefined' ? renderCouponAdmin : undefined], ['toggleCouponStatus', typeof toggleCouponStatus !== 'undefined' ? toggleCouponStatus : undefined], ['deleteCouponItem', typeof deleteCouponItem !== 'undefined' ? deleteCouponItem : undefined], ['openAddCouponModal', typeof openAddCouponModal !== 'undefined' ? openAddCouponModal : undefined], ['closeCouponModal', typeof closeCouponModal !== 'undefined' ? closeCouponModal : undefined], ['saveCouponModal', typeof saveCouponModal !== 'undefined' ? saveCouponModal : undefined], ['saveRevRates', typeof saveRevRates !== 'undefined' ? saveRevRates : undefined], ['savePkgRates', typeof savePkgRates !== 'undefined' ? savePkgRates : undefined], ['syncRatesToPackages', typeof syncRatesToPackages !== 'undefined' ? syncRatesToPackages : undefined], ['syncPublicPackagesPayload', typeof syncPublicPackagesPayload !== 'undefined' ? syncPublicPackagesPayload : undefined], ['toggleCouponCheckoutInput', typeof toggleCouponCheckoutInput !== 'undefined' ? toggleCouponCheckoutInput : undefined], ['renderExceptionsTab', typeof renderExceptionsTab !== 'undefined' ? renderExceptionsTab : undefined], ['manualMatchTx', typeof manualMatchTx !== 'undefined' ? manualMatchTx : undefined], ['rejectTxItem', typeof rejectTxItem !== 'undefined' ? rejectTxItem : undefined], ['toast', typeof toast !== 'undefined' ? toast : undefined], ['autoGrow', typeof autoGrow !== 'undefined' ? autoGrow : undefined], ['parseAny', typeof parseAny !== 'undefined' ? parseAny : undefined], ['tickClocks', typeof tickClocks !== 'undefined' ? tickClocks : undefined], ['paintTimeUI', typeof paintTimeUI !== 'undefined' ? paintTimeUI : undefined], ['pickTz', typeof pickTz !== 'undefined' ? pickTz : undefined], ['applySim', typeof applySim !== 'undefined' ? applySim : undefined], ['clearSim', typeof clearSim !== 'undefined' ? clearSim : undefined], ['pkgOf', typeof pkgOf !== 'undefined' ? pkgOf : undefined], ['ordMonths', typeof ordMonths !== 'undefined' ? ordMonths : undefined], ['webLabel', typeof webLabel !== 'undefined' ? webLabel : undefined], ['getMe', typeof getMe !== 'undefined' ? getMe : undefined], ['linkBottom', typeof linkBottom !== 'undefined' ? linkBottom : undefined], ['api', typeof api !== 'undefined' ? api : undefined], ['toLogin', typeof toLogin !== 'undefined' ? toLogin : undefined], ['doLogin', typeof doLogin !== 'undefined' ? doLogin : undefined], ['doLogout', typeof doLogout !== 'undefined' ? doLogout : undefined], ['resetAndHardReload', typeof resetAndHardReload !== 'undefined' ? resetAndHardReload : undefined], ['healLinks', typeof healLinks !== 'undefined' ? healLinks : undefined], ['applyPoll', typeof applyPoll !== 'undefined' ? applyPoll : undefined], ['fetchAll', typeof fetchAll !== 'undefined' ? fetchAll : undefined], ['pollMain', typeof pollMain !== 'undefined' ? pollMain : undefined], ['switchPkgSubTab', typeof switchPkgSubTab !== 'undefined' ? switchPkgSubTab : undefined], ['buildTabs', typeof buildTabs !== 'undefined' ? buildTabs : undefined], ['go', typeof go !== 'undefined' ? go : undefined], ['switchOrdTab', typeof switchOrdTab !== 'undefined' ? switchOrdTab : undefined], ['ordCard', typeof ordCard !== 'undefined' ? ordCard : undefined], ['renderOrd', typeof renderOrd !== 'undefined' ? renderOrd : undefined], ['updateOrderTogglesUI', typeof updateOrderTogglesUI !== 'undefined' ? updateOrderTogglesUI : undefined], ['toggleLockFulfillBtn', typeof toggleLockFulfillBtn !== 'undefined' ? toggleLockFulfillBtn : undefined], ['toggleMailOnSaveBtn', typeof toggleMailOnSaveBtn !== 'undefined' ? toggleMailOnSaveBtn : undefined], ['toggleManualEditBtn', typeof toggleManualEditBtn !== 'undefined' ? toggleManualEditBtn : undefined], ['autoFillNickname', typeof autoFillNickname !== 'undefined' ? autoFillNickname : undefined], ['updMonths', typeof updMonths !== 'undefined' ? updMonths : undefined], ['updAmountUi', typeof updAmountUi !== 'undefined' ? updAmountUi : undefined], ['fillAmount', typeof fillAmount !== 'undefined' ? fillAmount : undefined], ['getOrderAnchorTs', typeof getOrderAnchorTs !== 'undefined' ? getOrderAnchorTs : undefined], ['autoFillDays', typeof autoFillDays !== 'undefined' ? autoFillDays : undefined], ['onPkgChange', typeof onPkgChange !== 'undefined' ? onPkgChange : undefined], ['onMethodChange', typeof onMethodChange !== 'undefined' ? onMethodChange : undefined], ['recalcExpFromDays', typeof recalcExpFromDays !== 'undefined' ? recalcExpFromDays : undefined], ['recalcDaysFromExp', typeof recalcDaysFromExp !== 'undefined' ? recalcDaysFromExp : undefined], ['togSF', typeof togSF !== 'undefined' ? togSF : undefined], ['syncUpg', typeof syncUpg !== 'undefined' ? syncUpg : undefined], ['readModal', typeof readModal !== 'undefined' ? readModal : undefined], ['openOrdModal', typeof openOrdModal !== 'undefined' ? openOrdModal : undefined], ['saveOrd', typeof saveOrd !== 'undefined' ? saveOrd : undefined], ['delOrd', typeof delOrd !== 'undefined' ? delOrd : undefined], ['getMissingOrders', typeof getMissingOrders !== 'undefined' ? getMissingOrders : undefined], ['updateCheckBadge', typeof updateCheckBadge !== 'undefined' ? updateCheckBadge : undefined], ['renderCheckTab', typeof renderCheckTab !== 'undefined' ? renderCheckTab : undefined], ['saveCheckManual', typeof saveCheckManual !== 'undefined' ? saveCheckManual : undefined], ['healSingleOrder', typeof healSingleOrder !== 'undefined' ? healSingleOrder : undefined], ['healAllMissingWithProgress', typeof healAllMissingWithProgress !== 'undefined' ? healAllMissingWithProgress : undefined], ['mailRender', typeof mailRender !== 'undefined' ? mailRender : undefined], ['orderVars', typeof orderVars !== 'undefined' ? orderVars : undefined], ['sendExpMail', typeof sendExpMail !== 'undefined' ? sendExpMail : undefined], ['sendZaloMail', typeof sendZaloMail !== 'undefined' ? sendZaloMail : undefined], ['getCentralRates', typeof getCentralRates !== 'undefined' ? getCentralRates : undefined], ['revList', typeof revList !== 'undefined' ? revList : undefined], ['costSum', typeof costSum !== 'undefined' ? costSum : undefined], ['monthTotals', typeof monthTotals !== 'undefined' ? monthTotals : undefined], ['renderRevenue', typeof renderRevenue !== 'undefined' ? renderRevenue : undefined], ['revOver', typeof revOver !== 'undefined' ? revOver : undefined], ['revPay', typeof revPay !== 'undefined' ? revPay : undefined], ['saveCentralRates', typeof saveCentralRates !== 'undefined' ? saveCentralRates : undefined], ['revPayDetail', typeof revPayDetail !== 'undefined' ? revPayDetail : undefined], ['revCost', typeof revCost !== 'undefined' ? revCost : undefined], ['addCost', typeof addCost !== 'undefined' ? addCost : undefined], ['delCost', typeof delCost !== 'undefined' ? delCost : undefined], ['tplToMc', typeof tplToMc !== 'undefined' ? tplToMc : undefined], ['mcSampleVars', typeof mcSampleVars !== 'undefined' ? mcSampleVars : undefined], ['mcRenderTabs', typeof mcRenderTabs !== 'undefined' ? mcRenderTabs : undefined], ['mcRenderPresetOptions', typeof mcRenderPresetOptions !== 'undefined' ? mcRenderPresetOptions : undefined], ['mcLoadPreset', typeof mcLoadPreset !== 'undefined' ? mcLoadPreset : undefined], ['mcSwitchTab', typeof mcSwitchTab !== 'undefined' ? mcSwitchTab : undefined], ['renderMailComposer', typeof renderMailComposer !== 'undefined' ? renderMailComposer : undefined], ['mcInsertVar', typeof mcInsertVar !== 'undefined' ? mcInsertVar : undefined], ['mcRenderEditor', typeof mcRenderEditor !== 'undefined' ? mcRenderEditor : undefined], ['mcPreview', typeof mcPreview !== 'undefined' ? mcPreview : undefined], ['mcSet', typeof mcSet !== 'undefined' ? mcSet : undefined], ['mcAdd', typeof mcAdd !== 'undefined' ? mcAdd : undefined], ['mcMove', typeof mcMove !== 'undefined' ? mcMove : undefined], ['mcDel', typeof mcDel !== 'undefined' ? mcDel : undefined], ['mcPickColor', typeof mcPickColor !== 'undefined' ? mcPickColor : undefined], ['mcColorInput', typeof mcColorInput !== 'undefined' ? mcColorInput : undefined], ['mcGrad', typeof mcGrad !== 'undefined' ? mcGrad : undefined], ['mcSaveTemplate', typeof mcSaveTemplate !== 'undefined' ? mcSaveTemplate : undefined], ['mcExtraAction', typeof mcExtraAction !== 'undefined' ? mcExtraAction : undefined], ['mcScan', typeof mcScan !== 'undefined' ? mcScan : undefined], ['mcRenderRecs', typeof mcRenderRecs !== 'undefined' ? mcRenderRecs : undefined], ['mcSend', typeof mcSend !== 'undefined' ? mcSend : undefined], ['dataPriceLabel', typeof dataPriceLabel !== 'undefined' ? dataPriceLabel : undefined], ['renderDataRequests', typeof renderDataRequests !== 'undefined' ? renderDataRequests : undefined], ['sendDataReport', typeof sendDataReport !== 'undefined' ? sendDataReport : undefined], ['delDataRequest', typeof delDataRequest !== 'undefined' ? delDataRequest : undefined], ['clearDataRequests', typeof clearDataRequests !== 'undefined' ? clearDataRequests : undefined], ['toggleDataRequestSeen', typeof toggleDataRequestSeen !== 'undefined' ? toggleDataRequestSeen : undefined], ['markAllDataRequestsSeen', typeof markAllDataRequestsSeen !== 'undefined' ? markAllDataRequestsSeen : undefined], ['switchTxTab', typeof switchTxTab !== 'undefined' ? switchTxTab : undefined], ['mergeTx', typeof mergeTx !== 'undefined' ? mergeTx : undefined], ['loadTx', typeof loadTx !== 'undefined' ? loadTx : undefined], ['deleteTx', typeof deleteTx !== 'undefined' ? deleteTx : undefined], ['renderTransactions', typeof renderTransactions !== 'undefined' ? renderTransactions : undefined], ['approveTransaction', typeof approveTransaction !== 'undefined' ? approveTransaction : undefined], ['detectProvider', typeof detectProvider !== 'undefined' ? detectProvider : undefined], ['buildMasked', typeof buildMasked !== 'undefined' ? buildMasked : undefined], ['openRootEditModal', typeof openRootEditModal !== 'undefined' ? openRootEditModal : undefined], ['toggleClusterSpecs', typeof toggleClusterSpecs !== 'undefined' ? toggleClusterSpecs : undefined], ['renderLinks', typeof renderLinks !== 'undefined' ? renderLinks : undefined], ['saveRootEdit', typeof saveRootEdit !== 'undefined' ? saveRootEdit : undefined], ['createLink', typeof createLink !== 'undefined' ? createLink : undefined], ['openLnkModal', typeof openLnkModal !== 'undefined' ? openLnkModal : undefined], ['saveLnkEdit', typeof saveLnkEdit !== 'undefined' ? saveLnkEdit : undefined], ['toggleLock', typeof toggleLock !== 'undefined' ? toggleLock : undefined], ['delLink', typeof delLink !== 'undefined' ? delLink : undefined], ['sortAllLinks', typeof sortAllLinks !== 'undefined' ? sortAllLinks : undefined], ['triggerGitHub', typeof triggerGitHub !== 'undefined' ? triggerGitHub : undefined], ['runGC', typeof runGC !== 'undefined' ? runGC : undefined], ['rebuildAllMAP', typeof rebuildAllMAP !== 'undefined' ? rebuildAllMAP : undefined], ['getDefaultAdminPkgs', typeof getDefaultAdminPkgs !== 'undefined' ? getDefaultAdminPkgs : undefined], ['hydrateTopNoticeForm', typeof hydrateTopNoticeForm !== 'undefined' ? hydrateTopNoticeForm : undefined], ['renderTopNoticeAdminPreview', typeof renderTopNoticeAdminPreview !== 'undefined' ? renderTopNoticeAdminPreview : undefined], ['onTopNoticeToggle', typeof onTopNoticeToggle !== 'undefined' ? onTopNoticeToggle : undefined], ['saveTopNotice', typeof saveTopNotice !== 'undefined' ? saveTopNotice : undefined], ['loadAdminPkgs', typeof loadAdminPkgs !== 'undefined' ? loadAdminPkgs : undefined], ['toggleHidePkg', typeof toggleHidePkg !== 'undefined' ? toggleHidePkg : undefined], ['renderPkgAdmin', typeof renderPkgAdmin !== 'undefined' ? renderPkgAdmin : undefined], ['addPkgFeature', typeof addPkgFeature !== 'undefined' ? addPkgFeature : undefined], ['updatePkgFeature', typeof updatePkgFeature !== 'undefined' ? updatePkgFeature : undefined], ['delPkgFeature', typeof delPkgFeature !== 'undefined' ? delPkgFeature : undefined], ['toggleLifetimePkg', typeof toggleLifetimePkg !== 'undefined' ? toggleLifetimePkg : undefined], ['togglePkgCat', typeof togglePkgCat !== 'undefined' ? togglePkgCat : undefined], ['addNewCustomPkg', typeof addNewCustomPkg !== 'undefined' ? addNewCustomPkg : undefined], ['delPkg', typeof delPkg !== 'undefined' ? delPkg : undefined], ['saveAllPkgs', typeof saveAllPkgs !== 'undefined' ? saveAllPkgs : undefined], ['relinkScanRun', typeof relinkScanRun !== 'undefined' ? relinkScanRun : undefined], ['relinkMapRun', typeof relinkMapRun !== 'undefined' ? relinkMapRun : undefined], ['relinkApply', typeof relinkApply !== 'undefined' ? relinkApply : undefined], ['switchDeadSubTab', typeof switchDeadSubTab !== 'undefined' ? switchDeadSubTab : undefined], ['renderDead', typeof renderDead !== 'undefined' ? renderDead : undefined], ['renderDeadSources', typeof renderDeadSources !== 'undefined' ? renderDeadSources : undefined], ['hardDeleteSource', typeof hardDeleteSource !== 'undefined' ? hardDeleteSource : undefined], ['cleanUnusedSources', typeof cleanUnusedSources !== 'undefined' ? cleanUnusedSources : undefined], ['restoreLink', typeof restoreLink !== 'undefined' ? restoreLink : undefined], ['clearDeadLinks', typeof clearDeadLinks !== 'undefined' ? clearDeadLinks : undefined], ['cmsEnsureTabs', typeof cmsEnsureTabs !== 'undefined' ? cmsEnsureTabs : undefined], ['ensureArts', typeof ensureArts !== 'undefined' ? ensureArts : undefined], ['initGuides', typeof initGuides !== 'undefined' ? initGuides : undefined], ['renderGuideAll', typeof renderGuideAll !== 'undefined' ? renderGuideAll : undefined], ['copyArtDeepLink', typeof copyArtDeepLink !== 'undefined' ? copyArtDeepLink : undefined], ['getEditorHtml', typeof getEditorHtml !== 'undefined' ? getEditorHtml : undefined], ['commitCms', typeof commitCms !== 'undefined' ? commitCms : undefined], ['setCms', typeof setCms !== 'undefined' ? setCms : undefined], ['openArt', typeof openArt !== 'undefined' ? openArt : undefined], ['artAdd', typeof artAdd !== 'undefined' ? artAdd : undefined], ['artDel', typeof artDel !== 'undefined' ? artDel : undefined], ['renderArtList', typeof renderArtList !== 'undefined' ? renderArtList : undefined], ['renderCmsTabBtns', typeof renderCmsTabBtns !== 'undefined' ? renderCmsTabBtns : undefined], ['setupSortableCmsTabs', typeof setupSortableCmsTabs !== 'undefined' ? setupSortableCmsTabs : undefined], ['renderCmsTabEdit', typeof renderCmsTabEdit !== 'undefined' ? renderCmsTabEdit : undefined], ['cmsTabSet', typeof cmsTabSet !== 'undefined' ? cmsTabSet : undefined], ['cmsAddTab', typeof cmsAddTab !== 'undefined' ? cmsAddTab : undefined], ['cmsDelTab', typeof cmsDelTab !== 'undefined' ? cmsDelTab : undefined], ['bStyle', typeof bStyle !== 'undefined' ? bStyle : undefined], ['guideScroll', typeof guideScroll !== 'undefined' ? guideScroll : undefined], ['openLightbox', typeof openLightbox !== 'undefined' ? openLightbox : undefined], ['cmsGoto', typeof cmsGoto !== 'undefined' ? cmsGoto : undefined], ['cmsGotoArt', typeof cmsGotoArt !== 'undefined' ? cmsGotoArt : undefined], ['buildRichArticleView', typeof buildRichArticleView !== 'undefined' ? buildRichArticleView : undefined], ['scrollToHeadingText', typeof scrollToHeadingText !== 'undefined' ? scrollToHeadingText : undefined], ['cmsPrev', typeof cmsPrev !== 'undefined' ? cmsPrev : undefined], ['addArtFaqRow', typeof addArtFaqRow !== 'undefined' ? addArtFaqRow : undefined], ['delArtFaqRow', typeof delArtFaqRow !== 'undefined' ? delArtFaqRow : undefined], ['renderArtFaqsUI', typeof renderArtFaqsUI !== 'undefined' ? renderArtFaqsUI : undefined], ['toggleRelatedArtPick', typeof toggleRelatedArtPick !== 'undefined' ? toggleRelatedArtPick : undefined], ['renderCmsEditor', typeof renderCmsEditor !== 'undefined' ? renderCmsEditor : undefined], ['saveCms', typeof saveCms !== 'undefined' ? saveCms : undefined], ['closeCmsEditor', typeof closeCmsEditor !== 'undefined' ? closeCmsEditor : undefined], ['openCmsEditorForArt', typeof openCmsEditorForArt !== 'undefined' ? openCmsEditorForArt : undefined], ['addArticleToCategory', typeof addArticleToCategory !== 'undefined' ? addArticleToCategory : undefined], ['renderGuideCategoriesTree', typeof renderGuideCategoriesTree !== 'undefined' ? renderGuideCategoriesTree : undefined], ['switchCheckSubTab', typeof switchCheckSubTab !== 'undefined' ? switchCheckSubTab : undefined], ['switchSettingsTab', typeof switchSettingsTab !== 'undefined' ? switchSettingsTab : undefined], ['showCronLog', typeof showCronLog !== 'undefined' ? showCronLog : undefined], ['renderRouteRows', typeof renderRouteRows !== 'undefined' ? renderRouteRows : undefined], ['saveRouting', typeof saveRouting !== 'undefined' ? saveRouting : undefined], ['checkBlurValidity', typeof checkBlurValidity !== 'undefined' ? checkBlurValidity : undefined], ['renderBlurRows', typeof renderBlurRows !== 'undefined' ? renderBlurRows : undefined], ['renderVerifyRows', typeof renderVerifyRows !== 'undefined' ? renderVerifyRows : undefined], ['saveBlur', typeof saveBlur !== 'undefined' ? saveBlur : undefined], ['saveVerifyConfig', typeof saveVerifyConfig !== 'undefined' ? saveVerifyConfig : undefined], ['renderDockRows', typeof renderDockRows !== 'undefined' ? renderDockRows : undefined], ['dockPv', typeof dockPv !== 'undefined' ? dockPv : undefined], ['readDockRows', typeof readDockRows !== 'undefined' ? readDockRows : undefined], ['addDockIcon', typeof addDockIcon !== 'undefined' ? addDockIcon : undefined], ['removeDockIcon', typeof removeDockIcon !== 'undefined' ? removeDockIcon : undefined], ['saveDock', typeof saveDock !== 'undefined' ? saveDock : undefined], ['loadAdminFaqs', typeof loadAdminFaqs !== 'undefined' ? loadAdminFaqs : undefined], ['renderFaqAdmin', typeof renderFaqAdmin !== 'undefined' ? renderFaqAdmin : undefined], ['addNewFaq', typeof addNewFaq !== 'undefined' ? addNewFaq : undefined], ['delFaq', typeof delFaq !== 'undefined' ? delFaq : undefined], ['moveFaq', typeof moveFaq !== 'undefined' ? moveFaq : undefined], ['saveFaqs', typeof saveFaqs !== 'undefined' ? saveFaqs : undefined], ['switchFaqSubTab', typeof switchFaqSubTab !== 'undefined' ? switchFaqSubTab : undefined], ['normRouteInput', typeof normRouteInput !== 'undefined' ? normRouteInput : undefined], ['loadRoutesConfigUI', typeof loadRoutesConfigUI !== 'undefined' ? loadRoutesConfigUI : undefined], ['saveRoutesConfig', typeof saveRoutesConfig !== 'undefined' ? saveRoutesConfig : undefined], ['ftColsFromDb', typeof ftColsFromDb !== 'undefined' ? ftColsFromDb : undefined], ['renderFtCols', typeof renderFtCols !== 'undefined' ? renderFtCols : undefined], ['ftAddCol', typeof ftAddCol !== 'undefined' ? ftAddCol : undefined], ['ftDelCol', typeof ftDelCol !== 'undefined' ? ftDelCol : undefined], ['ftAddLink', typeof ftAddLink !== 'undefined' ? ftAddLink : undefined], ['ftDelLink', typeof ftDelLink !== 'undefined' ? ftDelLink : undefined], ['loadFooterConfigUI', typeof loadFooterConfigUI !== 'undefined' ? loadFooterConfigUI : undefined], ['saveFooterConfig', typeof saveFooterConfig !== 'undefined' ? saveFooterConfig : undefined], ['saveQrExpireSeconds', typeof saveQrExpireSeconds !== 'undefined' ? saveQrExpireSeconds : undefined], ['switchWebAdminTab', typeof switchWebAdminTab !== 'undefined' ? switchWebAdminTab : undefined], ['loadWebAdminUI', typeof loadWebAdminUI !== 'undefined' ? loadWebAdminUI : undefined], ['loadSettingsUI', typeof loadSettingsUI !== 'undefined' ? loadSettingsUI : undefined], ['saveEmailPerm', typeof saveEmailPerm !== 'undefined' ? saveEmailPerm : undefined], ['initAdminNotifyUI', typeof initAdminNotifyUI !== 'undefined' ? initAdminNotifyUI : undefined], ['updateAdminNotifyStatusUI', typeof updateAdminNotifyStatusUI !== 'undefined' ? updateAdminNotifyStatusUI : undefined], ['saveAdminNotifyPerm', typeof saveAdminNotifyPerm !== 'undefined' ? saveAdminNotifyPerm : undefined], ['saveCronCfg', typeof saveCronCfg !== 'undefined' ? saveCronCfg : undefined], ['runCronNow', typeof runCronNow !== 'undefined' ? runCronNow : undefined], ['loadStatus', typeof loadStatus !== 'undefined' ? loadStatus : undefined], ['qBar', typeof qBar !== 'undefined' ? qBar : undefined], ['mailProvCard', typeof mailProvCard !== 'undefined' ? mailProvCard : undefined], ['selectMailProvider', typeof selectMailProvider !== 'undefined' ? selectMailProvider : undefined], ['saveMailProvider', typeof saveMailProvider !== 'undefined' ? saveMailProvider : undefined], ['renderMailProvCards', typeof renderMailProvCards !== 'undefined' ? renderMailProvCards : undefined], ['loadQuota', typeof loadQuota !== 'undefined' ? loadQuota : undefined], ['loadLogs', typeof loadLogs !== 'undefined' ? loadLogs : undefined], ['renderLogs', typeof renderLogs !== 'undefined' ? renderLogs : undefined], ['renderDev', typeof renderDev !== 'undefined' ? renderDev : undefined], ['delDev', typeof delDev !== 'undefined' ? delDev : undefined], ['migrateDates', typeof migrateDates !== 'undefined' ? migrateDates : undefined], ['migratePkg', typeof migratePkg !== 'undefined' ? migratePkg : undefined], ['loadFulfillmentConfig', typeof loadFulfillmentConfig !== 'undefined' ? loadFulfillmentConfig : undefined], ['renderFulfillmentUI', typeof renderFulfillmentUI !== 'undefined' ? renderFulfillmentUI : undefined], ['selectFailoverPolicy', typeof selectFailoverPolicy !== 'undefined' ? selectFailoverPolicy : undefined], ['updateFailoverPolicyUI', typeof updateFailoverPolicyUI !== 'undefined' ? updateFailoverPolicyUI : undefined], ['saveFulfillmentMapping', typeof saveFulfillmentMapping !== 'undefined' ? saveFulfillmentMapping : undefined], ['saveFailoverPolicy', typeof saveFailoverPolicy !== 'undefined' ? saveFailoverPolicy : undefined], ['startApp', typeof startApp !== 'undefined' ? startApp : undefined], ['restoreAdminScroll', typeof restoreAdminScroll !== 'undefined' ? restoreAdminScroll : undefined], ['updateTestModeUI', typeof updateTestModeUI !== 'undefined' ? updateTestModeUI : undefined], ['testPingProd', typeof testPingProd !== 'undefined' ? testPingProd : undefined], ['testTelegramBot', typeof testTelegramBot !== 'undefined' ? testTelegramBot : undefined], ['triggerTelegramKvBackupNow', typeof triggerTelegramKvBackupNow !== 'undefined' ? triggerTelegramKvBackupNow : undefined], ['resetTelegramStt', typeof resetTelegramStt !== 'undefined' ? resetTelegramStt : undefined], ['triggerTelegramBackupNow', typeof triggerTelegramBackupNow !== 'undefined' ? triggerTelegramBackupNow : undefined], ['SITE_KEY', typeof SITE_KEY !== 'undefined' ? SITE_KEY : undefined], ['API', typeof API !== 'undefined' ? API : undefined], ['PDS', typeof PDS !== 'undefined' ? PDS : undefined], ['PD', typeof PD !== 'undefined' ? PD : undefined], ['GH_REPO', typeof GH_REPO !== 'undefined' ? GH_REPO : undefined], ['PKG_LIST', typeof PKG_LIST !== 'undefined' ? PKG_LIST : undefined], ['TABS', typeof TABS !== 'undefined' ? TABS : undefined], ['PKG_DB', typeof PKG_DB !== 'undefined' ? PKG_DB : undefined], ['$', typeof $ !== 'undefined' ? $ : undefined], ['arr', typeof arr !== 'undefined' ? arr : undefined], ['esc', typeof esc !== 'undefined' ? esc : undefined], ['q', typeof q !== 'undefined' ? q : undefined], ['cm', typeof closeAdminModal !== 'undefined' ? closeAdminModal : undefined], ['genId', typeof genId !== 'undefined' ? genId : undefined], ['genHex', typeof genHex !== 'undefined' ? genHex : undefined], ['normId', typeof normId !== 'undefined' ? normId : undefined], ['isLife', typeof isLife !== 'undefined' ? isLife : undefined], ['normSt', typeof normSt !== 'undefined' ? normSt : undefined], ['getT', typeof getT !== 'undefined' ? getT : undefined], ['trimNum', typeof trimNum !== 'undefined' ? trimNum : undefined], ['VND_SEP', typeof VND_SEP !== 'undefined' ? VND_SEP : undefined], ['fmtVnd', typeof fmtVnd !== 'undefined' ? fmtVnd : undefined], ['Toast', typeof Toast !== 'undefined' ? Toast : undefined], ['cp', typeof cp !== 'undefined' ? cp : undefined], ['sleep', typeof sleep !== 'undefined' ? sleep : undefined], ['off', typeof off !== 'undefined' ? off : undefined], ['TZN', typeof TZN !== 'undefined' ? TZN : undefined], ['nowMs', typeof nowMs !== 'undefined' ? nowMs : undefined], ['fmtBank', typeof fmtBank !== 'undefined' ? fmtBank : undefined], ['oTs', typeof oTs !== 'undefined' ? oTs : undefined], ['dmyOf', typeof dmyOf !== 'undefined' ? dmyOf : undefined], ['parseDmy', typeof parseDmy !== 'undefined' ? parseDmy : undefined], ['expEnd', typeof expEnd !== 'undefined' ? expEnd : undefined], ['monthInfo', typeof monthInfo !== 'undefined' ? monthInfo : undefined], ['fmtFull', typeof fmtFull !== 'undefined' ? fmtFull : undefined], ['OLD_BY_DATA', typeof OLD_BY_DATA !== 'undefined' ? OLD_BY_DATA : undefined], ['pkgLabel', typeof pkgLabel !== 'undefined' ? pkgLabel : undefined], ['fmtMonths', typeof fmtMonths !== 'undefined' ? fmtMonths : undefined], ['myWebIndex', typeof myWebIndex !== 'undefined' ? myWebIndex : undefined], ['payOf', typeof payOf !== 'undefined' ? payOf : undefined], ['TOKEN', typeof TOKEN !== 'undefined' ? TOKEN : undefined], ['myDev', typeof myDev !== 'undefined' ? myDev : undefined], ['aj', typeof aj !== 'undefined' ? aj : undefined], ['logEvent', typeof logEvent !== 'undefined' ? logEvent : undefined], ['ordersDb', typeof ordersDb !== 'undefined' ? ordersDb : undefined], ['curOrdTab', typeof curOrdTab !== 'undefined' ? curOrdTab : undefined], ['isMailMaster', typeof isMailMaster !== 'undefined' ? isMailMaster : undefined], ['expLocked', typeof expLocked !== 'undefined' ? expLocked : undefined], ['lockFulfillOn', typeof lockFulfillOn !== 'undefined' ? lockFulfillOn : undefined], ['mailOnSaveOn', typeof mailOnSaveOn !== 'undefined' ? mailOnSaveOn : undefined], ['manualEditOn', typeof manualEditOn !== 'undefined' ? manualEditOn : undefined], ['tombGet', typeof tombGet !== 'undefined' ? tombGet : undefined], ['tombSet', typeof tombSet !== 'undefined' ? tombSet : undefined], ['addTomb', typeof addTomb !== 'undefined' ? addTomb : undefined], ['rmTomb', typeof rmTomb !== 'undefined' ? rmTomb : undefined], ['isDeleted', typeof isDeleted !== 'undefined' ? isDeleted : undefined], ['isLockedPoolUrl', typeof isLockedPoolUrl !== 'undefined' ? isLockedPoolUrl : undefined], ['ordAmountTxt', typeof ordAmountTxt !== 'undefined' ? ordAmountTxt : undefined], ['curUpg', typeof curUpg !== 'undefined' ? curUpg : undefined], ['healAllMissing', typeof healAllMissing !== 'undefined' ? healAllMissing : undefined], ['htmlEscape', typeof htmlEscape !== 'undefined' ? htmlEscape : undefined], ['sendMailClient', typeof sendMailClient !== 'undefined' ? sendMailClient : undefined], ['mailGrad', typeof mailGrad !== 'undefined' ? mailGrad : undefined], ['mailShell', typeof mailShell !== 'undefined' ? mailShell : undefined], ['mailIdBox', typeof mailIdBox !== 'undefined' ? mailIdBox : undefined], ['mailPortal', typeof mailPortal !== 'undefined' ? mailPortal : undefined], ['mailBtn', typeof mailBtn !== 'undefined' ? mailBtn : undefined], ['mailSupport', typeof mailSupport !== 'undefined' ? mailSupport : undefined], ['TPL_THEME', typeof TPL_THEME !== 'undefined' ? TPL_THEME : undefined], ['P0', typeof P0 !== 'undefined' ? P0 : undefined], ['SYS_TPL', typeof SYS_TPL !== 'undefined' ? SYS_TPL : undefined], ['getTpl', typeof getTpl !== 'undefined' ? getTpl : undefined], ['subjVars', typeof subjVars !== 'undefined' ? subjVars : undefined], ['mailKeyOf', typeof mailKeyOf !== 'undefined' ? mailKeyOf : undefined], ['mailSuccess', typeof mailSuccess !== 'undefined' ? mailSuccess : undefined], ['mailFailed', typeof mailFailed !== 'undefined' ? mailFailed : undefined], ['mailExp', typeof mailExp !== 'undefined' ? mailExp : undefined], ['mailZalo', typeof mailZalo !== 'undefined' ? mailZalo : undefined], ['dataVars', typeof dataVars !== 'undefined' ? dataVars : undefined], ['mailData', typeof mailData !== 'undefined' ? mailData : undefined], ['revTab', typeof revTab !== 'undefined' ? revTab : undefined], ['REV_TABS', typeof REV_TABS !== 'undefined' ? REV_TABS : undefined], ['setRevTab', typeof setRevTab !== 'undefined' ? setRevTab : undefined], ['setRevPayView', typeof setRevPayView !== 'undefined' ? setRevPayView : undefined], ['setRevMonth', typeof setRevMonth !== 'undefined' ? setRevMonth : undefined], ['mcToHtml', typeof mcToHtml !== 'undefined' ? mcToHtml : undefined], ['addFaqRow', typeof addFaqRow !== 'undefined' ? addFaqRow : undefined], ['saveFaqAdmin', typeof saveFaqAdmin !== 'undefined' ? saveFaqAdmin : undefined], ['addFooterColumn', typeof addFooterColumn !== 'undefined' ? addFooterColumn : undefined], ['ftAddCol', typeof ftAddCol !== 'undefined' ? ftAddCol : undefined], ['ftDelCol', typeof ftDelCol !== 'undefined' ? ftDelCol : undefined], ['ftAddLink', typeof ftAddLink !== 'undefined' ? ftAddLink : undefined], ['ftDelLink', typeof ftDelLink !== 'undefined' ? ftDelLink : undefined], ['customCmsImageHandler', typeof customCmsImageHandler !== 'undefined' ? customCmsImageHandler : undefined], ['customCmsVideoHandler', typeof customCmsVideoHandler !== 'undefined' ? customCmsVideoHandler : undefined], ['recordAdminNav', typeof recordAdminNav !== 'undefined' ? recordAdminNav : undefined], ['closeCmsEditor', typeof closeCmsEditor !== 'undefined' ? closeCmsEditor : undefined], ['cnyRate', typeof cnyRate !== 'undefined' ? cnyRate : undefined], ['curVal', typeof curVal !== 'undefined' ? curVal : undefined], ['shortN', typeof shortN !== 'undefined' ? shortN : undefined], ['monthLbl', typeof monthLbl !== 'undefined' ? monthLbl : undefined], ['kpi', typeof kpi !== 'undefined' ? kpi : undefined], ['box', typeof box !== 'undefined' ? box : undefined], ['chartRevStacked', typeof chartRevStacked !== 'undefined' ? chartRevStacked : undefined], ['PAYLBL', typeof PAYLBL !== 'undefined' ? PAYLBL : undefined], ['MC_COLORS', typeof MC_COLORS !== 'undefined' ? MC_COLORS : undefined], ['MC_BT', typeof MC_BT !== 'undefined' ? MC_BT : undefined], ['MC_VARS_BASE', typeof MC_VARS_BASE !== 'undefined' ? MC_VARS_BASE : undefined], ['MC_VARS_SYS', typeof MC_VARS_SYS !== 'undefined' ? MC_VARS_SYS : undefined], ['MC_SYS_KEYS', typeof MC_SYS_KEYS !== 'undefined' ? MC_SYS_KEYS : undefined], ['MC_SYS_NAMES', typeof MC_SYS_NAMES !== 'undefined' ? MC_SYS_NAMES : undefined], ['MC_PRESETS', typeof MC_PRESETS !== 'undefined' ? MC_PRESETS : undefined], ['mc', typeof mc !== 'undefined' ? mc : undefined], ['mcColorName', typeof mcColorName !== 'undefined' ? mcColorName : undefined], ['mcClone', typeof mcClone !== 'undefined' ? mcClone : undefined], ['mcToTpl', typeof mcToTpl !== 'undefined' ? mcToTpl : undefined], ['extractOrder', typeof extractOrder !== 'undefined' ? extractOrder : undefined], ['delBtn', typeof delBtn !== 'undefined' ? delBtn : undefined], ['saveLinks', typeof saveLinks !== 'undefined' ? saveLinks : undefined], ['FIXED_PKG_IDS', typeof FIXED_PKG_IDS !== 'undefined' ? FIXED_PKG_IDS : undefined], ['adminPkgsList', typeof adminPkgsList !== 'undefined' ? adminPkgsList : undefined], ['sortablePkgsInstance', typeof sortablePkgsInstance !== 'undefined' ? sortablePkgsInstance : undefined], ['delCustomPkg', typeof delCustomPkg !== 'undefined' ? delCustomPkg : undefined], ['rsItems', typeof rsItems !== 'undefined' ? rsItems : undefined], ['rlPicks', typeof rlPicks !== 'undefined' ? rlPicks : undefined], ['rlAll', typeof rlAll !== 'undefined' ? rlAll : undefined], ['curDeadTab', typeof curDeadTab !== 'undefined' ? curDeadTab : undefined], ['deadLive', typeof deadLive !== 'undefined' ? deadLive : undefined], ['DEF_TABS', typeof DEF_TABS !== 'undefined' ? DEF_TABS : undefined], ['toSlug', typeof toSlug !== 'undefined' ? toSlug : undefined], ['curArtsReady', typeof curArtsReady !== 'undefined' ? curArtsReady : undefined], ['guideTabList', typeof guideTabList !== 'undefined' ? guideTabList : undefined], ['artsOf', typeof artsOf !== 'undefined' ? artsOf : undefined], ['curArtHtml', typeof curArtHtml !== 'undefined' ? curArtHtml : undefined], ['quillInst', typeof quillInst !== 'undefined' ? quillInst : undefined], ['sortableCmsTabs', typeof sortableCmsTabs !== 'undefined' ? sortableCmsTabs : undefined], ['safeUrl', typeof safeUrl !== 'undefined' ? safeUrl : undefined], ['saveCmsDb', typeof saveCmsDb !== 'undefined' ? saveCmsDb : undefined], ['curCheckSubTab', typeof curCheckSubTab !== 'undefined' ? curCheckSubTab : undefined], ['BLUR_RULES', typeof BLUR_RULES !== 'undefined' ? BLUR_RULES : undefined], ['DEFAULT_FAQS', typeof DEFAULT_FAQS !== 'undefined' ? DEFAULT_FAQS : undefined], ['adminFaqsList', typeof adminFaqsList !== 'undefined' ? adminFaqsList : undefined], ['DEFAULT_SYS_ROUTES', typeof DEFAULT_SYS_ROUTES !== 'undefined' ? DEFAULT_SYS_ROUTES : undefined], ['ftCols', typeof ftCols !== 'undefined' ? ftCols : undefined], ['FT_TEMPLATE', typeof FT_TEMPLATE !== 'undefined' ? FT_TEMPLATE : undefined], ['ftClone', typeof ftClone !== 'undefined' ? ftClone : undefined], ['yn', typeof yn !== 'undefined' ? yn : undefined], ['QL', typeof QL !== 'undefined' ? QL : undefined], ['MAIL_PROV_META', typeof MAIL_PROV_META !== 'undefined' ? MAIL_PROV_META : undefined], ['mailProvQuota', typeof mailProvQuota !== 'undefined' ? mailProvQuota : undefined], ['pickMailProvider', typeof pickMailProvider !== 'undefined' ? pickMailProvider : undefined], ['currentFulfillmentConfig', typeof currentFulfillmentConfig !== 'undefined' ? currentFulfillmentConfig : undefined], ['started', typeof started !== 'undefined' ? started : undefined], ['adminScrollTimer', typeof adminScrollTimer !== 'undefined' ? adminScrollTimer : undefined], ['isTestModeActive', typeof isTestModeActive !== 'undefined' ? isTestModeActive : undefined], ['toggleTestMode', typeof toggleTestMode !== 'undefined' ? toggleTestMode : undefined], ['testPingTest', typeof testPingTest !== 'undefined' ? testPingTest : undefined], ['createFakeTestOrder', typeof createFakeTestOrder !== 'undefined' ? createFakeTestOrder : undefined], ['cloneProdOrdersToTest', typeof cloneProdOrdersToTest !== 'undefined' ? cloneProdOrdersToTest : undefined], ['clearTestOrders', typeof clearTestOrders !== 'undefined' ? clearTestOrders : undefined], ['lastTxError', typeof lastTxError !== 'undefined' ? lastTxError : undefined],];
-  _exposed.push(['mcNewTemplate', typeof mcNewTemplate !== 'undefined' ? mcNewTemplate : undefined], ['cmsUpdateArtFaq', typeof cmsUpdateArtFaq !== 'undefined' ? cmsUpdateArtFaq : undefined], ['getRelinkBackupEnabled', typeof getRelinkBackupEnabled !== 'undefined' ? getRelinkBackupEnabled : undefined], ['toggleRelinkBackup', typeof toggleRelinkBackup !== 'undefined' ? toggleRelinkBackup : undefined], ['adminBackFromDeepTab', typeof adminBackFromDeepTab !== 'undefined' ? adminBackFromDeepTab : undefined], ['MOBILE_MAIN_TABS', typeof MOBILE_MAIN_TABS !== 'undefined' ? MOBILE_MAIN_TABS : undefined], ['MORE_SUB_TABS', typeof MORE_SUB_TABS !== 'undefined' ? MORE_SUB_TABS : undefined], ['getAdminSwipeTargetTab', typeof getAdminSwipeTargetTab !== 'undefined' ? getAdminSwipeTargetTab : undefined], ['updateFooterDisplayBadge', typeof updateFooterDisplayBadge !== 'undefined' ? updateFooterDisplayBadge : undefined], ['saveFooterDisplayToggle', typeof saveFooterDisplayToggle !== 'undefined' ? saveFooterDisplayToggle : undefined], ['updateOneClickImportBadge', typeof updateOneClickImportBadge !== 'undefined' ? updateOneClickImportBadge : undefined], ['saveOneClickImportToggle', typeof saveOneClickImportToggle !== 'undefined' ? saveOneClickImportToggle : undefined], ['updateShowSubLinkInputBadge', typeof updateShowSubLinkInputBadge !== 'undefined' ? updateShowSubLinkInputBadge : undefined], ['saveShowSubLinkInputToggle', typeof saveShowSubLinkInputToggle !== 'undefined' ? saveShowSubLinkInputToggle : undefined], ['updateCollapseSubSlotsUI', typeof updateCollapseSubSlotsUI !== 'undefined' ? updateCollapseSubSlotsUI : undefined], ['saveCollapseSubSlotsSetting', typeof saveCollapseSubSlotsSetting !== 'undefined' ? saveCollapseSubSlotsSetting : undefined], ['fmtModalPkgLabel', typeof fmtModalPkgLabel !== 'undefined' ? fmtModalPkgLabel : undefined], ['fmtPkgOptionFormat', typeof fmtPkgOptionFormat !== 'undefined' ? fmtPkgOptionFormat : undefined], ['getOrdPkgEntries', typeof getOrdPkgEntries !== 'undefined' ? getOrdPkgEntries : undefined], ['evaluateOrdersImportJson', typeof evaluateOrdersImportJson !== 'undefined' ? evaluateOrdersImportJson : undefined], ['handleProdJsonSelect', typeof handleProdJsonSelect !== 'undefined' ? handleProdJsonSelect : undefined], ['clearProdJsonSelection', typeof clearProdJsonSelection !== 'undefined' ? clearProdJsonSelection : undefined], ['selectCostQuickSource', typeof selectCostQuickSource !== 'undefined' ? selectCostQuickSource : undefined], ['toggleCostCustomSource', typeof toggleCostCustomSource !== 'undefined' ? toggleCostCustomSource : undefined], ['toggleCostGear', typeof toggleCostGear !== 'undefined' ? toggleCostGear : undefined], ['saveCostGear', typeof saveCostGear !== 'undefined' ? saveCostGear : undefined], ['toggleCostCommissionMode', typeof toggleCostCommissionMode !== 'undefined' ? toggleCostCommissionMode : undefined], ['useCommissionForSource', typeof useCommissionForSource !== 'undefined' ? useCommissionForSource : undefined], ['saveSourceCommission', typeof saveSourceCommission !== 'undefined' ? saveSourceCommission : undefined], ['delCostCapPreset', typeof delCostCapPreset !== 'undefined' ? delCostCapPreset : undefined], ['editCost', typeof editCost !== 'undefined' ? editCost : undefined], ['cancelEditCost', typeof cancelEditCost !== 'undefined' ? cancelEditCost : undefined], ['exportCostCsvToTelegram', typeof exportCostCsvToTelegram !== 'undefined' ? exportCostCsvToTelegram : undefined], ['overwriteProdFromJson', typeof overwriteProdFromJson !== 'undefined' ? overwriteProdFromJson : undefined]);
+  const _exposed = [['mcSetMobilePane', typeof mcSetMobilePane !== 'undefined' ? mcSetMobilePane : undefined], ['closeAdminModal', typeof closeAdminModal !== 'undefined' ? closeAdminModal : undefined], ['renderGiftRulesAdmin', typeof renderGiftRulesAdmin !== 'undefined' ? renderGiftRulesAdmin : undefined], ['openAddGiftRuleModal', typeof openAddGiftRuleModal !== 'undefined' ? openAddGiftRuleModal : undefined], ['closeGiftRuleModal', typeof closeGiftRuleModal !== 'undefined' ? closeGiftRuleModal : undefined], ['saveGiftRuleModal', typeof saveGiftRuleModal !== 'undefined' ? saveGiftRuleModal : undefined], ['toggleGiftRuleStatus', typeof toggleGiftRuleStatus !== 'undefined' ? toggleGiftRuleStatus : undefined], ['deleteGiftRuleItem', typeof deleteGiftRuleItem !== 'undefined' ? deleteGiftRuleItem : undefined], ['updateGiftRulePkgCheckboxes', typeof updateGiftRulePkgCheckboxes !== 'undefined' ? updateGiftRulePkgCheckboxes : undefined], ['renderFlashSaleAdmin', typeof renderFlashSaleAdmin !== 'undefined' ? renderFlashSaleAdmin : undefined], ['saveFlashSaleConfig', typeof saveFlashSaleConfig !== 'undefined' ? saveFlashSaleConfig : undefined], ['renderCouponAdmin', typeof renderCouponAdmin !== 'undefined' ? renderCouponAdmin : undefined], ['toggleCouponStatus', typeof toggleCouponStatus !== 'undefined' ? toggleCouponStatus : undefined], ['deleteCouponItem', typeof deleteCouponItem !== 'undefined' ? deleteCouponItem : undefined], ['openAddCouponModal', typeof openAddCouponModal !== 'undefined' ? openAddCouponModal : undefined], ['closeCouponModal', typeof closeCouponModal !== 'undefined' ? closeCouponModal : undefined], ['saveCouponModal', typeof saveCouponModal !== 'undefined' ? saveCouponModal : undefined], ['saveRevRates', typeof saveRevRates !== 'undefined' ? saveRevRates : undefined], ['savePkgRates', typeof savePkgRates !== 'undefined' ? savePkgRates : undefined], ['syncRatesToPackages', typeof syncRatesToPackages !== 'undefined' ? syncRatesToPackages : undefined], ['syncPublicPackagesPayload', typeof syncPublicPackagesPayload !== 'undefined' ? syncPublicPackagesPayload : undefined], ['toggleCouponCheckoutInput', typeof toggleCouponCheckoutInput !== 'undefined' ? toggleCouponCheckoutInput : undefined], ['renderExceptionsTab', typeof renderExceptionsTab !== 'undefined' ? renderExceptionsTab : undefined], ['manualMatchTx', typeof manualMatchTx !== 'undefined' ? manualMatchTx : undefined], ['rejectTxItem', typeof rejectTxItem !== 'undefined' ? rejectTxItem : undefined], ['toast', typeof toast !== 'undefined' ? toast : undefined], ['autoGrow', typeof autoGrow !== 'undefined' ? autoGrow : undefined], ['parseAny', typeof parseAny !== 'undefined' ? parseAny : undefined], ['tickClocks', typeof tickClocks !== 'undefined' ? tickClocks : undefined], ['paintTimeUI', typeof paintTimeUI !== 'undefined' ? paintTimeUI : undefined], ['pickTz', typeof pickTz !== 'undefined' ? pickTz : undefined], ['applySim', typeof applySim !== 'undefined' ? applySim : undefined], ['clearSim', typeof clearSim !== 'undefined' ? clearSim : undefined], ['pkgOf', typeof pkgOf !== 'undefined' ? pkgOf : undefined], ['ordMonths', typeof ordMonths !== 'undefined' ? ordMonths : undefined], ['webLabel', typeof webLabel !== 'undefined' ? webLabel : undefined], ['getMe', typeof getMe !== 'undefined' ? getMe : undefined], ['linkBottom', typeof linkBottom !== 'undefined' ? linkBottom : undefined], ['api', typeof api !== 'undefined' ? api : undefined], ['toLogin', typeof toLogin !== 'undefined' ? toLogin : undefined], ['doLogin', typeof doLogin !== 'undefined' ? doLogin : undefined], ['doLogout', typeof doLogout !== 'undefined' ? doLogout : undefined], ['resetAndHardReload', typeof resetAndHardReload !== 'undefined' ? resetAndHardReload : undefined], ['healLinks', typeof healLinks !== 'undefined' ? healLinks : undefined], ['applyPoll', typeof applyPoll !== 'undefined' ? applyPoll : undefined], ['fetchAll', typeof fetchAll !== 'undefined' ? fetchAll : undefined], ['pollMain', typeof pollMain !== 'undefined' ? pollMain : undefined], ['switchPkgSubTab', typeof switchPkgSubTab !== 'undefined' ? switchPkgSubTab : undefined], ['buildTabs', typeof buildTabs !== 'undefined' ? buildTabs : undefined], ['go', typeof go !== 'undefined' ? go : undefined], ['switchOrdTab', typeof switchOrdTab !== 'undefined' ? switchOrdTab : undefined], ['ordCard', typeof ordCard !== 'undefined' ? ordCard : undefined], ['renderOrd', typeof renderOrd !== 'undefined' ? renderOrd : undefined], ['updateOrderTogglesUI', typeof updateOrderTogglesUI !== 'undefined' ? updateOrderTogglesUI : undefined], ['autoFillNickname', typeof autoFillNickname !== 'undefined' ? autoFillNickname : undefined], ['updMonths', typeof updMonths !== 'undefined' ? updMonths : undefined], ['updAmountUi', typeof updAmountUi !== 'undefined' ? updAmountUi : undefined], ['fillAmount', typeof fillAmount !== 'undefined' ? fillAmount : undefined], ['getOrderAnchorTs', typeof getOrderAnchorTs !== 'undefined' ? getOrderAnchorTs : undefined], ['autoFillDays', typeof autoFillDays !== 'undefined' ? autoFillDays : undefined], ['onPkgChange', typeof onPkgChange !== 'undefined' ? onPkgChange : undefined], ['onMethodChange', typeof onMethodChange !== 'undefined' ? onMethodChange : undefined], ['recalcExpFromDays', typeof recalcExpFromDays !== 'undefined' ? recalcExpFromDays : undefined], ['recalcDaysFromExp', typeof recalcDaysFromExp !== 'undefined' ? recalcDaysFromExp : undefined], ['togSF', typeof togSF !== 'undefined' ? togSF : undefined], ['syncUpg', typeof syncUpg !== 'undefined' ? syncUpg : undefined], ['readModal', typeof readModal !== 'undefined' ? readModal : undefined], ['openOrdModal', typeof openOrdModal !== 'undefined' ? openOrdModal : undefined], ['saveOrd', typeof saveOrd !== 'undefined' ? saveOrd : undefined], ['delOrd', typeof delOrd !== 'undefined' ? delOrd : undefined], ['getMissingOrders', typeof getMissingOrders !== 'undefined' ? getMissingOrders : undefined], ['updateCheckBadge', typeof updateCheckBadge !== 'undefined' ? updateCheckBadge : undefined], ['renderCheckTab', typeof renderCheckTab !== 'undefined' ? renderCheckTab : undefined], ['saveCheckManual', typeof saveCheckManual !== 'undefined' ? saveCheckManual : undefined], ['healSingleOrder', typeof healSingleOrder !== 'undefined' ? healSingleOrder : undefined], ['healAllMissingWithProgress', typeof healAllMissingWithProgress !== 'undefined' ? healAllMissingWithProgress : undefined], ['mailRender', typeof mailRender !== 'undefined' ? mailRender : undefined], ['orderVars', typeof orderVars !== 'undefined' ? orderVars : undefined], ['sendExpMail', typeof sendExpMail !== 'undefined' ? sendExpMail : undefined], ['sendZaloMail', typeof sendZaloMail !== 'undefined' ? sendZaloMail : undefined], ['revList', typeof revList !== 'undefined' ? revList : undefined], ['costSum', typeof costSum !== 'undefined' ? costSum : undefined], ['monthTotals', typeof monthTotals !== 'undefined' ? monthTotals : undefined], ['renderRevenue', typeof renderRevenue !== 'undefined' ? renderRevenue : undefined], ['revOver', typeof revOver !== 'undefined' ? revOver : undefined], ['revPay', typeof revPay !== 'undefined' ? revPay : undefined], ['revPayDetail', typeof revPayDetail !== 'undefined' ? revPayDetail : undefined], ['revCost', typeof revCost !== 'undefined' ? revCost : undefined], ['addCost', typeof addCost !== 'undefined' ? addCost : undefined], ['delCost', typeof delCost !== 'undefined' ? delCost : undefined], ['tplToMc', typeof tplToMc !== 'undefined' ? tplToMc : undefined], ['mcSampleVars', typeof mcSampleVars !== 'undefined' ? mcSampleVars : undefined], ['mcRenderTabs', typeof mcRenderTabs !== 'undefined' ? mcRenderTabs : undefined], ['mcRenderPresetOptions', typeof mcRenderPresetOptions !== 'undefined' ? mcRenderPresetOptions : undefined], ['mcLoadPreset', typeof mcLoadPreset !== 'undefined' ? mcLoadPreset : undefined], ['mcSwitchTab', typeof mcSwitchTab !== 'undefined' ? mcSwitchTab : undefined], ['renderMailComposer', typeof renderMailComposer !== 'undefined' ? renderMailComposer : undefined], ['mcInsertVar', typeof mcInsertVar !== 'undefined' ? mcInsertVar : undefined], ['mcRenderEditor', typeof mcRenderEditor !== 'undefined' ? mcRenderEditor : undefined], ['mcPreview', typeof mcPreview !== 'undefined' ? mcPreview : undefined], ['mcSet', typeof mcSet !== 'undefined' ? mcSet : undefined], ['mcAdd', typeof mcAdd !== 'undefined' ? mcAdd : undefined], ['mcMove', typeof mcMove !== 'undefined' ? mcMove : undefined], ['mcDel', typeof mcDel !== 'undefined' ? mcDel : undefined], ['mcPickColor', typeof mcPickColor !== 'undefined' ? mcPickColor : undefined], ['mcColorInput', typeof mcColorInput !== 'undefined' ? mcColorInput : undefined], ['mcGrad', typeof mcGrad !== 'undefined' ? mcGrad : undefined], ['mcSaveTemplate', typeof mcSaveTemplate !== 'undefined' ? mcSaveTemplate : undefined], ['mcExtraAction', typeof mcExtraAction !== 'undefined' ? mcExtraAction : undefined], ['mcScan', typeof mcScan !== 'undefined' ? mcScan : undefined], ['mcRenderRecs', typeof mcRenderRecs !== 'undefined' ? mcRenderRecs : undefined], ['mcSend', typeof mcSend !== 'undefined' ? mcSend : undefined], ['dataPriceLabel', typeof dataPriceLabel !== 'undefined' ? dataPriceLabel : undefined], ['renderDataRequests', typeof renderDataRequests !== 'undefined' ? renderDataRequests : undefined], ['sendDataReport', typeof sendDataReport !== 'undefined' ? sendDataReport : undefined], ['delDataRequest', typeof delDataRequest !== 'undefined' ? delDataRequest : undefined], ['clearDataRequests', typeof clearDataRequests !== 'undefined' ? clearDataRequests : undefined], ['toggleDataRequestSeen', typeof toggleDataRequestSeen !== 'undefined' ? toggleDataRequestSeen : undefined], ['markAllDataRequestsSeen', typeof markAllDataRequestsSeen !== 'undefined' ? markAllDataRequestsSeen : undefined], ['switchTxTab', typeof switchTxTab !== 'undefined' ? switchTxTab : undefined], ['mergeTx', typeof mergeTx !== 'undefined' ? mergeTx : undefined], ['loadTx', typeof loadTx !== 'undefined' ? loadTx : undefined], ['deleteTx', typeof deleteTx !== 'undefined' ? deleteTx : undefined], ['renderTransactions', typeof renderTransactions !== 'undefined' ? renderTransactions : undefined], ['approveTransaction', typeof approveTransaction !== 'undefined' ? approveTransaction : undefined], ['detectProvider', typeof detectProvider !== 'undefined' ? detectProvider : undefined], ['buildMasked', typeof buildMasked !== 'undefined' ? buildMasked : undefined], ['openRootEditModal', typeof openRootEditModal !== 'undefined' ? openRootEditModal : undefined], ['toggleClusterSpecs', typeof toggleClusterSpecs !== 'undefined' ? toggleClusterSpecs : undefined], ['renderLinks', typeof renderLinks !== 'undefined' ? renderLinks : undefined], ['saveRootEdit', typeof saveRootEdit !== 'undefined' ? saveRootEdit : undefined], ['createLink', typeof createLink !== 'undefined' ? createLink : undefined], ['openLnkModal', typeof openLnkModal !== 'undefined' ? openLnkModal : undefined], ['saveLnkEdit', typeof saveLnkEdit !== 'undefined' ? saveLnkEdit : undefined], ['toggleLock', typeof toggleLock !== 'undefined' ? toggleLock : undefined], ['delLink', typeof delLink !== 'undefined' ? delLink : undefined], ['sortAllLinks', typeof sortAllLinks !== 'undefined' ? sortAllLinks : undefined], ['triggerGitHub', typeof triggerGitHub !== 'undefined' ? triggerGitHub : undefined], ['runGC', typeof runGC !== 'undefined' ? runGC : undefined], ['rebuildAllMAP', typeof rebuildAllMAP !== 'undefined' ? rebuildAllMAP : undefined], ['getDefaultAdminPkgs', typeof getDefaultAdminPkgs !== 'undefined' ? getDefaultAdminPkgs : undefined], ['hydrateTopNoticeForm', typeof hydrateTopNoticeForm !== 'undefined' ? hydrateTopNoticeForm : undefined], ['renderTopNoticeAdminPreview', typeof renderTopNoticeAdminPreview !== 'undefined' ? renderTopNoticeAdminPreview : undefined], ['onTopNoticeToggle', typeof onTopNoticeToggle !== 'undefined' ? onTopNoticeToggle : undefined], ['saveTopNotice', typeof saveTopNotice !== 'undefined' ? saveTopNotice : undefined], ['loadAdminPkgs', typeof loadAdminPkgs !== 'undefined' ? loadAdminPkgs : undefined], ['toggleHidePkg', typeof toggleHidePkg !== 'undefined' ? toggleHidePkg : undefined], ['renderPkgAdmin', typeof renderPkgAdmin !== 'undefined' ? renderPkgAdmin : undefined], ['addPkgFeature', typeof addPkgFeature !== 'undefined' ? addPkgFeature : undefined], ['updatePkgFeature', typeof updatePkgFeature !== 'undefined' ? updatePkgFeature : undefined], ['delPkgFeature', typeof delPkgFeature !== 'undefined' ? delPkgFeature : undefined], ['toggleLifetimePkg', typeof toggleLifetimePkg !== 'undefined' ? toggleLifetimePkg : undefined], ['togglePkgCat', typeof togglePkgCat !== 'undefined' ? togglePkgCat : undefined], ['addNewCustomPkg', typeof addNewCustomPkg !== 'undefined' ? addNewCustomPkg : undefined], ['delPkg', typeof delPkg !== 'undefined' ? delPkg : undefined], ['saveAllPkgs', typeof saveAllPkgs !== 'undefined' ? saveAllPkgs : undefined], ['relinkScanRun', typeof relinkScanRun !== 'undefined' ? relinkScanRun : undefined], ['relinkMapRun', typeof relinkMapRun !== 'undefined' ? relinkMapRun : undefined], ['relinkApply', typeof relinkApply !== 'undefined' ? relinkApply : undefined], ['switchDeadSubTab', typeof switchDeadSubTab !== 'undefined' ? switchDeadSubTab : undefined], ['renderDead', typeof renderDead !== 'undefined' ? renderDead : undefined], ['renderDeadSources', typeof renderDeadSources !== 'undefined' ? renderDeadSources : undefined], ['hardDeleteSource', typeof hardDeleteSource !== 'undefined' ? hardDeleteSource : undefined], ['cleanUnusedSources', typeof cleanUnusedSources !== 'undefined' ? cleanUnusedSources : undefined], ['restoreLink', typeof restoreLink !== 'undefined' ? restoreLink : undefined], ['clearDeadLinks', typeof clearDeadLinks !== 'undefined' ? clearDeadLinks : undefined], ['cmsEnsureTabs', typeof cmsEnsureTabs !== 'undefined' ? cmsEnsureTabs : undefined], ['ensureArts', typeof ensureArts !== 'undefined' ? ensureArts : undefined], ['initGuides', typeof initGuides !== 'undefined' ? initGuides : undefined], ['renderGuideAll', typeof renderGuideAll !== 'undefined' ? renderGuideAll : undefined], ['copyArtDeepLink', typeof copyArtDeepLink !== 'undefined' ? copyArtDeepLink : undefined], ['getEditorHtml', typeof getEditorHtml !== 'undefined' ? getEditorHtml : undefined], ['commitCms', typeof commitCms !== 'undefined' ? commitCms : undefined], ['setCms', typeof setCms !== 'undefined' ? setCms : undefined], ['openArt', typeof openArt !== 'undefined' ? openArt : undefined], ['artAdd', typeof artAdd !== 'undefined' ? artAdd : undefined], ['artDel', typeof artDel !== 'undefined' ? artDel : undefined], ['cmsAddTab', typeof cmsAddTab !== 'undefined' ? cmsAddTab : undefined], ['cmsDelTab', typeof cmsDelTab !== 'undefined' ? cmsDelTab : undefined], ['bStyle', typeof bStyle !== 'undefined' ? bStyle : undefined], ['guideScroll', typeof guideScroll !== 'undefined' ? guideScroll : undefined], ['openLightbox', typeof openLightbox !== 'undefined' ? openLightbox : undefined], ['cmsGoto', typeof cmsGoto !== 'undefined' ? cmsGoto : undefined], ['cmsGotoArt', typeof cmsGotoArt !== 'undefined' ? cmsGotoArt : undefined], ['buildRichArticleView', typeof buildRichArticleView !== 'undefined' ? buildRichArticleView : undefined], ['scrollToHeadingText', typeof scrollToHeadingText !== 'undefined' ? scrollToHeadingText : undefined], ['cmsPrev', typeof cmsPrev !== 'undefined' ? cmsPrev : undefined], ['addArtFaqRow', typeof addArtFaqRow !== 'undefined' ? addArtFaqRow : undefined], ['delArtFaqRow', typeof delArtFaqRow !== 'undefined' ? delArtFaqRow : undefined], ['renderArtFaqsUI', typeof renderArtFaqsUI !== 'undefined' ? renderArtFaqsUI : undefined], ['toggleRelatedArtPick', typeof toggleRelatedArtPick !== 'undefined' ? toggleRelatedArtPick : undefined], ['renderCmsEditor', typeof renderCmsEditor !== 'undefined' ? renderCmsEditor : undefined], ['saveCms', typeof saveCms !== 'undefined' ? saveCms : undefined], ['closeCmsEditor', typeof closeCmsEditor !== 'undefined' ? closeCmsEditor : undefined], ['openCmsEditorForArt', typeof openCmsEditorForArt !== 'undefined' ? openCmsEditorForArt : undefined], ['addArticleToCategory', typeof addArticleToCategory !== 'undefined' ? addArticleToCategory : undefined], ['renderGuideCategoriesTree', typeof renderGuideCategoriesTree !== 'undefined' ? renderGuideCategoriesTree : undefined], ['switchCheckSubTab', typeof switchCheckSubTab !== 'undefined' ? switchCheckSubTab : undefined], ['switchSettingsTab', typeof switchSettingsTab !== 'undefined' ? switchSettingsTab : undefined], ['showCronLog', typeof showCronLog !== 'undefined' ? showCronLog : undefined], ['renderRouteRows', typeof renderRouteRows !== 'undefined' ? renderRouteRows : undefined], ['saveRouting', typeof saveRouting !== 'undefined' ? saveRouting : undefined], ['checkBlurValidity', typeof checkBlurValidity !== 'undefined' ? checkBlurValidity : undefined], ['renderBlurRows', typeof renderBlurRows !== 'undefined' ? renderBlurRows : undefined], ['renderVerifyRows', typeof renderVerifyRows !== 'undefined' ? renderVerifyRows : undefined], ['saveBlur', typeof saveBlur !== 'undefined' ? saveBlur : undefined], ['saveVerifyConfig', typeof saveVerifyConfig !== 'undefined' ? saveVerifyConfig : undefined], ['renderDockRows', typeof renderDockRows !== 'undefined' ? renderDockRows : undefined], ['dockPv', typeof dockPv !== 'undefined' ? dockPv : undefined], ['readDockRows', typeof readDockRows !== 'undefined' ? readDockRows : undefined], ['addDockIcon', typeof addDockIcon !== 'undefined' ? addDockIcon : undefined], ['removeDockIcon', typeof removeDockIcon !== 'undefined' ? removeDockIcon : undefined], ['saveDock', typeof saveDock !== 'undefined' ? saveDock : undefined], ['loadAdminFaqs', typeof loadAdminFaqs !== 'undefined' ? loadAdminFaqs : undefined], ['renderFaqAdmin', typeof renderFaqAdmin !== 'undefined' ? renderFaqAdmin : undefined], ['addNewFaq', typeof addNewFaq !== 'undefined' ? addNewFaq : undefined], ['delFaq', typeof delFaq !== 'undefined' ? delFaq : undefined], ['moveFaq', typeof moveFaq !== 'undefined' ? moveFaq : undefined], ['saveFaqs', typeof saveFaqs !== 'undefined' ? saveFaqs : undefined], ['switchFaqSubTab', typeof switchFaqSubTab !== 'undefined' ? switchFaqSubTab : undefined], ['normRouteInput', typeof normRouteInput !== 'undefined' ? normRouteInput : undefined], ['loadRoutesConfigUI', typeof loadRoutesConfigUI !== 'undefined' ? loadRoutesConfigUI : undefined], ['saveRoutesConfig', typeof saveRoutesConfig !== 'undefined' ? saveRoutesConfig : undefined], ['ftColsFromDb', typeof ftColsFromDb !== 'undefined' ? ftColsFromDb : undefined], ['renderFtCols', typeof renderFtCols !== 'undefined' ? renderFtCols : undefined], ['ftAddCol', typeof ftAddCol !== 'undefined' ? ftAddCol : undefined], ['ftDelCol', typeof ftDelCol !== 'undefined' ? ftDelCol : undefined], ['ftAddLink', typeof ftAddLink !== 'undefined' ? ftAddLink : undefined], ['ftDelLink', typeof ftDelLink !== 'undefined' ? ftDelLink : undefined], ['loadFooterConfigUI', typeof loadFooterConfigUI !== 'undefined' ? loadFooterConfigUI : undefined], ['saveFooterConfig', typeof saveFooterConfig !== 'undefined' ? saveFooterConfig : undefined], ['saveQrExpireSeconds', typeof saveQrExpireSeconds !== 'undefined' ? saveQrExpireSeconds : undefined], ['switchWebAdminTab', typeof switchWebAdminTab !== 'undefined' ? switchWebAdminTab : undefined], ['loadWebAdminUI', typeof loadWebAdminUI !== 'undefined' ? loadWebAdminUI : undefined], ['loadSettingsUI', typeof loadSettingsUI !== 'undefined' ? loadSettingsUI : undefined], ['saveEmailPerm', typeof saveEmailPerm !== 'undefined' ? saveEmailPerm : undefined], ['initAdminNotifyUI', typeof initAdminNotifyUI !== 'undefined' ? initAdminNotifyUI : undefined], ['updateAdminNotifyStatusUI', typeof updateAdminNotifyStatusUI !== 'undefined' ? updateAdminNotifyStatusUI : undefined], ['saveAdminNotifyPerm', typeof saveAdminNotifyPerm !== 'undefined' ? saveAdminNotifyPerm : undefined], ['saveCronCfg', typeof saveCronCfg !== 'undefined' ? saveCronCfg : undefined], ['runCronNow', typeof runCronNow !== 'undefined' ? runCronNow : undefined], ['loadStatus', typeof loadStatus !== 'undefined' ? loadStatus : undefined], ['qBar', typeof qBar !== 'undefined' ? qBar : undefined], ['mailProvCard', typeof mailProvCard !== 'undefined' ? mailProvCard : undefined], ['selectMailProvider', typeof selectMailProvider !== 'undefined' ? selectMailProvider : undefined], ['saveMailProvider', typeof saveMailProvider !== 'undefined' ? saveMailProvider : undefined], ['renderMailProvCards', typeof renderMailProvCards !== 'undefined' ? renderMailProvCards : undefined], ['loadQuota', typeof loadQuota !== 'undefined' ? loadQuota : undefined], ['loadLogs', typeof loadLogs !== 'undefined' ? loadLogs : undefined], ['renderLogs', typeof renderLogs !== 'undefined' ? renderLogs : undefined], ['renderDev', typeof renderDev !== 'undefined' ? renderDev : undefined], ['delDev', typeof delDev !== 'undefined' ? delDev : undefined], ['migrateDates', typeof migrateDates !== 'undefined' ? migrateDates : undefined], ['migratePkg', typeof migratePkg !== 'undefined' ? migratePkg : undefined], ['loadFulfillmentConfig', typeof loadFulfillmentConfig !== 'undefined' ? loadFulfillmentConfig : undefined], ['renderFulfillmentUI', typeof renderFulfillmentUI !== 'undefined' ? renderFulfillmentUI : undefined], ['selectFailoverPolicy', typeof selectFailoverPolicy !== 'undefined' ? selectFailoverPolicy : undefined], ['updateFailoverPolicyUI', typeof updateFailoverPolicyUI !== 'undefined' ? updateFailoverPolicyUI : undefined], ['saveFulfillmentMapping', typeof saveFulfillmentMapping !== 'undefined' ? saveFulfillmentMapping : undefined], ['saveFailoverPolicy', typeof saveFailoverPolicy !== 'undefined' ? saveFailoverPolicy : undefined], ['startApp', typeof startApp !== 'undefined' ? startApp : undefined], ['restoreAdminScroll', typeof restoreAdminScroll !== 'undefined' ? restoreAdminScroll : undefined], ['updateTestModeUI', typeof updateTestModeUI !== 'undefined' ? updateTestModeUI : undefined], ['testPingProd', typeof testPingProd !== 'undefined' ? testPingProd : undefined], ['testTelegramBot', typeof testTelegramBot !== 'undefined' ? testTelegramBot : undefined], ['triggerTelegramKvBackupNow', typeof triggerTelegramKvBackupNow !== 'undefined' ? triggerTelegramKvBackupNow : undefined], ['resetTelegramStt', typeof resetTelegramStt !== 'undefined' ? resetTelegramStt : undefined], ['triggerTelegramBackupNow', typeof triggerTelegramBackupNow !== 'undefined' ? triggerTelegramBackupNow : undefined], ['SITE_KEY', typeof SITE_KEY !== 'undefined' ? SITE_KEY : undefined], ['API', typeof API !== 'undefined' ? API : undefined], ['PDS', typeof PDS !== 'undefined' ? PDS : undefined], ['PD', typeof PD !== 'undefined' ? PD : undefined], ['GH_REPO', typeof GH_REPO !== 'undefined' ? GH_REPO : undefined], ['PKG_LIST', typeof PKG_LIST !== 'undefined' ? PKG_LIST : undefined], ['TABS', typeof TABS !== 'undefined' ? TABS : undefined], ['PKG_DB', typeof PKG_DB !== 'undefined' ? PKG_DB : undefined], ['$', typeof $ !== 'undefined' ? $ : undefined], ['arr', typeof arr !== 'undefined' ? arr : undefined], ['esc', typeof esc !== 'undefined' ? esc : undefined], ['q', typeof q !== 'undefined' ? q : undefined], ['cm', typeof closeAdminModal !== 'undefined' ? closeAdminModal : undefined], ['genId', typeof genId !== 'undefined' ? genId : undefined], ['genHex', typeof genHex !== 'undefined' ? genHex : undefined], ['normId', typeof normId !== 'undefined' ? normId : undefined], ['isLife', typeof isLife !== 'undefined' ? isLife : undefined], ['normSt', typeof normSt !== 'undefined' ? normSt : undefined], ['getT', typeof getT !== 'undefined' ? getT : undefined], ['trimNum', typeof trimNum !== 'undefined' ? trimNum : undefined], ['VND_SEP', typeof VND_SEP !== 'undefined' ? VND_SEP : undefined], ['fmtVnd', typeof fmtVnd !== 'undefined' ? fmtVnd : undefined], ['Toast', typeof Toast !== 'undefined' ? Toast : undefined], ['cp', typeof cp !== 'undefined' ? cp : undefined], ['sleep', typeof sleep !== 'undefined' ? sleep : undefined], ['off', typeof off !== 'undefined' ? off : undefined], ['TZN', typeof TZN !== 'undefined' ? TZN : undefined], ['nowMs', typeof nowMs !== 'undefined' ? nowMs : undefined], ['fmtBank', typeof fmtBank !== 'undefined' ? fmtBank : undefined], ['oTs', typeof oTs !== 'undefined' ? oTs : undefined], ['dmyOf', typeof dmyOf !== 'undefined' ? dmyOf : undefined], ['parseDmy', typeof parseDmy !== 'undefined' ? parseDmy : undefined], ['expEnd', typeof expEnd !== 'undefined' ? expEnd : undefined], ['monthInfo', typeof monthInfo !== 'undefined' ? monthInfo : undefined], ['fmtFull', typeof fmtFull !== 'undefined' ? fmtFull : undefined], ['OLD_BY_DATA', typeof OLD_BY_DATA !== 'undefined' ? OLD_BY_DATA : undefined], ['pkgLabel', typeof pkgLabel !== 'undefined' ? pkgLabel : undefined], ['fmtMonths', typeof fmtMonths !== 'undefined' ? fmtMonths : undefined], ['myWebIndex', typeof myWebIndex !== 'undefined' ? myWebIndex : undefined], ['payOf', typeof payOf !== 'undefined' ? payOf : undefined], ['TOKEN', typeof TOKEN !== 'undefined' ? TOKEN : undefined], ['myDev', typeof myDev !== 'undefined' ? myDev : undefined], ['aj', typeof aj !== 'undefined' ? aj : undefined], ['logEvent', typeof logEvent !== 'undefined' ? logEvent : undefined], ['ordersDb', typeof ordersDb !== 'undefined' ? ordersDb : undefined], ['curOrdTab', typeof curOrdTab !== 'undefined' ? curOrdTab : undefined], ['isMailMaster', typeof isMailMaster !== 'undefined' ? isMailMaster : undefined], ['expLocked', typeof expLocked !== 'undefined' ? expLocked : undefined], ['lockFulfillOn', typeof lockFulfillOn !== 'undefined' ? lockFulfillOn : undefined], ['mailOnSaveOn', typeof mailOnSaveOn !== 'undefined' ? mailOnSaveOn : undefined], ['manualEditOn', typeof manualEditOn !== 'undefined' ? manualEditOn : undefined], ['tombGet', typeof tombGet !== 'undefined' ? tombGet : undefined], ['tombSet', typeof tombSet !== 'undefined' ? tombSet : undefined], ['addTomb', typeof addTomb !== 'undefined' ? addTomb : undefined], ['rmTomb', typeof rmTomb !== 'undefined' ? rmTomb : undefined], ['isDeleted', typeof isDeleted !== 'undefined' ? isDeleted : undefined], ['isLockedPoolUrl', typeof isLockedPoolUrl !== 'undefined' ? isLockedPoolUrl : undefined], ['ordAmountTxt', typeof ordAmountTxt !== 'undefined' ? ordAmountTxt : undefined], ['curUpg', typeof curUpg !== 'undefined' ? curUpg : undefined], ['healAllMissing', typeof healAllMissing !== 'undefined' ? healAllMissing : undefined], ['htmlEscape', typeof htmlEscape !== 'undefined' ? htmlEscape : undefined], ['sendMailClient', typeof sendMailClient !== 'undefined' ? sendMailClient : undefined], ['mailGrad', typeof mailGrad !== 'undefined' ? mailGrad : undefined], ['mailShell', typeof mailShell !== 'undefined' ? mailShell : undefined], ['mailIdBox', typeof mailIdBox !== 'undefined' ? mailIdBox : undefined], ['mailPortal', typeof mailPortal !== 'undefined' ? mailPortal : undefined], ['mailBtn', typeof mailBtn !== 'undefined' ? mailBtn : undefined], ['mailSupport', typeof mailSupport !== 'undefined' ? mailSupport : undefined], ['TPL_THEME', typeof TPL_THEME !== 'undefined' ? TPL_THEME : undefined], ['P0', typeof P0 !== 'undefined' ? P0 : undefined], ['SYS_TPL', typeof SYS_TPL !== 'undefined' ? SYS_TPL : undefined], ['getTpl', typeof getTpl !== 'undefined' ? getTpl : undefined], ['subjVars', typeof subjVars !== 'undefined' ? subjVars : undefined], ['mailKeyOf', typeof mailKeyOf !== 'undefined' ? mailKeyOf : undefined], ['mailSuccess', typeof mailSuccess !== 'undefined' ? mailSuccess : undefined], ['mailFailed', typeof mailFailed !== 'undefined' ? mailFailed : undefined], ['mailExp', typeof mailExp !== 'undefined' ? mailExp : undefined], ['mailZalo', typeof mailZalo !== 'undefined' ? mailZalo : undefined], ['dataVars', typeof dataVars !== 'undefined' ? dataVars : undefined], ['mailData', typeof mailData !== 'undefined' ? mailData : undefined], ['revTab', typeof revTab !== 'undefined' ? revTab : undefined], ['REV_TABS', typeof REV_TABS !== 'undefined' ? REV_TABS : undefined], ['setRevTab', typeof setRevTab !== 'undefined' ? setRevTab : undefined], ['setRevPayView', typeof setRevPayView !== 'undefined' ? setRevPayView : undefined], ['setRevMonth', typeof setRevMonth !== 'undefined' ? setRevMonth : undefined], ['mcToHtml', typeof mcToHtml !== 'undefined' ? mcToHtml : undefined], ['addFaqRow', typeof addFaqRow !== 'undefined' ? addFaqRow : undefined], ['saveFaqAdmin', typeof saveFaqAdmin !== 'undefined' ? saveFaqAdmin : undefined], ['addFooterColumn', typeof addFooterColumn !== 'undefined' ? addFooterColumn : undefined], ['ftAddCol', typeof ftAddCol !== 'undefined' ? ftAddCol : undefined], ['ftDelCol', typeof ftDelCol !== 'undefined' ? ftDelCol : undefined], ['ftAddLink', typeof ftAddLink !== 'undefined' ? ftAddLink : undefined], ['ftDelLink', typeof ftDelLink !== 'undefined' ? ftDelLink : undefined], ['customCmsImageHandler', typeof customCmsImageHandler !== 'undefined' ? customCmsImageHandler : undefined], ['customCmsVideoHandler', typeof customCmsVideoHandler !== 'undefined' ? customCmsVideoHandler : undefined], ['recordAdminNav', typeof recordAdminNav !== 'undefined' ? recordAdminNav : undefined], ['closeCmsEditor', typeof closeCmsEditor !== 'undefined' ? closeCmsEditor : undefined], ['cnyRate', typeof cnyRate !== 'undefined' ? cnyRate : undefined], ['curVal', typeof curVal !== 'undefined' ? curVal : undefined], ['shortN', typeof shortN !== 'undefined' ? shortN : undefined], ['monthLbl', typeof monthLbl !== 'undefined' ? monthLbl : undefined], ['kpi', typeof kpi !== 'undefined' ? kpi : undefined], ['box', typeof box !== 'undefined' ? box : undefined], ['chartRevStacked', typeof chartRevStacked !== 'undefined' ? chartRevStacked : undefined], ['PAYLBL', typeof PAYLBL !== 'undefined' ? PAYLBL : undefined], ['MC_COLORS', typeof MC_COLORS !== 'undefined' ? MC_COLORS : undefined], ['MC_BT', typeof MC_BT !== 'undefined' ? MC_BT : undefined], ['MC_VARS_BASE', typeof MC_VARS_BASE !== 'undefined' ? MC_VARS_BASE : undefined], ['MC_VARS_SYS', typeof MC_VARS_SYS !== 'undefined' ? MC_VARS_SYS : undefined], ['MC_SYS_KEYS', typeof MC_SYS_KEYS !== 'undefined' ? MC_SYS_KEYS : undefined], ['MC_SYS_NAMES', typeof MC_SYS_NAMES !== 'undefined' ? MC_SYS_NAMES : undefined], ['MC_PRESETS', typeof MC_PRESETS !== 'undefined' ? MC_PRESETS : undefined], ['mc', typeof mc !== 'undefined' ? mc : undefined], ['mcColorName', typeof mcColorName !== 'undefined' ? mcColorName : undefined], ['mcClone', typeof mcClone !== 'undefined' ? mcClone : undefined], ['mcToTpl', typeof mcToTpl !== 'undefined' ? mcToTpl : undefined], ['extractOrder', typeof extractOrder !== 'undefined' ? extractOrder : undefined], ['delBtn', typeof delBtn !== 'undefined' ? delBtn : undefined], ['saveLinks', typeof saveLinks !== 'undefined' ? saveLinks : undefined], ['FIXED_PKG_IDS', typeof FIXED_PKG_IDS !== 'undefined' ? FIXED_PKG_IDS : undefined], ['adminPkgsList', typeof adminPkgsList !== 'undefined' ? adminPkgsList : undefined], ['sortablePkgsInstance', typeof sortablePkgsInstance !== 'undefined' ? sortablePkgsInstance : undefined], ['delCustomPkg', typeof delCustomPkg !== 'undefined' ? delCustomPkg : undefined], ['rsItems', typeof rsItems !== 'undefined' ? rsItems : undefined], ['rlPicks', typeof rlPicks !== 'undefined' ? rlPicks : undefined], ['rlAll', typeof rlAll !== 'undefined' ? rlAll : undefined], ['curDeadTab', typeof curDeadTab !== 'undefined' ? curDeadTab : undefined], ['deadLive', typeof deadLive !== 'undefined' ? deadLive : undefined], ['DEF_TABS', typeof DEF_TABS !== 'undefined' ? DEF_TABS : undefined], ['toSlug', typeof toSlug !== 'undefined' ? toSlug : undefined], ['curArtsReady', typeof curArtsReady !== 'undefined' ? curArtsReady : undefined], ['guideTabList', typeof guideTabList !== 'undefined' ? guideTabList : undefined], ['artsOf', typeof artsOf !== 'undefined' ? artsOf : undefined], ['curArtHtml', typeof curArtHtml !== 'undefined' ? curArtHtml : undefined], ['quillInst', typeof quillInst !== 'undefined' ? quillInst : undefined], ['safeUrl', typeof safeUrl !== 'undefined' ? safeUrl : undefined], ['saveCmsDb', typeof saveCmsDb !== 'undefined' ? saveCmsDb : undefined], ['curCheckSubTab', typeof curCheckSubTab !== 'undefined' ? curCheckSubTab : undefined], ['BLUR_RULES', typeof BLUR_RULES !== 'undefined' ? BLUR_RULES : undefined], ['DEFAULT_FAQS', typeof DEFAULT_FAQS !== 'undefined' ? DEFAULT_FAQS : undefined], ['adminFaqsList', typeof adminFaqsList !== 'undefined' ? adminFaqsList : undefined], ['DEFAULT_SYS_ROUTES', typeof DEFAULT_SYS_ROUTES !== 'undefined' ? DEFAULT_SYS_ROUTES : undefined], ['ftCols', typeof ftCols !== 'undefined' ? ftCols : undefined], ['FT_TEMPLATE', typeof FT_TEMPLATE !== 'undefined' ? FT_TEMPLATE : undefined], ['ftClone', typeof ftClone !== 'undefined' ? ftClone : undefined], ['yn', typeof yn !== 'undefined' ? yn : undefined], ['QL', typeof QL !== 'undefined' ? QL : undefined], ['MAIL_PROV_META', typeof MAIL_PROV_META !== 'undefined' ? MAIL_PROV_META : undefined], ['mailProvQuota', typeof mailProvQuota !== 'undefined' ? mailProvQuota : undefined], ['pickMailProvider', typeof pickMailProvider !== 'undefined' ? pickMailProvider : undefined], ['currentFulfillmentConfig', typeof currentFulfillmentConfig !== 'undefined' ? currentFulfillmentConfig : undefined], ['started', typeof started !== 'undefined' ? started : undefined], ['adminScrollTimer', typeof adminScrollTimer !== 'undefined' ? adminScrollTimer : undefined], ['isTestModeActive', typeof isTestModeActive !== 'undefined' ? isTestModeActive : undefined], ['toggleTestMode', typeof toggleTestMode !== 'undefined' ? toggleTestMode : undefined], ['testPingTest', typeof testPingTest !== 'undefined' ? testPingTest : undefined], ['createFakeTestOrder', typeof createFakeTestOrder !== 'undefined' ? createFakeTestOrder : undefined], ['cloneProdOrdersToTest', typeof cloneProdOrdersToTest !== 'undefined' ? cloneProdOrdersToTest : undefined], ['clearTestOrders', typeof clearTestOrders !== 'undefined' ? clearTestOrders : undefined], ['lastTxError', typeof lastTxError !== 'undefined' ? lastTxError : undefined],];
+  _exposed.push(['openOrdSafeguardsQuick', typeof openOrdSafeguardsQuick !== 'undefined' ? openOrdSafeguardsQuick : undefined], ['normalizePkgOrder', typeof normalizePkgOrder !== 'undefined' ? normalizePkgOrder : undefined], ['movePkgToPosition', typeof movePkgToPosition !== 'undefined' ? movePkgToPosition : undefined], ['moveGuideCatToPosition', typeof moveGuideCatToPosition !== 'undefined' ? moveGuideCatToPosition : undefined], ['moveFaqToPosition', typeof moveFaqToPosition !== 'undefined' ? moveFaqToPosition : undefined], ['moveFtColToPosition', typeof moveFtColToPosition !== 'undefined' ? moveFtColToPosition : undefined], ['moveFtLinkToPosition', typeof moveFtLinkToPosition !== 'undefined' ? moveFtLinkToPosition : undefined], ['quickToggleOrdSetting', typeof quickToggleOrdSetting !== 'undefined' ? quickToggleOrdSetting : undefined], ['mcNewTemplate', typeof mcNewTemplate !== 'undefined' ? mcNewTemplate : undefined], ['cmsUpdateArtFaq', typeof cmsUpdateArtFaq !== 'undefined' ? cmsUpdateArtFaq : undefined], ['getRelinkBackupEnabled', typeof getRelinkBackupEnabled !== 'undefined' ? getRelinkBackupEnabled : undefined], ['toggleRelinkBackup', typeof toggleRelinkBackup !== 'undefined' ? toggleRelinkBackup : undefined], ['adminBackFromDeepTab', typeof adminBackFromDeepTab !== 'undefined' ? adminBackFromDeepTab : undefined], ['MOBILE_MAIN_TABS', typeof MOBILE_MAIN_TABS !== 'undefined' ? MOBILE_MAIN_TABS : undefined], ['MORE_SUB_TABS', typeof MORE_SUB_TABS !== 'undefined' ? MORE_SUB_TABS : undefined], ['getAdminSwipeTargetTab', typeof getAdminSwipeTargetTab !== 'undefined' ? getAdminSwipeTargetTab : undefined], ['updateFooterDisplayBadge', typeof updateFooterDisplayBadge !== 'undefined' ? updateFooterDisplayBadge : undefined], ['saveFooterDisplayToggle', typeof saveFooterDisplayToggle !== 'undefined' ? saveFooterDisplayToggle : undefined], ['updateOneClickImportBadge', typeof updateOneClickImportBadge !== 'undefined' ? updateOneClickImportBadge : undefined], ['saveOneClickImportToggle', typeof saveOneClickImportToggle !== 'undefined' ? saveOneClickImportToggle : undefined], ['updateShowSubLinkInputBadge', typeof updateShowSubLinkInputBadge !== 'undefined' ? updateShowSubLinkInputBadge : undefined], ['saveShowSubLinkInputToggle', typeof saveShowSubLinkInputToggle !== 'undefined' ? saveShowSubLinkInputToggle : undefined], ['updateCollapseSubSlotsUI', typeof updateCollapseSubSlotsUI !== 'undefined' ? updateCollapseSubSlotsUI : undefined], ['saveCollapseSubSlotsSetting', typeof saveCollapseSubSlotsSetting !== 'undefined' ? saveCollapseSubSlotsSetting : undefined], ['fmtModalPkgLabel', typeof fmtModalPkgLabel !== 'undefined' ? fmtModalPkgLabel : undefined], ['fmtPkgOptionFormat', typeof fmtPkgOptionFormat !== 'undefined' ? fmtPkgOptionFormat : undefined], ['getOrdPkgEntries', typeof getOrdPkgEntries !== 'undefined' ? getOrdPkgEntries : undefined], ['evaluateOrdersImportJson', typeof evaluateOrdersImportJson !== 'undefined' ? evaluateOrdersImportJson : undefined], ['handleProdJsonSelect', typeof handleProdJsonSelect !== 'undefined' ? handleProdJsonSelect : undefined], ['clearProdJsonSelection', typeof clearProdJsonSelection !== 'undefined' ? clearProdJsonSelection : undefined], ['selectCostQuickSource', typeof selectCostQuickSource !== 'undefined' ? selectCostQuickSource : undefined], ['toggleCostCustomSource', typeof toggleCostCustomSource !== 'undefined' ? toggleCostCustomSource : undefined], ['toggleCostGear', typeof toggleCostGear !== 'undefined' ? toggleCostGear : undefined], ['saveCostGear', typeof saveCostGear !== 'undefined' ? saveCostGear : undefined], ['toggleCostCommissionMode', typeof toggleCostCommissionMode !== 'undefined' ? toggleCostCommissionMode : undefined], ['useCommissionForSource', typeof useCommissionForSource !== 'undefined' ? useCommissionForSource : undefined], ['saveSourceCommission', typeof saveSourceCommission !== 'undefined' ? saveSourceCommission : undefined], ['delCostCapPreset', typeof delCostCapPreset !== 'undefined' ? delCostCapPreset : undefined], ['editCost', typeof editCost !== 'undefined' ? editCost : undefined], ['cancelEditCost', typeof cancelEditCost !== 'undefined' ? cancelEditCost : undefined], ['exportCostCsvToTelegram', typeof exportCostCsvToTelegram !== 'undefined' ? exportCostCsvToTelegram : undefined], ['overwriteProdFromJson', typeof overwriteProdFromJson !== 'undefined' ? overwriteProdFromJson : undefined], ['exportProdToJson', typeof exportProdToJson !== 'undefined' ? exportProdToJson : undefined], ['sanitizeProdOrderForExport', typeof sanitizeProdOrderForExport !== 'undefined' ? sanitizeProdOrderForExport : undefined], ['onLinkModalSyncChange', typeof onLinkModalSyncChange !== 'undefined' ? onLinkModalSyncChange : undefined], ['applyOrderToLinkModal', typeof applyOrderToLinkModal !== 'undefined' ? applyOrderToLinkModal : undefined], ['unlinkOrderFromLinkModal', typeof unlinkOrderFromLinkModal !== 'undefined' ? unlinkOrderFromLinkModal : undefined], ['openPrismThemeQuick', typeof openPrismThemeQuick !== 'undefined' ? openPrismThemeQuick : undefined], ['loadPrismTheme', typeof loadPrismTheme !== 'undefined' ? loadPrismTheme : undefined], ['applyPrismTheme', typeof applyPrismTheme !== 'undefined' ? applyPrismTheme : undefined], ['savePrismTheme', typeof savePrismTheme !== 'undefined' ? savePrismTheme : undefined], ['updatePrismSetting', typeof updatePrismSetting !== 'undefined' ? updatePrismSetting : undefined], ['setPrismTextScaleEnabled', typeof setPrismTextScaleEnabled !== 'undefined' ? setPrismTextScaleEnabled : undefined], ['setPrismTextScaleValue', typeof setPrismTextScaleValue !== 'undefined' ? setPrismTextScaleValue : undefined], ['resetPrismThemeColors', typeof resetPrismThemeColors !== 'undefined' ? resetPrismThemeColors : undefined], ['resetPrismTextScale', typeof resetPrismTextScale !== 'undefined' ? resetPrismTextScale : undefined], ['renderPrismThemeSettings', typeof renderPrismThemeSettings !== 'undefined' ? renderPrismThemeSettings : undefined], ['setPrismPreviewTab', typeof setPrismPreviewTab !== 'undefined' ? setPrismPreviewTab : undefined], ['openPrismColorSheet', typeof openPrismColorSheet !== 'undefined' ? openPrismColorSheet : undefined], ['prismSetColorSheetMode', typeof prismSetColorSheetMode !== 'undefined' ? prismSetColorSheetMode : undefined], ['prismUpdateSheetHex', typeof prismUpdateSheetHex !== 'undefined' ? prismUpdateSheetHex : undefined], ['prismUpdateFromHsl', typeof prismUpdateFromHsl !== 'undefined' ? prismUpdateFromHsl : undefined], ['savePrismCustomColor', typeof savePrismCustomColor !== 'undefined' ? savePrismCustomColor : undefined], ['deletePrismCustomColor', typeof deletePrismCustomColor !== 'undefined' ? deletePrismCustomColor : undefined]);
   _exposed.forEach(([k, v]) => {
     if (v !== undefined) window[k] = v;
   });
@@ -11408,6 +12145,20 @@ if (typeof window !== 'undefined') {
     get: () => ordersDb,
     set: v => {
       ordersDb = v;
+    }
+  });
+  Object.defineProperty(window, 'linksDb', {
+    configurable: true,
+    get: () => linksDb,
+    set: v => {
+      linksDb = Array.isArray(v) ? v : [];
+    }
+  });
+  Object.defineProperty(window, 'linkPoolDb', {
+    configurable: true,
+    get: () => linkPoolDb,
+    set: v => {
+      linkPoolDb = Array.isArray(v) ? v : [];
     }
   });
   Object.defineProperties(window, {
@@ -11502,5 +12253,18 @@ export {
   renderFulfillmentUI,
   renderExceptionsTab,
   cmsPrev,
-  toggleCmsLiveToc
+  toggleCmsLiveToc,
+  exportProdToJson,
+  sanitizeProdOrderForExport,
+  loadPrismTheme,
+  applyPrismTheme,
+  savePrismTheme,
+  quickToggleOrdSetting,
+  openOrdSafeguardsQuick,
+  normalizePkgOrder,
+  movePkgToPosition,
+  moveGuideCatToPosition,
+  moveFaqToPosition,
+  moveFtColToPosition,
+  moveFtLinkToPosition
 };

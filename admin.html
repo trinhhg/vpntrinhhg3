@@ -2,27 +2,54 @@
 <!-- v2.2 — 2026-11-21 20:42 (UTC+7) — Xếp dọc Bảng A/B Tab Quét & Map lại, thêm toggle Backup trước thao tác, chuyển Coupon/Gift Rule sang danh sách card, bổ sung nút/cờ Sửa & VIP modal, đóng </main> và hoàn thiện attachVaulPhysics -->
 <!-- v2.1 — 2026-11-21 19:05 (UTC+7) — Chuẩn hóa Tab Kiểm tra bù link độc lập theo từng web, sửa lỗi inline handler #mOEmail và Tab Soạn mail -->
 <!DOCTYPE html>
-<html lang="vi" class="scroll-smooth">
+<html lang="vi" class="scroll-smooth" data-prism-app="admin" data-prism-theme="light" data-prism-pure-black="false" data-prism-style="vivid" data-prism-glass="none" data-prism-nav="floating" data-prism-tab-anim="slide">
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>VPN Trinh Hg — Admin Panel</title>
     <link rel="manifest" href="/manifestadmin.json">
-    <meta name="theme-color" content="#ffffff">
+    <meta name="theme-color" content="#f8fafc">
     <link rel="apple-touch-icon" href="/icon-192.png"> 
     <link rel="stylesheet" href="/src/admin.css">
     <style>
       :where(.hidden) { display: none; }
-      html { background: #f8fafc; color: #1e293b; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+      html { background: #f8fafc; color: #0f172a; font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+      html[data-prism-theme="dark"] { background: #111113; color: #f5f5f7; }
+      html[data-prism-theme="dark"][data-prism-pure-black="true"] { background: #000000; }
       html.has-tok #loginWrap { display: none !important; }
     </style>
     <script>
       try {
-        if (localStorage.getItem(location.hostname.replace(/\./g, "_") + "_tok")) document.documentElement.classList.add('has-tok');
+        var rootEl = document.documentElement;
+        if (localStorage.getItem(location.hostname.replace(/\./g, "_") + "_tok")) rootEl.classList.add('has-tok');
+        rootEl.style.setProperty('--prism-seed', '#4F46E5');
+        rootEl.style.setProperty('--prism-primary', '#4F46E5');
+        var rawPrism = localStorage.getItem('vpn_admin_prism_theme_v1');
+        if (rawPrism) {
+          var pt = JSON.parse(rawPrism);
+          var sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var mode = pt.themeMode || 'system';
+          var eff = mode === 'dark' ? 'dark' : (mode === 'light' ? 'light' : (sysDark ? 'dark' : 'light'));
+          rootEl.setAttribute('data-prism-theme', eff);
+          rootEl.setAttribute('data-prism-pure-black', eff === 'dark' && pt.pureBlack ? 'true' : 'false');
+          rootEl.setAttribute('data-prism-style', pt.colorStyle || 'vivid');
+          rootEl.setAttribute('data-prism-glass', pt.liquidGlass || 'none');
+          rootEl.setAttribute('data-prism-nav', pt.floatingNavigationBar === false ? 'docked' : 'floating');
+          rootEl.setAttribute('data-prism-tab-anim', pt.tabAnimation === 'fade' ? 'fade' : 'slide');
+          var sc = pt.textScale && pt.textScale.enable ? Math.min(1.4, Math.max(0.8, Number(pt.textScale.scale) || 1)) : 1;
+          rootEl.style.setProperty('--prism-text-scale', String(sc));
+          if (pt.fontFamily) rootEl.style.setProperty('--prism-font-family', pt.fontFamily);
+          if (pt.primaryColor && typeof pt.primaryColor === 'string') {
+            rootEl.style.setProperty('--prism-seed', pt.primaryColor);
+            rootEl.style.setProperty('--prism-primary', pt.primaryColor);
+          }
+        } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+          rootEl.setAttribute('data-prism-theme', 'dark');
+        }
       } catch (e) {}
     </script>
   </head>
-  <body class="min-h-screen pb-[calc(env(safe-area-inset-bottom,0px)+5.5rem)] overflow-x-hidden bg-slate-50 text-slate-800">
+  <body class="min-h-screen pb-[calc(env(safe-area-inset-bottom,0px)+6rem)] overflow-x-clip bg-slate-50 text-slate-800">
     <a href="#main" class="skip-link">Bỏ qua tới nội dung quản trị</a>
     <div id="toastBox" class="toast"></div>
     <div id="loginWrap" class="fixed inset-0 bg-slate-50/95 backdrop-blur-md z-50 flex items-center justify-center p-4">
@@ -41,11 +68,11 @@
         <span id="hdrSubTitle" class="hidden md:hidden text-sm font-extrabold text-slate-800 truncate min-w-0"></span>
         <span id="hdrTestBadge" class="hidden text-[9px] sm:text-[10px] font-black px-1.5 sm:px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 border border-amber-300 uppercase tracking-wide shadow-xs shrink-0 whitespace-nowrap">TEST MODE</span>
       </div>
-      <div class="flex items-center gap-1.5 shrink-0"><button type="button" onclick="fetchAll(true)" title="Làm mới dữ liệu" aria-label="Làm mới dữ liệu" class="h-8 px-2.5 sm:px-3 rounded-full bg-indigo-50/90 hover:bg-indigo-100 text-indigo-600 font-bold text-xs inline-flex items-center justify-center gap-1 border border-indigo-200/60 whitespace-nowrap transition active:scale-95"><i class="fas fa-sync-alt text-[11px]" aria-hidden="true"></i><span class="hidden sm:inline whitespace-nowrap">Làm mới</span></button> <button type="button" onclick="doLogout()" title="Đăng xuất" aria-label="Đăng xuất quản trị" class="h-8 px-2.5 sm:px-3 rounded-full bg-rose-50/90 hover:bg-rose-100 text-rose-600 font-bold text-xs inline-flex items-center justify-center gap-1 border border-rose-200/60 whitespace-nowrap transition active:scale-95"><i class="fas fa-sign-out-alt text-[11px]" aria-hidden="true"></i><span class="hidden sm:inline whitespace-nowrap">Thoát</span></button></div>
+      <div class="flex items-center gap-1.5 shrink-0"><button type="button" id="btnHdrTheme" onclick="openPrismThemeQuick()" title="Cài đặt giao diện Prism UI" aria-label="Cài đặt giao diện Prism UI" class="h-9 sm:h-8 px-2.5 sm:px-3 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs inline-flex items-center justify-center gap-1 whitespace-nowrap transition active:scale-95"><i class="fas fa-palette text-[11px]" aria-hidden="true"></i><span class="hidden lg:inline whitespace-nowrap">Giao diện</span></button> <button type="button" onclick="fetchAll(true)" title="Làm mới dữ liệu" aria-label="Làm mới dữ liệu" class="h-9 sm:h-8 px-2.5 sm:px-3 rounded-full bg-indigo-50/90 hover:bg-indigo-100 text-indigo-600 font-bold text-xs inline-flex items-center justify-center gap-1 border border-indigo-200/60 whitespace-nowrap transition active:scale-95"><i class="fas fa-sync-alt text-[11px]" aria-hidden="true"></i><span class="hidden sm:inline whitespace-nowrap">Làm mới</span></button> <button type="button" onclick="doLogout()" title="Đăng xuất" aria-label="Đăng xuất quản trị" class="h-9 sm:h-8 px-2.5 sm:px-3 rounded-full bg-rose-50/90 hover:bg-rose-100 text-rose-600 font-bold text-xs inline-flex items-center justify-center gap-1 border border-rose-200/60 whitespace-nowrap transition active:scale-95"><i class="fas fa-sign-out-alt text-[11px]" aria-hidden="true"></i><span class="hidden sm:inline whitespace-nowrap">Thoát</span></button></div>
     </header>
-    <main id="main" class="hidden max-w-7xl mx-auto p-2 md:p-4 w-full min-w-0">
-      <!-- Konsta UI Segmented Tab Bar (Tablet/Desktop) -->
-      <div id="tabBar" class="hidden md:flex md:flex-nowrap md:overflow-x-auto xl:flex-wrap gap-1 xl:gap-1.5 mb-4 p-1.5 bg-slate-200/70 rounded-2xl backdrop-blur-sm"></div>
+    <main id="main" class="hidden max-w-7xl mx-auto p-2.5 md:p-4 w-full min-w-0">
+      <!-- Prism UI Segmented Tab Bar (Tablet/Desktop) -->
+      <div id="tabBar" class="hidden md:flex md:flex-wrap items-center gap-1.5 mb-4 p-1.5 bg-slate-200/70 rounded-2xl"></div>
       <!-- ===== ĐƠN HÀNG (KONSTA INSET GROUPED STYLE) ===== -->
       <div id="t-ord" class="w-full min-w-0">
         <div class="flex items-center justify-between gap-2 mb-3">
@@ -56,8 +83,40 @@
         <div class="ord-tabs-wrap">
           <div class="ord-tabs" role="tablist" aria-label="Trạng thái đơn hàng"><button type="button" role="tab" aria-selected="true" class="ord-sub-tab active" id="otab-success" onclick="switchOrdTab('success')"><span class="mac-dot mac-green" aria-hidden="true"></span> <span class="ord-tab-label">Thành công</span> <span id="cnt-success" class="ord-count ord-count-success">0</span></button> <button type="button" role="tab" aria-selected="false" class="ord-sub-tab" id="otab-pending" onclick="switchOrdTab('pending')"><span class="mac-dot mac-yellow" aria-hidden="true"></span> <span class="ord-tab-label">Chờ duyệt</span> <span id="cnt-pending" class="ord-count ord-count-pending">0</span></button> <button type="button" role="tab" aria-selected="false" class="ord-sub-tab" id="otab-failed" onclick="switchOrdTab('failed')"><span class="mac-dot mac-red" aria-hidden="true"></span> <span class="ord-tab-label">Thất bại</span> <span id="cnt-failed" class="ord-count ord-count-failed">0</span></button></div>
         </div>
-        <!-- Container Danh sách đơn hàng dạng Inset Grouped Cards -->
-        <div id="ordBody" class="w-full min-w-0 space-y-2.5"></div>
+        <!-- Thanh bật/tắt nhanh ngay tại Đơn hàng (Gửi mail khi lưu & Bảo vệ đơn) -->
+        <div id="ordQuickOpsBar" class="prism-ops-bar mb-3 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label for="ordQuickMailOnSave" class="flex items-center gap-2.5 cursor-pointer select-none min-w-0">
+              <div class="toggle-wrap"><input type="checkbox" id="ordQuickMailOnSave" onchange="quickToggleOrdSetting('mailOnSave', this.checked)"><span class="toggle-slider"></span></div>
+              <span class="text-xs font-bold text-slate-800">Gửi mail khi lưu đơn</span>
+              <span id="ordQuickMailBadge" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">TẮT</span>
+            </label>
+            <button type="button" onclick="const d=$('ordSafeguardsDetails'); if(d) d.open=!d.open;" class="text-xs font-bold text-indigo-600 hover:opacity-80 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50 transition">
+              <i class="fas fa-shield-halved text-[11px]" aria-hidden="true"></i>
+              <span>Bảo vệ đơn</span>
+              <span id="ordSafeguardsCount" class="hidden text-[10px] font-black px-1.5 py-0.5 rounded-full bg-indigo-600 text-white">0</span>
+            </button>
+          </div>
+          <details id="ordSafeguardsDetails" class="prism-disclosure">
+            <summary class="hidden"></summary>
+            <div class="pt-2 border-t grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+              <label for="ordQuickLockFulfill" class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 cursor-pointer select-none">
+                <span class="font-bold text-slate-700 truncate">Khóa tự cấp link</span>
+                <div class="toggle-wrap"><input type="checkbox" id="ordQuickLockFulfill" onchange="quickToggleOrdSetting('lockFulfill', this.checked)"><span class="toggle-slider"></span></div>
+              </label>
+              <label for="ordQuickManualEdit" class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 cursor-pointer select-none">
+                <span class="font-bold text-slate-700 truncate">Sửa tay link Sub</span>
+                <div class="toggle-wrap"><input type="checkbox" id="ordQuickManualEdit" onchange="quickToggleOrdSetting('manualEdit', this.checked)"><span class="toggle-slider"></span></div>
+              </label>
+              <label for="ordQuickLockExpiry" class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 cursor-pointer select-none">
+                <span class="font-bold text-slate-700 truncate">Khóa đổi HSD đơn</span>
+                <div class="toggle-wrap"><input type="checkbox" id="ordQuickLockExpiry" onchange="quickToggleOrdSetting('lockExpiry', this.checked)"><span class="toggle-slider"></span></div>
+              </label>
+            </div>
+          </details>
+        </div>
+        <!-- Container Danh sách đơn hàng dạng Thẻ tách rời -->
+        <div id="ordBody" class="w-full min-w-0"></div>
       </div>
       <!-- ===== TAB KIỂM TRA & QUÉT (2 SUB-TAB CON) ===== -->
       <div id="t-check" class="hidden w-full min-w-0 space-y-3">
@@ -79,7 +138,7 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h2 id="checkHeaderTitle" class="text-base sm:text-lg md:text-xl font-bold text-slate-800 flex items-center gap-2"><i class="fas fa-clipboard-check text-purple-600"></i>Kiểm tra bù link <span id="checkBadgeCount" class="bg-purple-100 text-purple-700 text-xs font-black px-2 py-0.5 rounded-full">0</span></h2>
-                <p class="text-[11px] text-slate-500 mt-0.5">Chỉ kiểm tra duy nhất ô info của website hiện tại trên kho đơn chung. Đơn đã có link là hoàn thành; đơn còn trống hiển thị tại đây để Admin bù link thủ công độc lập.</p>
+                <p class="text-[11px] text-slate-500 mt-0.5">Liệt kê đơn chưa có link ở ô của web hiện tại để bù thủ công hoặc tự động.</p>
               </div>
               <button id="btnHealAll" onclick="healAllMissingWithProgress()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2.5 rounded-xl text-xs shadow-md transition active:scale-95 flex items-center justify-center gap-1.5 shrink-0"> <i class="fas fa-bolt"></i>Bù link tất cả (Cục bộ) </button>
             </div>
@@ -107,7 +166,7 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
               <div>
                 <h2 class="text-base sm:text-lg md:text-xl font-bold text-slate-800 flex items-center gap-2"><i class="fas fa-magnifying-glass text-indigo-600"></i>Rà quét làm sạch &amp; Map lại link</h2>
-                <p class="text-[11px] text-slate-500 mt-0.5">Xử lý độc lập 100% trên chính web này, không gọi vệ tinh. Chỉ chạy khi bạn bấm nút.</p>
+                <p class="text-[11px] text-slate-500 mt-0.5">Xử lý cục bộ trên web này, chỉ chạy khi bấm nút.</p>
               </div>
               <div id="scanHeaderBadge" class="bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-black px-3 py-1.5 rounded-xl flex items-center gap-1.5 shrink-0"><i class="fas fa-route"></i><span>Vị trí định tuyến: <b id="scanRoutingFieldTxt">INFO</b> (Cục bộ web này)</span></div>
             </div>
@@ -118,9 +177,9 @@
               </div>
               <div class="toggle-wrap shrink-0"><input type="checkbox" id="toggleRelinkBackup" checked onchange="toggleRelinkBackup(this.checked)"> <span class="toggle-slider"></span></div>
             </div>
-            <div class="flex flex-col gap-4">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
               <!-- BẢNG A: RÀ QUÉT & LÀM SẠCH Ô INFO -->
-              <div class="border-2 border-indigo-200 rounded-2xl p-3.5 sm:p-4 bg-slate-50/60 space-y-3 flex flex-col justify-between min-w-0">
+              <div class="border-2 border-indigo-200 rounded-2xl p-3.5 sm:p-4 bg-slate-50/60 space-y-3 min-w-0">
                 <div class="space-y-3 min-w-0">
                   <div class="flex items-center justify-between gap-2 flex-wrap border-b border-indigo-100 pb-2"><span class="font-extrabold text-sm text-slate-800"><i class="fas fa-broom text-amber-500 mr-1.5"></i>A. RÀ QUÉT &amp; LÀM SẠCH Ô INFO</span> <span class="text-[10px] font-black px-2 py-0.5 rounded bg-indigo-100 text-indigo-700 shrink-0">Cục bộ web này</span></div>
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
@@ -146,12 +205,12 @@
                 <button type="button" id="rsApply" onclick="relinkApply('scan')" class="hidden w-full bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-md transition active:scale-95 flex items-center justify-center gap-1.5 mt-2"> <i class="fas fa-trash-can"></i>XÁC NHẬN LÀM SẠCH CÁC Ô ĐÃ CHỌN </button>
               </div>
               <!-- BẢNG B: MAP LẠI LINK SỐNG VÀO ĐƠN -->
-              <div class="border-2 border-indigo-200 rounded-2xl p-3.5 sm:p-4 bg-slate-50/60 space-y-3 flex flex-col justify-between min-w-0">
+              <div class="border-2 border-indigo-200 rounded-2xl p-3.5 sm:p-4 bg-slate-50/60 space-y-3 min-w-0">
                 <div class="space-y-3 min-w-0">
                   <div class="flex items-center justify-between gap-2 flex-wrap border-b border-indigo-100 pb-2"><span class="font-extrabold text-sm text-slate-800"><i class="fas fa-link text-indigo-600 mr-1.5"></i>B. MAP LẠI LINK SỐNG VÀO ĐƠN</span> <span class="text-[10px] font-black px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 shrink-0">Khớp Email &amp; HSD</span></div>
                   <div class="text-xs">
                     <label class="flex items-center gap-2 font-bold text-slate-700 cursor-pointer py-1"> <input type="checkbox" id="rmManual" class="w-4 h-4 accent-indigo-600">Ghi đè cả ô đã Sửa tay </label>
-                    <p class="text-[11px] text-slate-500 mt-1">Hệ thống quét kho link của web này tìm link đang sống khớp với Email và HSD của đơn để map lại.</p>
+                    <p class="text-[11px] text-slate-500 mt-1">Quét kho link web này để tìm link sống khớp Email &amp; HSD của đơn.</p>
                   </div>
                   <button type="button" onclick="relinkMapRun()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-md transition active:scale-95 flex items-center justify-center gap-1.5"> <i class="fas fa-arrows-rotate"></i>QUÉT ĐỂ MAP LẠI </button>
                   <div id="rmResult" class="text-xs text-slate-400 italic bg-white border border-slate-200 rounded-xl p-3 min-h-[60px]">Chưa quét. Bấm nút phía trên để tìm link map lại.</div>
@@ -167,7 +226,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
           <div class="min-w-0 flex-1">
             <h2 class="text-base sm:text-lg md:text-2xl font-bold text-slate-800 min-w-0 flex items-center gap-2"><i class="fas fa-file-invoice-dollar text-indigo-600"></i>Đối Soát Giao Dịch &amp; D1</h2>
-            <p class="text-[11px] text-slate-500 mt-0.5">Giám sát SMS/App biến động số dư theo thời gian thực và xử lý thủ công các giao dịch ngoại lệ.</p>
+            <p class="text-[11px] text-slate-500 mt-0.5">Giám sát biến động số dư D1 và khớp các giao dịch ngoại lệ.</p>
           </div>
           <div class="flex items-center gap-1.5 shrink-0"><button onclick="loadTx(true)" class="shrink-0 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 px-3 sm:px-4 py-2 rounded-xl font-bold text-xs md:text-sm shadow-sm flex items-center gap-1 transition active:scale-95"> <i class="fas fa-sync mr-1"></i>Tải lại </button> <button type="button" onclick="clearAllTransactions()" class="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 px-3 py-2 md:px-4 md:py-2 rounded-xl font-bold text-xs md:text-sm shadow-sm flex items-center gap-1.5 transition active:scale-95"> <i class="fas fa-trash-alt"></i><span class="whitespace-nowrap">Làm sạch</span> </button></div>
         </div>
@@ -192,7 +251,7 @@
         <div class="flex flex-col sm:flex-row gap-2 mb-2 items-stretch sm:items-center justify-between bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
           <div>
             <h2 class="text-base sm:text-lg md:text-xl font-bold text-slate-800 flex items-center gap-2"><i class="fas fa-chart-pie text-indigo-600"></i>Doanh Thu &amp; Báo Cáo Tài Chính</h2>
-            <p class="text-[11px] text-slate-500 mt-0.5">Biểu đồ cơ cấu doanh thu, chi phí vốn VPN, lãi ròng và thống kê đơn hàng theo thời gian.</p>
+            <p class="text-[11px] text-slate-500 mt-0.5">Doanh thu, chi phí vốn VPN và lợi nhuận theo tháng.</p>
           </div>
           <div class="flex items-center gap-2"><select id="revMonth" onchange="setRevMonth(this.value)" class="p-2 border border-slate-200 rounded-xl text-xs bg-slate-50 font-bold outline-none focus:border-indigo-500 shadow-sm"></select> <button onclick="renderRevenue()" class="bg-indigo-50 text-indigo-600 hover:bg-indigo-100 px-3 py-2 rounded-xl font-bold text-xs shadow-sm flex items-center gap-1 transition active:scale-95"> <i class="fas fa-sync-alt"></i><span class="hidden sm:inline">Làm mới</span> </button></div>
         </div>
@@ -202,24 +261,36 @@
         <div id="revBody" class="space-y-4"></div>
       </div>
       <!-- ===== LINK SUB ===== -->
-      <div id="t-lnk" class="hidden space-y-4 w-full min-w-0">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-2">
-          <h2 class="text-lg md:text-2xl font-bold text-slate-800">Quản lý Link Sub Ẩn</h2>
-        </div>
-        <!-- CÂY LINK SUB (DUY NHẤT) -->
-        <div id="pane-lnk-tree" class="space-y-4">
-          <!-- Khối 4 nút bảo trì (nằm riêng biệt, không tiêu đề) -->
-          <div class="bg-white border border-slate-200 rounded-2xl p-2.5 sm:p-3 shadow-sm mb-3">
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full"><button id="btnRunGC" onclick="runGC()" class="bg-white text-red-600 hover:bg-red-50 font-bold py-2.5 px-2 rounded-xl text-xs shadow-sm border border-slate-200 flex items-center justify-center gap-1.5 whitespace-nowrap transition active:scale-95"><i class="fas fa-broom shrink-0"></i><span>Dọn KV</span></button> <button id="btnRebuildAll" onclick="rebuildAllMAP()" class="bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold py-2.5 px-2 rounded-xl text-xs shadow-sm border border-emerald-100 flex items-center justify-center gap-1.5 whitespace-nowrap transition active:scale-95"><i class="fas fa-rotate shrink-0"></i><span>Rebuild MAP</span></button> <button id="btnSortLinks" onclick="sortAllLinks()" class="bg-purple-50 text-purple-700 hover:bg-purple-100 font-bold py-2.5 px-2 rounded-xl text-xs shadow-sm border border-purple-100 flex items-center justify-center gap-1.5 whitespace-nowrap transition active:scale-95"><i class="fas fa-sort-numeric-down shrink-0"></i><span>Sắp xếp</span></button> <button id="btnTriggerGH" onclick="triggerGitHub()" class="bg-blue-600 text-white hover:bg-blue-700 font-bold py-2.5 px-2 rounded-xl text-xs shadow-md flex items-center justify-center gap-1.5 whitespace-nowrap transition active:scale-95"><i class="fab fa-github shrink-0"></i><span>Đồng bộ GH</span></button></div>
+      <div id="t-lnk" class="hidden space-y-3 w-full min-w-0">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <h2 class="text-base sm:text-lg md:text-2xl font-bold text-slate-800">Quản lý Link Sub</h2>
+          <div class="w-full sm:w-auto overflow-x-auto scrollbar-none">
+            <div class="prism-seg-bar inline-flex p-1 rounded-xl gap-1 min-w-full sm:min-w-0 whitespace-nowrap" role="tablist" aria-label="Phân khu Link Sub">
+              <button type="button" class="settings-sub-tab active flex-1 sm:flex-none whitespace-nowrap !px-3 py-1.5 font-bold text-xs">Cây Link Sub</button>
+              <button type="button" onclick="go('t-dead');switchDeadSubTab('links');" class="settings-sub-tab flex-1 sm:flex-none whitespace-nowrap !px-3 py-1.5 font-bold text-xs">Đã xóa</button>
+              <button type="button" onclick="go('t-dead');switchDeadSubTab('sources');" class="settings-sub-tab flex-1 sm:flex-none whitespace-nowrap !px-3 py-1.5 font-bold text-xs">Kho nguồn</button>
+            </div>
           </div>
-          <!-- v1 — 2026-11-06 20:15 (UTC+7) — Bổ sung nhận diện Hybrid + chọn thủ công Provider/Protocol cho Nguồn 1 & 2 --> <!-- Form Tạo Link Sub thủ công -->
-          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm mb-4">
+        </div>
+        <!-- CÂY LINK SUB -->
+        <div id="pane-lnk-tree" class="space-y-3">
+          <!-- Khối 3 nút bảo trì (Dọn KV đã dời vào Cài đặt -> Thời gian -> Bảo trì nâng cao) -->
+          <div class="bg-white rounded-2xl p-2.5 shadow-sm">
+            <div class="grid grid-cols-3 gap-2 w-full"><button id="btnRebuildAll" onclick="rebuildAllMAP()" class="bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white font-bold py-2.5 px-2 rounded-xl text-xs flex items-center justify-center gap-1.5 whitespace-nowrap transition active:scale-95"><i class="fas fa-rotate shrink-0"></i><span>Rebuild MAP</span></button> <button id="btnSortLinks" onclick="sortAllLinks()" class="bg-purple-50 text-purple-700 hover:bg-purple-600 hover:text-white font-bold py-2.5 px-2 rounded-xl text-xs flex items-center justify-center gap-1.5 whitespace-nowrap transition active:scale-95"><i class="fas fa-sort-numeric-down shrink-0"></i><span>Sắp xếp</span></button> <button id="btnTriggerGH" onclick="triggerGitHub()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 px-2 rounded-xl text-xs shadow-sm flex items-center justify-center gap-1.5 whitespace-nowrap transition active:scale-95"><i class="fab fa-github shrink-0"></i><span>Đồng bộ GH</span></button></div>
+          </div>
+          <!-- Form Tạo Link Sub thủ công (Thu gọn mặc định để thấy Cây Link Sub ngay) -->
+          <details id="lnkCreateDetails" class="prism-disclosure bg-white p-3.5 sm:p-4 rounded-2xl shadow-sm">
+            <summary class="flex items-center justify-between gap-2 text-xs sm:text-sm font-extrabold text-slate-800">
+              <span class="flex items-center gap-2"><i class="fas fa-plus-circle text-indigo-600"></i><span>Tạo Link Sub thủ công</span></span>
+              <i class="fas fa-chevron-down prism-disclosure-chevron text-xs text-slate-400 transition-transform duration-200"></i>
+            </summary>
+            <div class="pt-3 mt-3 border-t">
             <div class="mb-3">
               <div class="flex flex-wrap items-center justify-between gap-1.5 mb-1"><label class="font-bold text-xs text-slate-700">Nguồn 1 (Liangxin, DJJC, Kitty hoặc Custom)</label> <span id="lkDetectBadge1" class="text-[10px] text-slate-400 font-bold whitespace-nowrap">Nhập 1 ô = Link Đơn · Nhập 2 ô = Link Trộn</span></div>
               <input id="lkOrig" type="text" oninput="onOrigUrlInput(1)" placeholder="" class="w-full p-2 border border-slate-200 rounded-xl outline-none focus:border-indigo-500 font-mono text-xs bg-slate-50">
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-1.5">
                 <select id="lkProv1" onchange="onManualProviderSelect(1)" class="w-full p-1.5 border border-slate-200 rounded-lg bg-white text-[11px] font-bold text-slate-700 outline-none focus:border-indigo-500">
-                  <option value="auto">🔍 Tự động nhận diện Nhà mạng (Chân 1)</option>
+                  <option value="auto">Tự động nhận diện Nhà mạng (Chân 1)</option>
                   <option value="lx">Liangxin (OwO / v1)</option>
                   <option value="dj">DJJC (token / v2)</option>
                   <option value="kt">Kitty (oosaka / top / v3)</option>
@@ -227,7 +298,7 @@
                   <option value="custom_v8">Nguồn mở rộng Custom 2 (hg / v8)</option>
                 </select>
                 <select id="lkProto1" onchange="onManualProtocolSelect(1)" class="w-full p-1.5 border border-slate-200 rounded-lg bg-white text-[11px] font-bold text-slate-700 outline-none focus:border-indigo-500">
-                  <option value="auto">⚙️ Tự động chọn Giao thức / Route (Chân 1)</option>
+                  <option value="auto">Tự động chọn Giao thức / Route (Chân 1)</option>
                   <option value="v1">Route /v1 (?OwO= — Chuẩn Liangxin)</option>
                   <option value="v2">Route /v2 (?token= — Chuẩn DJJC)</option>
                   <option value="v3">Route /v3 (?top= — Chuẩn Kitty)</option>
@@ -241,7 +312,7 @@
               <input id="lkOrig2" type="text" oninput="onOrigUrlInput(2)" placeholder="" class="w-full p-2 border border-indigo-200 rounded-xl outline-none focus:border-indigo-500 font-mono text-xs bg-indigo-50/30">
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-1.5">
                 <select id="lkProv2" onchange="onManualProviderSelect(2)" class="w-full p-1.5 border border-indigo-200 rounded-lg bg-white text-[11px] font-bold text-slate-700 outline-none focus:border-indigo-500">
-                  <option value="auto">🔍 Tự động nhận diện Nhà mạng (Chân 2)</option>
+                  <option value="auto">Tự động nhận diện Nhà mạng (Chân 2)</option>
                   <option value="lx">Liangxin (OwO / v1)</option>
                   <option value="dj">DJJC (token / v2)</option>
                   <option value="kt">Kitty (oosaka / top / v3)</option>
@@ -249,7 +320,7 @@
                   <option value="custom_v8">Nguồn mở rộng Custom 2 (hg / v8)</option>
                 </select>
                 <select id="lkProto2" onchange="onManualProtocolSelect(2)" class="w-full p-1.5 border border-indigo-200 rounded-lg bg-white text-[11px] font-bold text-slate-700 outline-none focus:border-indigo-500">
-                  <option value="auto">⚙️ Tự động chọn Giao thức / Route (Chân 2)</option>
+                  <option value="auto">Tự động chọn Giao thức / Route (Chân 2)</option>
                   <option value="v1">Route /v1 (?OwO= — Chuẩn Liangxin)</option>
                   <option value="v2">Route /v2 (?token= — Chuẩn DJJC)</option>
                   <option value="v3">Route /v3 (?top= — Chuẩn Kitty)</option>
@@ -290,9 +361,10 @@
                 </div>
               </div>
             </div>
-            <button onclick="createLink()" class="bg-slate-800 hover:bg-slate-900 text-white font-bold px-6 py-2.5 rounded-xl shadow-md w-full text-xs transition active:scale-95"><i class="fas fa-mask mr-2"></i>TẠO LINK ẨN</button>
-          </div>
-          <div class="flex items-center justify-between border-t border-slate-200 pt-3 mb-3">
+            <button onclick="createLink()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-6 py-2.5 rounded-xl shadow-md w-full text-xs transition active:scale-95"><i class="fas fa-mask mr-2"></i>TẠO LINK ẨN</button>
+            </div>
+          </details>
+          <div class="flex items-center justify-between pt-1">
             <h3 class="font-extrabold text-slate-800 text-sm flex items-center gap-1.5"><i class="fas fa-sitemap text-indigo-600"></i>Cây Link Sub</h3>
           </div>
           <div id="linksViewContainer" class="space-y-3 w-full min-w-0"></div>
@@ -300,9 +372,12 @@
       </div>
       <!-- ===== ĐÃ XÓA (2 SUB-TAB: LINK ĐÃ XÓA & QUẢN LÝ LINK NGUỒN) ===== -->
       <div id="t-dead" class="hidden w-full min-w-0 space-y-3">
-        <!-- Thanh chuyển đổi 2 Sub-tab -->
-        <div class="overflow-x-auto scrollbar-none pb-1 w-full">
-          <div class="inline-flex bg-slate-100 border border-slate-200 p-1 rounded-xl gap-1 w-fit shrink-0"><button type="button" onclick="switchDeadSubTab('links')" id="btn-dead-links" class="settings-sub-tab whitespace-nowrap shrink-0 active text-center !px-3 py-1.5 font-bold text-xs">Link Sub Đã Xóa</button> <button type="button" onclick="switchDeadSubTab('sources')" id="btn-dead-sources" class="settings-sub-tab whitespace-nowrap shrink-0 text-center !px-3 py-1.5 font-bold text-xs">Quản Lý Link Nguồn</button></div>
+        <!-- Thanh chuyển đổi 3 mục Link Sub -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <h2 class="text-base sm:text-lg md:text-2xl font-bold text-slate-800">Đã xóa &amp; Kho nguồn</h2>
+          <div class="overflow-x-auto scrollbar-none pb-0.5 w-full sm:w-auto">
+            <div class="prism-seg-bar inline-flex p-1 rounded-xl gap-1 w-fit shrink-0"><button type="button" onclick="go('t-lnk')" class="settings-sub-tab whitespace-nowrap shrink-0 text-center !px-3 py-1.5 font-bold text-xs">Cây Link Sub</button> <button type="button" onclick="switchDeadSubTab('links')" id="btn-dead-links" class="settings-sub-tab whitespace-nowrap shrink-0 active text-center !px-3 py-1.5 font-bold text-xs">Đã xóa</button> <button type="button" onclick="switchDeadSubTab('sources')" id="btn-dead-sources" class="settings-sub-tab whitespace-nowrap shrink-0 text-center !px-3 py-1.5 font-bold text-xs">Kho nguồn</button></div>
+          </div>
         </div>
         <!-- SUB-TAB 1: LỊCH SỬ LINK SUB ĐÃ XÓA (48H) -->
         <div id="pane-dead-links" class="space-y-3">
@@ -327,53 +402,64 @@
           <div id="deadSourcesBody" class="space-y-2.5"></div>
         </div>
       </div>
-      <!-- ===== HƯỚNG DẪN ===== -->
+      <!-- ===== HƯỚNG DẪN (THIẾT KẾ SẠCH KIỂU EDITORIAL + WORKSPACE 2 CỘT) ===== -->
       <div id="t-cms" class="hidden w-full min-w-0 space-y-3">
-        <!-- GIAO DIỆN 1: DANH SÁCH CHUYÊN MỤC SẠCH -->
+        <!-- GIAO DIỆN 1: DANH SÁCH CHUYÊN MỤC & BÀI VIẾT -->
         <div id="cmsCategoriesView" class="space-y-3">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4">
             <div class="min-w-0">
-              <h2 class="text-sm sm:text-base font-bold text-slate-800">Chuyên mục &amp; Bài hướng dẫn</h2>
-              <p class="text-[11px] text-slate-500 mt-0.5 leading-snug">Kéo <i class="fas fa-grip-vertical text-slate-400"></i> đổi thứ tự · Bấm Sửa để chỉnh tên mục hoặc chạm bài viết để soạn.</p>
+              <h2 class="text-base sm:text-lg font-extrabold text-slate-800 flex items-center gap-2"><i class="fas fa-book-open text-indigo-600"></i><span>Chuyên mục &amp; Bài hướng dẫn</span></h2>
+              <p class="text-[11px] text-slate-500 mt-0.5 leading-snug">Kéo <i class="fas fa-grip-vertical text-slate-400"></i> hoặc nhập số <b>#STT</b> để sắp xếp · Chạm vào bài viết để mở trình soạn thảo.</p>
             </div>
-            <button type="button" onclick="cmsAddTab()" class="w-full sm:w-auto min-h-[36px] shrink-0 whitespace-nowrap bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2 rounded-lg text-xs transition active:scale-95 flex items-center justify-center gap-1.5"><i class="fas fa-plus"></i><span>Thêm mục mới</span></button>
+            <button type="button" onclick="cmsAddTab()" class="w-full sm:w-auto min-h-[38px] shrink-0 whitespace-nowrap bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2 rounded-xl text-xs shadow-sm transition active:scale-95 flex items-center justify-center gap-1.5"><i class="fas fa-plus"></i><span>Thêm mục mới</span></button>
           </div>
-          <div id="cmsCategoriesTree" class="space-y-2.5"></div>
+          <div id="cmsCategoriesTree" class="space-y-3"></div>
         </div>
-        <!-- GIAO DIỆN 2: TRÌNH SOẠN THẢO BÀI VIẾT GỌN GÀNG + XEM NHANH LIVE -->
+        <!-- GIAO DIỆN 2: TRÌNH SOẠN THẢO BÀI VIẾT (2 CỘT TRÊN DESKTOP / GỌN GÀNG TRÊN MOBILE) -->
         <div id="cmsEditorWrap" class="hidden space-y-3">
-          <div class="cms-sticky-bar flex items-center justify-between gap-2 bg-white/95 border border-slate-200 rounded-xl px-3 py-2 shadow-sm">
-            <button type="button" onclick="closeCmsEditor()" class="min-h-[34px] whitespace-nowrap shrink-0 text-slate-700 hover:text-indigo-700 bg-slate-100 hover:bg-slate-200 font-bold text-xs px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition active:scale-95"><i class="fas fa-arrow-left"></i><span>Danh sách</span></button>
-            <span id="cmsStickyArtTitle" class="text-xs font-extrabold text-slate-700 truncate min-w-0 flex-1 text-center px-1 hidden sm:block">Soạn bài viết</span>
-            <button type="button" onclick="saveCms()" class="min-h-[34px] whitespace-nowrap shrink-0 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-1.5 rounded-lg text-xs shadow-sm transition active:scale-95 flex items-center gap-1.5"><i class="fas fa-save"></i><span>Lưu bài viết</span></button>
-          </div>
-          <!-- Thông tin cốt lõi & Nhóm tùy chọn thu gọn mặc định -->
-          <div id="cmsArtMeta" class="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5"></div>
-          <!-- Bảng Xem nhanh hiển thị trực tiếp như ngoài Index (có mũi tên thu gọn/mở rộng góc phải) -->
-          <div id="cmsLiveTocBox" class="bg-[#f8faff] border border-slate-200 rounded-2xl p-3.5 sm:p-4 shadow-xs">
-            <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2 min-w-0">
-                <i class="fas fa-list-ul text-indigo-600 text-sm shrink-0"></i>
-                <span class="font-extrabold text-indigo-700 text-xs sm:text-sm truncate">Xem nhanh</span>
-                <span id="cmsTocCountBadge" class="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200 whitespace-nowrap shrink-0">0 mục</span>
-              </div>
-              <button type="button" id="cmsLiveTocToggleBtn" onclick="toggleCmsLiveToc()" aria-expanded="true" aria-label="Thu gọn hoặc mở rộng bảng Xem nhanh" class="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-indigo-700 hover:bg-indigo-100/70 transition shrink-0">
-                <i id="cmsLiveTocChevron" class="fas fa-chevron-up text-xs transition-transform duration-200"></i>
-              </button>
+          <div class="cms-sticky-bar flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-2xl px-3 py-2.5 shadow-sm">
+            <button type="button" onclick="closeCmsEditor()" class="min-h-[36px] whitespace-nowrap shrink-0 text-slate-700 hover:text-indigo-700 bg-slate-100 hover:bg-indigo-100 font-bold text-xs px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition active:scale-95"><i class="fas fa-arrow-left"></i><span>Danh sách</span></button>
+            <div class="min-w-0 flex-1 text-center px-2 hidden sm:block">
+              <span id="cmsStickyArtTitle" class="text-xs font-extrabold text-slate-800 truncate block">Soạn bài viết</span>
             </div>
-            <div id="cmsLiveTocBody" class="mt-2.5 pt-2.5 border-t border-indigo-100/80">
-              <div id="cmsLiveTocList" class="flex flex-col gap-1.5">
-                <div class="text-xs text-slate-400 italic">Thêm các tiêu đề H2 hoặc H3 trong bài viết để tự động hiện bảng Xem nhanh...</div>
-              </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" onclick="copyArtDeepLink(curCms, curArtSlug || curArt)" class="min-h-[36px] whitespace-nowrap bg-indigo-50 text-indigo-700 hover:bg-indigo-600 hover:text-white font-bold px-3 py-1.5 rounded-xl text-xs transition active:scale-95 flex items-center gap-1"><i class="fas fa-link"></i><span class="hidden sm:inline">Copy Link</span></button>
+              <button type="button" onclick="saveCms()" class="min-h-[36px] whitespace-nowrap bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-1.5 rounded-xl text-xs shadow-sm transition active:scale-95 flex items-center gap-1.5"><i class="fas fa-save"></i><span>Lưu bài viết</span></button>
             </div>
           </div>
-          <!-- Khung soạn thảo Quill (toolbar 1 hàng cuộn ngang trên mobile) -->
-          <div class="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden flex flex-col">
-            <div class="bg-slate-50 px-3 py-2 border-b border-slate-200 flex justify-between items-center gap-2" id="cmsAddBtns"></div>
-            <div class="bg-white min-h-[340px] sm:min-h-[460px]">
-              <div id="quillEditor" class="text-sm text-slate-800 leading-relaxed min-h-[320px] sm:min-h-[440px]"></div>
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+            <!-- CỘT TRÁI: THÔNG TIN CỐT LÕI + KHUNG SOẠN THẢO QUILL -->
+            <div class="xl:col-span-8 space-y-3 min-w-0">
+              <div id="cmsArtMeta" class="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5"></div>
+              <div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden flex flex-col">
+                <div class="bg-slate-50 px-3.5 py-2 border-b border-slate-200 flex justify-between items-center gap-2" id="cmsAddBtns"></div>
+                <div class="bg-white min-h-[380px] sm:min-h-[480px]">
+                  <div id="quillEditor" class="text-sm text-slate-800 leading-relaxed min-h-[360px] sm:min-h-[460px]"></div>
+                </div>
+                <div id="cmsEditorExtraFields" class="px-3.5 py-2 bg-slate-50 border-t border-slate-100 text-[11px] text-slate-400 empty:hidden"></div>
+              </div>
             </div>
-            <div id="cmsEditorExtraFields" class="px-3 py-2 bg-slate-50 border-t border-slate-100 text-[11px] text-slate-400 empty:hidden"></div>
+            <!-- CỘT PHẢI: MỤC LỤC XEM NHANH & TÙY CHỌN HIỂN THỊ BÀI VIẾT -->
+            <div class="xl:col-span-4 space-y-3 min-w-0">
+              <div id="cmsLiveTocBox" class="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 shadow-sm">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <i class="fas fa-list-ul text-indigo-600 text-sm shrink-0"></i>
+                    <span class="font-extrabold text-indigo-700 text-xs sm:text-sm truncate">Xem nhanh</span>
+                    <span id="cmsTocCountBadge" class="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full whitespace-nowrap shrink-0">0 mục</span>
+                  </div>
+                  <button type="button" id="cmsLiveTocToggleBtn" onclick="toggleCmsLiveToc()" aria-expanded="true" aria-label="Thu gọn hoặc mở rộng bảng Xem nhanh" class="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-indigo-700 hover:bg-indigo-100 transition shrink-0">
+                    <i id="cmsLiveTocChevron" class="fas fa-chevron-up text-xs transition-transform duration-200"></i>
+                  </button>
+                </div>
+                <div id="cmsLiveTocBody" class="mt-2.5 pt-2.5 border-t border-slate-100">
+                  <div id="cmsLiveTocList" class="flex flex-col gap-1.5">
+                    <div class="text-xs text-slate-400 italic">Thêm các tiêu đề H2 hoặc H3 trong bài viết để tự động hiện bảng Xem nhanh...</div>
+                  </div>
+                </div>
+              </div>
+              <div id="cmsArtOptionsWrap" class="space-y-3"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -481,11 +567,28 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 shadow-sm">
             <div class="min-w-0">
               <h2 class="text-sm sm:text-lg font-bold text-slate-800 flex items-center gap-1.5 truncate"><i class="fas fa-boxes-stacked text-indigo-600 shrink-0"></i><span>Quản lý Gói cước</span></h2>
-              <p class="text-[11px] text-slate-500 mt-0.5 line-clamp-1 sm:line-clamp-none">Kéo thả icon <i class="fas fa-grip-vertical text-slate-400"></i> để đổi thứ tự. Hỗ trợ giá gạch ngang, tem tặng ngày và tag góc.</p>
+              <p class="text-[11px] text-slate-500 mt-0.5 line-clamp-1 sm:line-clamp-none">Kéo <i class="fas fa-grip-vertical text-slate-400"></i> hoặc nhập số ô <b>#STT</b> để đổi thứ tự. Gói đã ẩn tự động dồn xuống cuối danh sách.</p>
             </div>
-            <div class="flex items-center gap-2 shrink-0"><button onclick="addNewCustomPkg()" class="bg-indigo-50 text-indigo-600 hover:bg-indigo-100 font-bold px-3 py-2 rounded-xl text-xs transition inline-flex items-center gap-1 whitespace-nowrap min-h-[38px]"> <i class="fas fa-plus text-xs"></i><span>Thêm gói</span> </button> <button id="btnSaveAllPkgs" onclick="saveAllPkgs()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow-md transition inline-flex items-center gap-1.5 whitespace-nowrap min-h-[38px]"> <i class="fas fa-save text-xs"></i><span>Lưu gói cước</span> </button></div>
+            <div class="flex items-center gap-2 shrink-0"><button onclick="addNewCustomPkg()" class="bg-indigo-50 text-indigo-600 hover:bg-indigo-600 hover:text-white font-bold px-3 py-2 rounded-xl text-xs transition inline-flex items-center gap-1 whitespace-nowrap min-h-[38px]"> <i class="fas fa-plus text-xs"></i><span>Thêm gói</span> </button> <button id="btnSaveAllPkgs" onclick="saveAllPkgs()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow-md transition inline-flex items-center gap-1.5 whitespace-nowrap min-h-[38px]"> <i class="fas fa-save text-xs"></i><span>Lưu gói cước</span> </button></div>
           </div>
-          <div id="pkgCardsList" class="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full min-w-0"></div>
+          <!-- Tỷ giá Định giá Gói cước (Chuyển từ Doanh thu sang đúng ngữ cảnh Bán hàng -> Gói cước) -->
+          <details id="pkgRateDetails" class="prism-disclosure bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-sm">
+            <summary class="flex items-center justify-between gap-2 text-xs font-extrabold text-slate-800">
+              <span class="flex items-center gap-2"><i class="fas fa-coins text-indigo-600"></i><span>Tỷ giá quy đổi VND / CNY cho gói cước</span><span id="pkgRateSummaryBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">1 CNY = 3,500đ</span></span>
+              <i class="fas fa-chevron-down prism-disclosure-chevron text-xs text-slate-400 transition-transform duration-200"></i>
+            </summary>
+            <div class="pt-3 mt-2.5 border-t flex flex-col sm:flex-row sm:items-end gap-2.5 text-xs">
+              <div class="flex-1 min-w-0">
+                <label class="block font-bold text-slate-600 mb-1">Tỷ giá định giá gói (VND / 1 CNY):</label>
+                <input type="number" id="pkgRateVndCny" step="10" placeholder="VD: 3500" class="w-full p-2 border border-slate-200 rounded-xl font-mono font-bold text-indigo-700 outline-none text-xs">
+              </div>
+              <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                <button type="button" onclick="savePkgRates()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3 py-2 rounded-xl text-xs shadow-sm transition active:scale-95 whitespace-nowrap"><i class="fas fa-save mr-1"></i>Lưu tỷ giá gói</button>
+                <button type="button" onclick="syncRatesToPackages()" class="bg-indigo-50 text-indigo-700 hover:bg-indigo-600 hover:text-white font-bold px-3 py-2 rounded-xl text-xs transition active:scale-95 whitespace-nowrap"><i class="fas fa-rotate mr-1"></i>Đồng bộ giá CNY</button>
+              </div>
+            </div>
+          </details>
+          <div id="pkgCardsList" class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start w-full min-w-0"></div>
         </div>
         <!-- Pane 2: Cấp link Fulfillment -->
         <div id="pane-pkg-fulfill" class="hidden space-y-4">
@@ -631,12 +734,12 @@
           </div>
         </div>
       </div>
-      <!-- ===== CÀI ĐẶT (CHUẨN 5 SUB-TAB) ===== -->
+      <!-- ===== CÀI ĐẶT (CHUẨN 6 SUB-TAB: SET WEB, QUẢN TRỊ WEB, GIAO DIỆN, NHẬT KÝ, THIẾT BỊ, THỜI GIAN) ===== -->
       <div id="t-settings" class="hidden w-full min-w-0">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 mb-4">
           <h2 class="text-base sm:text-lg md:text-2xl font-bold text-slate-800 shrink-0">Cài đặt hệ thống</h2>
           <div class="w-full min-w-0 max-w-full sm:w-auto overflow-x-auto pb-0.5 scrollbar-none">
-            <div class="inline-flex items-center gap-0.5 sm:gap-1 p-1 bg-slate-200/80 rounded-xl whitespace-nowrap" role="tablist" aria-label="Mục cài đặt hệ thống"><button type="button" role="tab" class="settings-sub-tab whitespace-nowrap active text-center !px-2 sm:!px-3 py-1.5 font-bold text-[11px] sm:text-xs rounded-lg transition shrink-0" id="stab-setweb" onclick="switchSettingsTab('setweb')"><i class="fas fa-sliders mr-1 hidden sm:inline" aria-hidden="true"></i>Set Web</button> <button type="button" role="tab" class="settings-sub-tab whitespace-nowrap text-center !px-2 sm:!px-3 py-1.5 font-bold text-[11px] sm:text-xs rounded-lg transition shrink-0" id="stab-webadmin" onclick="switchSettingsTab('webadmin')"><i class="fas fa-globe mr-1 hidden sm:inline" aria-hidden="true"></i>Quản trị Web</button> <button type="button" role="tab" class="settings-sub-tab whitespace-nowrap text-center !px-2 sm:!px-3 py-1.5 font-bold text-[11px] sm:text-xs rounded-lg transition shrink-0" id="stab-log" onclick="switchSettingsTab('log')"><i class="fas fa-list-alt mr-1 hidden sm:inline" aria-hidden="true"></i>Nhật ký</button> <button type="button" role="tab" class="settings-sub-tab whitespace-nowrap text-center !px-2 sm:!px-3 py-1.5 font-bold text-[11px] sm:text-xs rounded-lg transition shrink-0" id="stab-dev" onclick="switchSettingsTab('dev')"><i class="fas fa-laptop mr-1 hidden sm:inline" aria-hidden="true"></i>Thiết bị</button> <button type="button" role="tab" class="settings-sub-tab whitespace-nowrap text-center !px-2 sm:!px-3 py-1.5 font-bold text-[11px] sm:text-xs rounded-lg transition shrink-0" id="stab-time" onclick="switchSettingsTab('time')"><i class="fas fa-clock mr-1 hidden sm:inline" aria-hidden="true"></i>Thời gian</button></div>
+            <div class="inline-flex items-center gap-0.5 sm:gap-1 p-1 bg-slate-200/80 rounded-xl whitespace-nowrap" role="tablist" aria-label="Mục cài đặt hệ thống"><button type="button" role="tab" class="settings-sub-tab whitespace-nowrap active text-center !px-2 sm:!px-3 py-1.5 font-bold text-[11px] sm:text-xs rounded-lg transition shrink-0" id="stab-setweb" onclick="switchSettingsTab('setweb')"><i class="fas fa-sliders mr-1 hidden sm:inline" aria-hidden="true"></i>Set Web</button> <button type="button" role="tab" class="settings-sub-tab whitespace-nowrap text-center !px-2 sm:!px-3 py-1.5 font-bold text-[11px] sm:text-xs rounded-lg transition shrink-0" id="stab-webadmin" onclick="switchSettingsTab('webadmin')"><i class="fas fa-globe mr-1 hidden sm:inline" aria-hidden="true"></i>Quản trị Web</button> <button type="button" role="tab" class="settings-sub-tab whitespace-nowrap text-center !px-2 sm:!px-3 py-1.5 font-bold text-[11px] sm:text-xs rounded-lg transition shrink-0" id="stab-theme" onclick="switchSettingsTab('theme')"><i class="fas fa-palette mr-1 hidden sm:inline" aria-hidden="true"></i>Giao diện</button> <button type="button" role="tab" class="settings-sub-tab whitespace-nowrap text-center !px-2 sm:!px-3 py-1.5 font-bold text-[11px] sm:text-xs rounded-lg transition shrink-0" id="stab-log" onclick="switchSettingsTab('log')"><i class="fas fa-list-alt mr-1 hidden sm:inline" aria-hidden="true"></i>Nhật ký</button> <button type="button" role="tab" class="settings-sub-tab whitespace-nowrap text-center !px-2 sm:!px-3 py-1.5 font-bold text-[11px] sm:text-xs rounded-lg transition shrink-0" id="stab-dev" onclick="switchSettingsTab('dev')"><i class="fas fa-laptop mr-1 hidden sm:inline" aria-hidden="true"></i>Thiết bị</button> <button type="button" role="tab" class="settings-sub-tab whitespace-nowrap text-center !px-2 sm:!px-3 py-1.5 font-bold text-[11px] sm:text-xs rounded-lg transition shrink-0" id="stab-time" onclick="switchSettingsTab('time')"><i class="fas fa-clock mr-1 hidden sm:inline" aria-hidden="true"></i>Thời gian</button></div>
           </div>
         </div>
         <!-- 1. SUB-TAB QUẢN TRỊ WEB (GIAO DIỆN & TIỆN ÍCH TRANG CHỦ) -->
@@ -654,7 +757,7 @@
           <div id="wpane-ui" class="space-y-4">
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
               <!-- CỘT TRÁI: CẤU HÌNH QUAN TRỌNG (LÀM MỜ / BẢO TRÌ, KIỂM TRA EMAIL & THỜI GIAN) -->
-              <div class="space-y-4">
+              <div class="space-y-4 min-w-0">
                 <div class="bg-white border border-purple-200 rounded-2xl shadow-sm p-4 md:p-5 space-y-3">
                   <div class="font-bold text-sm text-purple-800 flex items-center justify-between gap-2">
                     <span><i class="fas fa-shield-halved text-purple-500 mr-1.5"></i>Cấu hình Làm mờ / Bảo trì (Web này)</span>
@@ -740,7 +843,7 @@
               </div>
 
               <!-- CỘT PHẢI: HIỂN THỊ PORTAL, FOOTER & ĐỊNH TUYẾN GỐC -->
-              <div class="space-y-4">
+              <div class="space-y-4 min-w-0">
                 <div class="bg-white border border-indigo-200 rounded-2xl shadow-sm p-4 md:p-5 space-y-2.5">
                   <div class="font-bold text-sm text-slate-800 flex items-center justify-between gap-2">
                     <span><i class="fas fa-eye text-indigo-500 mr-1.5"></i>Hiển thị ô text Link Sub ở Portal (Index)</span>
@@ -835,9 +938,9 @@
                 <div>
                   <label class="block font-bold text-slate-700 mb-1">Giao diện / Chủ đề:</label>
                   <select id="topNoticeType" onchange="renderTopNoticeAdminPreview()" class="w-full p-2 border border-slate-200 rounded-xl bg-white font-bold text-slate-800 outline-none focus:border-indigo-500">
-                    <option value="promo">⚡ Ưu đãi (Indigo – Purple Brand)</option>
-                    <option value="info">ℹ️ Thông báo (Glass Indigo)</option>
-                    <option value="warning">⚠️ Lưu ý / Bảo trì (Amber Glass)</option>
+                    <option value="promo">Ưu đãi (Indigo – Purple Brand)</option>
+                    <option value="info">Thông báo (Glass Indigo)</option>
+                    <option value="warning">Lưu ý / Bảo trì (Amber Glass)</option>
                   </select>
                 </div>
                 <div><label class="block font-bold text-slate-700 mb-1">Tiêu đề chính (hiện trên thanh):</label><input type="text" id="topNoticeTitle" oninput="renderTopNoticeAdminPreview()" placeholder="VD: Tặng +3 ngày cho gói 1 tháng" class="w-full p-2 border border-slate-200 rounded-xl bg-white font-bold text-slate-800 outline-none focus:border-indigo-500"></div>
@@ -921,7 +1024,7 @@
                 <!-- 3. CÁC CỘT LIÊN KẾT FOOTER (DYNAMIC COLUMNS) -->
                 <div class="space-y-3 pt-2 border-t border-slate-100">
                   <div class="flex items-center justify-between"><label class="block text-xs font-bold text-slate-700">3. Cột liên kết chân trang (Footer Dynamic Columns):</label> <button type="button" onclick="addFooterColumn()" class="bg-indigo-50 text-indigo-600 hover:bg-indigo-100 font-bold px-3 py-1 rounded-xl text-xs flex items-center gap-1"> <i class="fas fa-plus"></i>Thêm cột </button></div>
-                  <div id="footerColsWrap" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+                  <div id="footerColsWrap" class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start"></div>
                 </div>
                 <!-- 4. NỘI DUNG 3 TRANG CHÍNH SÁCH PHÁP LÝ -->
                 <div class="space-y-3 pt-2 border-t border-slate-100">
@@ -936,68 +1039,49 @@
             </div>
           </div>
         </div>
-        <!-- 2. SUB-TAB SET WEB (ĐÃ DỌN DẸP SẠCH BLOCK THỪA, CHIA ĐỀU 2 CỘT 4 - 4 CÂN ĐỐI) -->
+        <!-- 2. SUB-TAB SET WEB (2 CỘT ĐỘC LẬP CÂN ĐỐI, KHÔNG KÉO DÀI VÔ ÍCH) -->
         <div id="settings-view-setweb" class="space-y-4">
-          <!-- KHU VỰC 2 THẺ KHO DỮ LIỆU: KHO THẬT & KHO TEST SONG SONG -->
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 md:gap-4 mb-2">
-            <!-- 1. THẺ KHO THẬT (ALL_ORDERS) -->
-            <div class="bg-gradient-to-br from-emerald-50 via-teal-50 to-emerald-50 border-2 border-emerald-300 rounded-2xl p-3.5 sm:p-4 md:p-5 shadow-sm space-y-3 flex flex-col justify-between">
-              <div class="space-y-2">
-                <div class="flex items-center justify-between border-b border-emerald-200 pb-2.5 flex-wrap gap-1.5">
-                  <div class="font-extrabold text-xs sm:text-sm text-emerald-900 flex items-center gap-1.5"><i class="fas fa-database text-emerald-600"></i>Kho Thật (ALL_ORDERS)</div>
-                  <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">SẢN XUẤT</span>
-                </div>
-                <p class="text-[11px] text-emerald-800 leading-snug">Kho lưu trữ toàn bộ đơn hàng thật của khách hàng. Kết nối trực tiếp qua Supabase PostgreSQL.</p>
-              </div>
-              <div class="space-y-2.5 pt-1">
-                <button type="button" id="btnPingProd" onclick="testPingProd()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-sm flex items-center justify-center gap-1.5 transition active:scale-95"> <i class="fas fa-plug"></i>Kiểm tra kết nối Kho Thật </button>
-                <div class="pt-2 border-t border-emerald-200/80 space-y-2">
-                  <div class="flex items-center justify-between gap-2 flex-wrap">
-                    <span class="text-[11px] font-extrabold text-emerald-900"><i class="fas fa-file-import mr-1 text-emerald-700"></i>Import JSON &amp; Ghi đè Kho Thật</span>
-                    <span class="text-[10px] font-bold text-emerald-700 bg-emerald-100 border border-emerald-300 px-1.5 py-0.5 rounded">Chuẩn 1 cột pkg</span>
-                  </div>
-                  <label for="prodJsonFile" class="w-full bg-white hover:bg-emerald-50 text-emerald-800 border-2 border-dashed border-emerald-400 font-bold py-2 px-3 rounded-xl text-xs cursor-pointer flex items-center justify-center gap-1.5 transition">
-                    <i class="fas fa-upload"></i>
-                    <span id="prodJsonFileLabel" class="truncate">Chọn file Backup_Orders_*.json để kiểm tra...</span>
-                  </label>
-                  <input type="file" id="prodJsonFile" accept=".json,application/json" onchange="handleProdJsonSelect(this)" class="hidden">
-                  <div id="prodJsonReport" class="hidden bg-white border border-emerald-200 rounded-xl p-2.5 text-[11px] space-y-1.5 text-slate-700 shadow-xs"></div>
-                  <div class="flex items-center gap-2">
-                    <button type="button" id="btnProdOverwriteJson" onclick="overwriteProdFromJson()" disabled class="flex-1 bg-red-600 hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold py-2.5 px-3 rounded-xl text-xs shadow-sm flex items-center justify-center gap-1.5 transition active:scale-95">
-                      <i class="fas fa-triangle-exclamation"></i>Ghi đè toàn bộ lên Kho Thật
-                    </button>
-                    <button type="button" id="btnProdClearJson" onclick="clearProdJsonSelection()" class="hidden bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 font-bold py-2.5 px-2.5 rounded-xl text-xs transition" title="Hủy file đã chọn">
-                      <i class="fas fa-times"></i>
-                    </button>
-                  </div>
-                </div>
-                <div id="prodActionLog" class="text-[11px] text-emerald-900 font-medium italic min-h-[18px] break-words"></div>
-              </div>
-            </div>
-            <!-- 2. THẺ KHO TEST (ALL_ORDERS_TEST) -->
-            <div class="bg-gradient-to-br from-amber-50 via-orange-50 to-amber-50 border-2 border-amber-300 rounded-2xl p-3.5 sm:p-4 md:p-5 shadow-sm space-y-3 flex flex-col justify-between">
-              <div class="space-y-2">
-                <div class="flex items-center justify-between border-b border-amber-200 pb-2.5 flex-wrap gap-1.5">
-                  <div class="font-extrabold text-xs sm:text-sm text-amber-900 flex items-center gap-1.5"><i class="fas fa-flask text-amber-600"></i>Kho Test (ALL_ORDERS_TEST)</div>
-                  <div class="flex items-center gap-1.5 shrink-0">
-                    <span id="testStatusLabel" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">TẮT</span>
-                    <div class="toggle-wrap"><input type="checkbox" id="toggleTestMode" onchange="toggleTestMode(this.checked)"> <span class="toggle-slider"></span></div>
-                  </div>
-                </div>
-                <p class="text-[11px] text-amber-800 leading-snug">Kho độc lập phục vụ thử nghiệm. Bật công tắc để chuyển toàn bộ Admin sang đọc/ghi tại kho này.</p>
-              </div>
-              <div class="space-y-2 pt-1">
-                <button type="button" id="btnPingTest" onclick="testPingTest()" class="w-full bg-white hover:bg-amber-100 text-amber-900 font-bold py-2 rounded-xl text-xs border border-amber-300 shadow-sm flex items-center justify-center gap-1.5 transition active:scale-95"> <i class="fas fa-plug text-amber-600"></i>Kiểm tra kết nối Kho Test </button>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5"><button type="button" onclick="createFakeTestOrder()" class="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold py-2 rounded-xl text-[11px] shadow-sm flex items-center justify-center gap-1 transition active:scale-95 truncate"> <i class="fas fa-plus-circle text-xs shrink-0"></i>Tạo đơn giả lập </button> <button type="button" onclick="cloneProdOrdersToTest()" class="w-full bg-white hover:bg-amber-100 text-amber-900 font-bold py-2 rounded-xl text-[11px] border border-amber-300 shadow-sm flex items-center justify-center gap-1 transition active:scale-95 truncate"> <i class="fas fa-copy text-amber-600 text-xs shrink-0"></i>Clone Thật sang Test </button> <button type="button" onclick="clearTestOrders()" class="w-full bg-red-50 hover:bg-red-100 text-red-600 font-bold py-2 rounded-xl text-[11px] border border-red-200 shadow-sm flex items-center justify-center gap-1 transition active:scale-95 truncate"> <i class="fas fa-trash-can text-xs shrink-0"></i>Xóa trắng Test </button></div>
-                <div id="testActionLog" class="text-[11px] text-amber-900 font-medium italic min-h-[18px] break-words"></div>
-              </div>
-            </div>
-          </div>
-          <!-- 2 CỘT CÂN ĐỐI 4 - 4 (KHÔNG DƯ THỪA, KHÔNG TRÙNG LẶP ID) -->
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-            <!-- CỘT TRÁI: EMAIL, BÁO ADMIN, NHÀ CUNG CẤP MAIL & TELEGRAM BACKUP (4 THẺ) -->
-            <div class="space-y-4">
-              <!-- 1. Quyền gửi Email tự động -->
+            <!-- CỘT TRÁI: KHO THẬT, EMAIL TỰ ĐỘNG, BÁO ADMIN & NHÀ CUNG CẤP MAIL -->
+            <div class="space-y-4 min-w-0">
+              <!-- 1. THẺ KHO THẬT (ALL_ORDERS) -->
+              <div class="prism-prod-card rounded-2xl p-3.5 sm:p-4 md:p-5 shadow-sm space-y-3">
+                <div class="space-y-1.5">
+                  <div class="flex items-center justify-between border-b pb-2 flex-wrap gap-1.5">
+                    <div class="font-extrabold text-xs sm:text-sm text-emerald-900 flex items-center gap-1.5"><i class="fas fa-database text-emerald-600"></i>Kho Thật (ALL_ORDERS)</div>
+                    <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">SẢN XUẤT</span>
+                  </div>
+                  <p class="text-[11px] text-slate-500 leading-snug">Kho đơn thật trên Supabase PostgreSQL.</p>
+                </div>
+                <div class="space-y-2.5 pt-1">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button type="button" id="btnPingProd" onclick="testPingProd()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-3 rounded-xl text-xs shadow-sm flex items-center justify-center gap-1.5 transition active:scale-95"> <i class="fas fa-plug"></i><span>Kiểm tra kết nối Kho Thật</span> </button>
+                    <button type="button" id="btnExportProdJson" onclick="exportProdToJson()" class="w-full bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 font-bold py-2.5 px-3 rounded-xl text-xs shadow-sm flex items-center justify-center gap-1.5 transition active:scale-95"> <i class="fas fa-file-export text-emerald-600"></i><span>Xuất JSON Kho Thật</span> </button>
+                  </div>
+                  <div class="pt-2 border-t border-emerald-200/80 space-y-2">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                      <span class="text-[11px] font-extrabold text-emerald-900"><i class="fas fa-file-import mr-1 text-emerald-700"></i>Import JSON &amp; Ghi đè Kho Thật</span>
+                      <span class="text-[10px] font-bold text-emerald-700 bg-emerald-100 border border-emerald-300 px-1.5 py-0.5 rounded">Chuẩn 1 cột pkg</span>
+                    </div>
+                    <label for="prodJsonFile" class="w-full bg-white hover:bg-emerald-50 text-emerald-800 border-2 border-dashed border-emerald-400 font-bold py-2 px-3 rounded-xl text-xs cursor-pointer flex items-center justify-center gap-1.5 transition">
+                      <i class="fas fa-upload"></i>
+                      <span id="prodJsonFileLabel" class="truncate">Chọn file Backup_Orders_*.json để kiểm tra...</span>
+                    </label>
+                    <input type="file" id="prodJsonFile" accept=".json,application/json" onchange="handleProdJsonSelect(this)" class="hidden">
+                    <div id="prodJsonReport" class="hidden bg-white border border-emerald-200 rounded-xl p-2.5 text-[11px] space-y-1.5 text-slate-700 shadow-xs"></div>
+                    <div class="flex items-center gap-2">
+                      <button type="button" id="btnProdOverwriteJson" onclick="overwriteProdFromJson()" disabled class="flex-1 bg-red-600 hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold py-2.5 px-3 rounded-xl text-xs shadow-sm flex items-center justify-center gap-1.5 transition active:scale-95">
+                        <i class="fas fa-triangle-exclamation"></i>Ghi đè toàn bộ lên Kho Thật
+                      </button>
+                      <button type="button" id="btnProdClearJson" onclick="clearProdJsonSelection()" class="hidden bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 font-bold py-2.5 px-2.5 rounded-xl text-xs transition" title="Hủy file đã chọn">
+                        <i class="fas fa-times"></i>
+                      </button>
+                    </div>
+                  </div>
+                  <div id="prodActionLog" class="text-[11px] text-emerald-900 font-medium italic break-words empty:hidden"></div>
+                </div>
+              </div>
+              <!-- 2. Quyền gửi Email tự động -->
               <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 md:p-5 space-y-3">
                 <div class="font-extrabold text-sm text-slate-800"><i class="fas fa-envelope text-indigo-500 mr-1.5"></i>Quyền gửi Email tự động</div>
                 <p class="text-[11px] text-slate-500">Lưu thẳng vào Worker (KV). <b>Master</b>: web này được gửi mọi mail automation (kích hoạt, gia hạn, nâng gói, nhắc hết hạn). <b>Slave</b>: Worker không gửi mail automation nào.</p>
@@ -1012,7 +1096,7 @@
                 <div id="beEmail" class="text-[11px] rounded-lg bg-slate-50 border border-slate-200 p-2 text-slate-600">Đang kiểm tra...</div>
                 <button onclick="saveEmailPerm()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-md">LƯU QUYỀN EMAIL</button>
               </div>
-              <!-- 2. Thông báo Mail Admin từ Index -->
+              <!-- 3. Thông báo Mail Admin từ Index -->
               <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 md:p-5 space-y-3">
                 <div class="font-extrabold text-sm text-slate-800"><i class="fas fa-bell text-amber-500 mr-1.5"></i>Thông báo Mail Admin từ Index</div>
                 <p class="text-[11px] text-slate-500">Quản lý việc Worker gửi mail báo Admin khi khách thao tác trên web này. Master: Báo tất cả. Slave: Chỉ báo các mục được tick chọn bên dưới.</p>
@@ -1024,7 +1108,36 @@
                 <div id="beAdminNotify" class="text-[11px] rounded-lg bg-slate-50 border border-slate-200 p-2 text-slate-600">Đang kiểm tra...</div>
                 <button onclick="saveAdminNotifyPerm()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-md">LƯU CẤU HÌNH BÁO ADMIN</button>
               </div>
-              <!-- 3. Nhà cung cấp gửi mail -->
+              <!-- 4. System Quota (chỉ web này) -->
+              <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 md:p-5 space-y-3">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                  <div class="font-extrabold text-sm text-slate-800"><i class="fas fa-gauge-high text-indigo-500 mr-1.5"></i>System Quota (chỉ web này)</div>
+                  <button onclick="loadQuota()" class="text-xs bg-indigo-50 text-indigo-600 font-bold px-2.5 py-1 rounded-lg hover:bg-indigo-100"><i class="fas fa-sync mr-1"></i>Làm mới</button>
+                </div>
+                <div id="quotaBody" class="pt-1 flex flex-col gap-3 text-xs text-slate-500">Đang tải quota...</div>
+              </div>
+            </div>
+            <!-- CỘT PHẢI: KHO TEST, NHÀ CUNG CẤP MAIL, TELEGRAM BACKUP, CRON & TRẠNG THÁI -->
+            <div class="space-y-4 min-w-0">
+              <!-- 1. THẺ KHO TEST (ALL_ORDERS_TEST) -->
+              <div class="prism-test-card rounded-2xl p-3.5 sm:p-4 md:p-5 shadow-sm space-y-3">
+                <div class="space-y-1.5">
+                  <div class="flex items-center justify-between border-b pb-2 flex-wrap gap-1.5">
+                    <div class="font-extrabold text-xs sm:text-sm text-amber-900 flex items-center gap-1.5"><i class="fas fa-flask text-amber-600"></i>Kho Test (ALL_ORDERS_TEST)</div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      <span id="testStatusLabel" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">TẮT</span>
+                      <div class="toggle-wrap"><input type="checkbox" id="toggleTestMode" onchange="toggleTestMode(this.checked)"> <span class="toggle-slider"></span></div>
+                    </div>
+                  </div>
+                  <p class="text-[11px] text-slate-500 leading-snug">Kho thử nghiệm độc lập. Bật để tách dữ liệu test khỏi kho thật.</p>
+                </div>
+                <div class="space-y-2 pt-1">
+                  <button type="button" id="btnPingTest" onclick="testPingTest()" class="w-full bg-white hover:bg-amber-100 text-amber-900 font-bold py-2 rounded-xl text-xs border border-amber-300 shadow-sm flex items-center justify-center gap-1.5 transition active:scale-95"> <i class="fas fa-plug text-amber-600"></i>Kiểm tra kết nối Kho Test </button>
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5"><button type="button" onclick="createFakeTestOrder()" class="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold py-2 rounded-xl text-[11px] shadow-sm flex items-center justify-center gap-1 transition active:scale-95 truncate"> <i class="fas fa-plus-circle text-xs shrink-0"></i>Tạo đơn giả lập </button> <button type="button" onclick="cloneProdOrdersToTest()" class="w-full bg-white hover:bg-amber-100 text-amber-900 font-bold py-2 rounded-xl text-[11px] border border-amber-300 shadow-sm flex items-center justify-center gap-1 transition active:scale-95 truncate"> <i class="fas fa-copy text-amber-600 text-xs shrink-0"></i>Clone Thật sang Test </button> <button type="button" onclick="clearTestOrders()" class="w-full bg-red-50 hover:bg-red-100 text-red-600 font-bold py-2 rounded-xl text-[11px] border border-red-200 shadow-sm flex items-center justify-center gap-1 transition active:scale-95 truncate"> <i class="fas fa-trash-can text-xs shrink-0"></i>Xóa trắng Test </button></div>
+                  <div id="testActionLog" class="text-[11px] text-amber-900 font-medium italic break-words empty:hidden"></div>
+                </div>
+              </div>
+              <!-- 2. Nhà cung cấp gửi mail -->
               <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 md:p-5 space-y-3">
                 <div class="flex items-center justify-between border-b border-slate-100 pb-2">
                   <div class="font-extrabold text-sm text-slate-800"><i class="fas fa-paper-plane text-indigo-500 mr-1.5"></i>Nhà cung cấp gửi mail</div>
@@ -1034,23 +1147,23 @@
                 <div id="mailProvCards" class="flex flex-col gap-3"></div>
                 <button id="btnSaveMailProv" onclick="saveMailProvider()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-md mt-2">LƯU CẤU HÌNH NHÀ CUNG CẤP MAIL</button>
               </div>
-              <!-- 4. Telegram Backup Channel (Nằm ngay sát dưới Nhà cung cấp mail) -->
-              <div class="bg-white border-2 border-sky-300 rounded-2xl shadow-sm p-4 md:p-5 space-y-3">
+              <!-- 3. Telegram Backup Channel -->
+              <div class="prism-tg-card rounded-2xl shadow-sm p-4 md:p-5 space-y-3">
                 <div class="flex items-center justify-between border-b border-sky-100 pb-2.5">
                   <div>
                     <div class="font-extrabold text-sm text-sky-900 flex items-center gap-1.5"><i class="fab fa-telegram text-sky-500 text-base"></i>Telegram Backup (08:00 AM VN)</div>
-                    <p class="text-[10px] text-sky-700 mt-0.5">Xuất file JSON + CSV đơn hàng & toàn bộ KV Space.</p>
+                    <p class="text-[10px] text-sky-700 mt-0.5">Xuất file JSON + CSV đơn hàng &amp; toàn bộ KV Space.</p>
                   </div>
                   <span class="text-[9px] font-black px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-200 shrink-0">PRIVATE</span>
                 </div>
                 <div class="grid grid-cols-2 gap-2 pt-1"><button type="button" id="btnTgBackupNow" onclick="triggerTelegramBackupNow('Admin bấm Bắn All Orders ngay')" class="bg-sky-600 hover:bg-sky-700 text-white font-bold py-2 rounded-xl text-xs shadow-sm flex items-center justify-center gap-1 transition active:scale-95"> <i class="fas fa-file-export"></i>Bắn All Orders </button> <button type="button" id="btnTgKvBackupNow" onclick="triggerTelegramKvBackupNow()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-xl text-xs shadow-sm flex items-center justify-center gap-1 transition active:scale-95"> <i class="fas fa-database"></i>Bắn Toàn bộ KV </button> <button type="button" id="btnTgTest" onclick="testTelegramBot()" class="bg-sky-50 hover:bg-sky-100 text-sky-800 font-bold py-1.5 rounded-xl text-[11px] border border-sky-200 shadow-sm flex items-center justify-center gap-1 transition active:scale-95"> <i class="fas fa-paper-plane text-sky-600"></i>Test Bot </button> <button type="button" id="btnTgResetStt" onclick="resetTelegramStt()" class="bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold py-1.5 rounded-xl text-[11px] border border-amber-200 shadow-sm flex items-center justify-center gap-1 transition active:scale-95"> <i class="fas fa-rotate-left text-amber-600"></i>Reset STT </button></div>
-                <div id="tgActionLog" class="text-[11px] text-slate-500 font-medium italic min-h-[16px]"></div>
+                <div id="tgActionLog" class="text-[11px] text-slate-500 font-medium italic empty:hidden"></div>
                 <!-- Khối độc lập: Telegram — Thông báo kích hoạt đơn hàng (Dùng TELEGRAM_ORDER_BOT_TOKEN & TELEGRAM_ORDER_CHAT_ID) -->
                 <div class="mt-3 pt-3 border-t border-slate-200/80 bg-white/90 rounded-xl p-3 border border-sky-200 space-y-2.5">
                   <div class="flex items-center justify-between flex-wrap gap-2">
                     <div>
                       <div class="font-extrabold text-xs md:text-sm text-sky-900 flex items-center gap-1.5"><i class="fab fa-telegram text-sky-500 text-base"></i> <span>Telegram — Thông báo kích hoạt đơn hàng (Kênh riêng)</span></div>
-                      <p class="text-[11px] text-slate-500 mt-0.5">Tự động gửi thông báo khi đơn hàng chuyển sang trạng thái kích hoạt thành công. Sử dụng biến môi trường riêng: <code class="font-mono font-bold text-slate-700">TELEGRAM_ORDER_BOT_TOKEN</code> &amp; <code class="font-mono font-bold text-slate-700">TELEGRAM_ORDER_CHAT_ID</code>.</p>
+                      <p class="text-[11px] text-slate-500 mt-0.5">Tự động gửi thông báo khi đơn kích hoạt thành công (<code class="font-mono font-bold text-slate-700">TELEGRAM_ORDER_BOT_TOKEN</code> &amp; <code class="font-mono font-bold text-slate-700">TELEGRAM_ORDER_CHAT_ID</code>).</p>
                     </div>
                     <span id="tgOrderNotifyEnvBadge" class="text-[10px] font-black px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 border border-slate-200">Đang kiểm tra biến môi trường...</span>
                   </div>
@@ -1068,13 +1181,10 @@
                     <div class="flex items-center gap-2"><button type="button" onclick="saveTgOrderAlertSetting()" id="btnSaveTgOrderCfg" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3 py-1.5 rounded-lg text-xs transition shadow-sm flex items-center gap-1"> <i class="fas fa-save"></i>Lưu cấu hình </button> <button type="button" onclick="testTelegramOrderAlert()" id="btnTgOrderTest" class="bg-sky-600 hover:bg-sky-700 text-white font-bold px-3 py-1.5 rounded-lg text-xs transition shadow-sm flex items-center gap-1"> <i class="fas fa-paper-plane"></i>Gửi thử thông báo đơn </button></div>
                   </div>
                   <input type="checkbox" id="toggleTgOrderAlert" class="hidden" checked>
-                  <div id="tgOrderAlertStatus" class="text-[11px] text-slate-500"></div>
+                  <div id="tgOrderAlertStatus" class="text-[11px] text-slate-500 empty:hidden"></div>
                 </div>
               </div>
-            </div>
-            <!-- CỘT PHẢI: CRON, KHÓA HẾT HẠN, TRẠNG THÁI HỆ THỐNG & SYSTEM QUOTA (4 THẺ) -->
-            <div class="space-y-4">
-              <!-- 1. Cron & Luân chuyển Node -->
+              <!-- 3. Cron & Luân chuyển Node -->
               <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 md:p-5 space-y-3">
                 <div class="font-extrabold text-sm text-slate-800"><i class="fas fa-clock-rotate-left text-indigo-500 mr-1.5"></i>Cron &amp; Luân chuyển Node</div>
                 <p class="text-[11px] text-slate-500">Worker Cron chạy 15 phút/lần: khóa link hết hạn, luân chuyển node (còn ≤ 1 ngày hạn hoặc &lt; 100GB), mail nhắc hạn (19:00 VN), dọn link đã xóa &gt; 48h, thử lại đăng ký D1.</p>
@@ -1088,7 +1198,7 @@
                 <div id="cronBox" class="text-xs rounded-xl border p-3 bg-slate-50 border-slate-200 text-slate-600">Đang kiểm tra Cron...</div>
                 <div class="flex gap-2"><button onclick="saveCronCfg()" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-md">LƯU CẤU HÌNH CRON</button><button onclick="showCronLog()" class="bg-slate-100 text-slate-700 font-bold px-3 py-2.5 rounded-xl text-xs hover:bg-slate-200">Xem nhật ký Cron</button></div>
               </div>
-              <!-- 3. Trạng thái hệ thống -->
+              <!-- 4. Trạng thái hệ thống -->
               <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 md:p-5 space-y-3">
                 <div class="flex items-center justify-between">
                   <div class="font-extrabold text-sm text-slate-800"><i class="fas fa-heart-pulse text-emerald-500 mr-1.5"></i>Trạng thái hệ thống</div>
@@ -1096,14 +1206,6 @@
                 </div>
                 <div id="statusBox" class="text-xs rounded-xl border p-3 bg-slate-50 border-slate-200 text-slate-600">Đang kiểm tra trạng thái...</div>
                 <p class="text-[10px] text-slate-400">Không bao giờ hiển thị giá trị secret thật — chỉ báo Có / Không.</p>
-              </div>
-              <!-- 4. System Quota (chỉ web này) -->
-              <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 md:p-5 space-y-3">
-                <div class="flex items-center justify-between border-b border-slate-100 pb-2">
-                  <div class="font-extrabold text-sm text-slate-800"><i class="fas fa-gauge-high text-indigo-500 mr-1.5"></i>System Quota (chỉ web này)</div>
-                  <button onclick="loadQuota()" class="text-xs bg-indigo-50 text-indigo-600 font-bold px-2.5 py-1 rounded-lg hover:bg-indigo-100"><i class="fas fa-sync mr-1"></i>Làm mới</button>
-                </div>
-                <div id="quotaBody" class="pt-1 flex flex-col gap-3 text-xs text-slate-500">Đang tải quota...</div>
               </div>
             </div>
           </div>
@@ -1156,85 +1258,63 @@
           <div id="devBody" class="space-y-3"></div>
           <p class="text-[11px] text-slate-500 mt-3">Đổi biến ADMIN_PASSWORD trên Worker để đăng xuất toàn bộ thiết bị ngay lập tức.</p>
         </div>
-        <!-- 5. VIEW THỜI GIAN -->
-        <div id="settings-view-time" class="hidden space-y-4 max-w-3xl">
-          <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-5">
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <div class="font-bold text-sm text-slate-800"><i class="fas fa-clock text-indigo-500 mr-1"></i>Giờ web đang chạy</div>
-              <span id="simBadge" class="text-[11px] font-black px-2 py-1 rounded bg-emerald-100 text-emerald-700">ĐANG CHẠY GIỜ THỰC</span>
+        <!-- 5. VIEW THỜI GIAN (TOÀN CHIỀU RỘNG, 2 CỘT CÂN ĐỐI) -->
+        <div id="settings-view-time" class="hidden space-y-4">
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+            <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 min-w-0">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div class="font-bold text-sm text-slate-800"><i class="fas fa-clock text-indigo-500 mr-1"></i>Giờ web đang chạy</div>
+                <span id="simBadge" class="text-[11px] font-black px-2 py-1 rounded bg-emerald-100 text-emerald-700">ĐANG CHẠY GIỜ THỰC</span>
+              </div>
+              <div id="clkWeb" class="font-mono text-2xl md:text-4xl font-black text-indigo-600 text-center bg-indigo-50 border border-indigo-100 rounded-2xl py-3">--:--:--</div>
             </div>
-            <div id="clkWeb" class="font-mono text-2xl md:text-4xl font-black text-indigo-600 text-center bg-indigo-50 border border-indigo-100 rounded-2xl py-3">--:--:--</div>
-          </div>
-          <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-5">
-            <div class="font-bold text-sm text-slate-800 mb-1">1. Múi giờ thực tế</div>
-            <div class="grid grid-cols-2 gap-2.5 sm:gap-3 mt-2">
-              <button id="tzCardVN" onclick="pickTz('VN')" class="border-2 border-slate-200 rounded-2xl p-2.5 sm:p-3 text-left transition min-w-0">
-                <div class="text-[11px] sm:text-xs font-bold text-slate-600 flex flex-wrap items-center gap-x-1 leading-tight"><span>🇻🇳 Việt Nam</span><span class="whitespace-nowrap">(UTC+7)</span></div>
-                <div id="clkVN" class="font-mono text-[11px] sm:text-base md:text-xl font-black text-slate-800 mt-1 whitespace-nowrap tracking-tight">--</div>
-              </button>
-              <button id="tzCardCN" onclick="pickTz('CN')" class="border-2 border-slate-200 rounded-2xl p-2.5 sm:p-3 text-left transition min-w-0">
-                <div class="text-[11px] sm:text-xs font-bold text-slate-600 flex flex-wrap items-center gap-x-1 leading-tight"><span>🇨🇳 Trung Quốc</span><span class="whitespace-nowrap">(UTC+8)</span></div>
-                <div id="clkCN" class="font-mono text-[11px] sm:text-base md:text-xl font-black text-slate-800 mt-1 whitespace-nowrap tracking-tight">--</div>
-              </button>
+            <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 min-w-0">
+              <div class="font-bold text-sm text-slate-800 mb-1">1. Múi giờ thực tế</div>
+              <div class="grid grid-cols-2 gap-2.5 sm:gap-3 mt-2">
+                <button id="tzCardVN" onclick="pickTz('VN')" class="border-2 border-slate-200 rounded-2xl p-2.5 sm:p-3 text-left transition min-w-0">
+                  <div class="text-[11px] sm:text-xs font-bold text-slate-600 flex flex-wrap items-center gap-x-1 leading-tight"><span><i class="fas fa-globe text-indigo-500 mr-1"></i>Việt Nam</span><span class="whitespace-nowrap">(UTC+7)</span></div>
+                  <div id="clkVN" class="font-mono text-[11px] sm:text-base md:text-xl font-black text-slate-800 mt-1 whitespace-nowrap tracking-tight">--</div>
+                </button>
+                <button id="tzCardCN" onclick="pickTz('CN')" class="border-2 border-slate-200 rounded-2xl p-2.5 sm:p-3 text-left transition min-w-0">
+                  <div class="text-[11px] sm:text-xs font-bold text-slate-600 flex flex-wrap items-center gap-x-1 leading-tight"><span><i class="fas fa-globe text-rose-500 mr-1"></i>Trung Quốc</span><span class="whitespace-nowrap">(UTC+8)</span></div>
+                  <div id="clkCN" class="font-mono text-[11px] sm:text-base md:text-xl font-black text-slate-800 mt-1 whitespace-nowrap tracking-tight">--</div>
+                </button>
+              </div>
             </div>
           </div>
-          <div class="bg-white border border-purple-200 rounded-2xl shadow-sm p-5">
-            <div class="font-bold text-sm text-purple-700 mb-1"><i class="fas fa-flask mr-1"></i>2. Giờ tùy chỉnh (để test cronjob / auto)</div>
-            <div class="flex flex-col sm:flex-row gap-2 mt-2"><input type="datetime-local" id="simInput" class="flex-1 p-2 border border-slate-300 rounded-lg text-sm bg-slate-50 outline-none"><button onclick="applySim()" class="bg-purple-600 text-white px-4 py-2 rounded-lg font-bold text-sm hover:bg-purple-700 shadow-md">Chạy giờ này</button><button onclick="clearSim()" class="bg-slate-100 text-slate-700 px-4 py-2 rounded-lg font-bold text-sm hover:bg-slate-200">Về giờ thực</button></div>
-          </div>
-          <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-5">
-            <div class="font-bold text-sm text-slate-800 mb-1"><i class="fas fa-calendar-check text-indigo-500 mr-1"></i>3. Chuẩn hóa định dạng thời gian dữ liệu KV</div>
-            <div class="flex gap-2 mb-3 mt-2"><button onclick="migrateDates(false)" class="flex-1 bg-slate-100 text-slate-700 font-bold py-2 rounded-lg text-xs hover:bg-slate-200">Quét thử</button><button onclick="migrateDates(true)" class="flex-1 bg-indigo-600 text-white font-bold py-2 rounded-lg text-xs hover:bg-indigo-700">Áp dụng</button></div>
-            <div id="migReport" class="text-xs text-slate-600 space-y-1"></div>
-          </div>
-          <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-5">
-            <div class="font-bold text-sm text-slate-800 mb-1"><i class="fas fa-box text-indigo-500 mr-1"></i>4. Chuẩn hóa hiển thị gói VPN</div>
-            <div class="flex gap-2 mb-3 mt-2"><button onclick="migratePkg(false)" class="flex-1 bg-slate-100 text-slate-700 font-bold py-2 rounded-lg text-xs hover:bg-slate-200">Quét thử</button><button onclick="migratePkg(true)" class="flex-1 bg-indigo-600 text-white font-bold py-2 rounded-lg text-xs hover:bg-indigo-700">Áp dụng</button></div>
-            <div id="pkgReport" class="text-xs text-slate-600 space-y-1"></div>
-          </div>
+          <!-- Bảo trì nâng cao & Giả lập giờ (trải đều full-width 3 cột trên desktop) -->
+          <details id="advancedMaintDetails" class="prism-disclosure bg-white rounded-2xl shadow-sm p-4 sm:p-5">
+            <summary class="flex items-center justify-between gap-2 text-sm font-extrabold text-slate-800">
+              <span class="flex items-center gap-2"><i class="fas fa-wrench text-indigo-600"></i><span>Bảo trì nâng cao &amp; Giả lập giờ</span></span>
+              <i class="fas fa-chevron-down prism-disclosure-chevron text-xs text-slate-400 transition-transform duration-200"></i>
+            </summary>
+            <div class="pt-4 mt-3 border-t grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
+              <div class="bg-slate-50 rounded-2xl p-4 space-y-2 min-w-0">
+                <div class="font-bold text-sm text-purple-700"><i class="fas fa-flask mr-1"></i>Giờ tùy chỉnh (test cron / auto)</div>
+                <div class="flex flex-col gap-2"><input type="datetime-local" id="simInput" class="w-full p-2 rounded-lg text-sm outline-none"><div class="flex gap-2"><button onclick="applySim()" class="flex-1 bg-purple-600 text-white px-3 py-2 rounded-lg font-bold text-xs hover:bg-purple-700 shadow-sm">Chạy giờ này</button><button onclick="clearSim()" class="bg-slate-100 text-slate-700 px-3 py-2 rounded-lg font-bold text-xs hover:bg-slate-200">Về giờ thực</button></div></div>
+              </div>
+              <div class="bg-slate-50 rounded-2xl p-4 space-y-2 min-w-0">
+                <div class="font-bold text-sm text-slate-800"><i class="fas fa-calendar-check text-indigo-500 mr-1"></i>Chuẩn hóa định dạng thời gian dữ liệu KV</div>
+                <div class="flex gap-2"><button onclick="migrateDates(false)" class="flex-1 bg-white text-slate-700 font-bold py-2 rounded-lg text-xs">Quét thử</button><button onclick="migrateDates(true)" class="flex-1 bg-indigo-600 text-white font-bold py-2 rounded-lg text-xs">Áp dụng</button></div>
+                <div id="migReport" class="text-xs text-slate-600 space-y-1 empty:hidden"></div>
+              </div>
+              <div class="bg-slate-50 rounded-2xl p-4 space-y-2 min-w-0">
+                <div class="font-bold text-sm text-slate-800"><i class="fas fa-box text-indigo-500 mr-1"></i>Chuẩn hóa hiển thị gói VPN</div>
+                <div class="flex gap-2"><button onclick="migratePkg(false)" class="flex-1 bg-white text-slate-700 font-bold py-2 rounded-lg text-xs">Quét thử</button><button onclick="migratePkg(true)" class="flex-1 bg-indigo-600 text-white font-bold py-2 rounded-lg text-xs">Áp dụng</button></div>
+                <div id="pkgReport" class="text-xs text-slate-600 space-y-1 empty:hidden"></div>
+              </div>
+              <div class="bg-slate-50 rounded-2xl p-4 space-y-2 min-w-0">
+                <div class="font-bold text-sm text-rose-700"><i class="fas fa-broom mr-1"></i>Dọn key KV cũ (Legacy GC)</div>
+                <p class="text-[11px] text-slate-500">Xóa các prefix cũ (<code>MAP_</code>, <code>SUB_DATA_</code>, <code>ORIG_URL_</code>, <code>LOCK_</code>) không còn sử dụng.</p>
+                <button type="button" id="btnRunGC" onclick="runGC()" class="w-full bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white font-bold py-2 rounded-lg text-xs transition flex items-center justify-center gap-1.5"><i class="fas fa-broom"></i><span>Dọn key KV cũ</span></button>
+              </div>
+            </div>
+          </details>
         </div>
-      </div>
-      <!-- ===== TAB CHỨC NĂNG (ĐỒNG NHẤT 4 TOGGLE SWITCH & 1 NÚT LƯU DUY NHẤT) ===== -->
-      <div id="t-func" class="hidden w-full min-w-0 space-y-4">
-        <div class="flex items-center justify-between px-1">
-          <h2 class="text-lg md:text-2xl font-bold text-slate-800">Chức năng</h2>
-          <button onclick="go('t-ord')" class="text-xs bg-indigo-50 text-indigo-600 hover:bg-indigo-100 font-bold px-3 py-1.5 rounded-xl transition flex items-center gap-1"><i class="fas fa-arrow-left text-xs"></i><span>Về Đơn hàng</span></button>
+        <!-- 6. VIEW GIAO DIỆN PRISM UI -->
+        <div id="settings-view-theme" class="hidden space-y-4">
+          <div id="prismThemeSettingsRoot" class="space-y-4"></div>
         </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
-          <!-- 1. Khóa fulfillment tự động -->
-          <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 space-y-3">
-            <div class="flex items-center justify-between">
-              <div class="font-extrabold text-sm text-slate-800 flex items-center gap-2"><i class="fas fa-lock text-amber-500"></i><span>Khóa tự động Fulfillment</span></div>
-              <div class="toggle-wrap"><input type="checkbox" id="toggleFuncLockFulfill"><span class="toggle-slider"></span></div>
-            </div>
-            <p class="text-xs text-slate-500 leading-relaxed">Khi BẬT: Khi Admin sửa đơn hoặc bấm lưu đơn, hệ thống sẽ <b>KHÔNG tự động cấp link hay luân chuyển node</b>. Đơn hàng giữ nguyên trạng thái link hiện tại.</p>
-          </div>
-          <!-- 2. Gửi email khi lưu đơn -->
-          <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 space-y-3">
-            <div class="flex items-center justify-between">
-              <div class="font-extrabold text-sm text-slate-800 flex items-center gap-2"><i class="fas fa-envelope text-indigo-500"></i><span>Gửi email khách hàng khi lưu đơn</span></div>
-              <div class="toggle-wrap"><input type="checkbox" id="toggleFuncMailOnSave"><span class="toggle-slider"></span></div>
-            </div>
-            <p class="text-xs text-slate-500 leading-relaxed">Khi BẬT: Mỗi khi bạn bấm "LƯU ĐƠN HÀNG" trong form sửa đơn, hệ thống sẽ <b>tự động gửi email kích hoạt / cập nhật</b> đến hòm thư khách hàng.</p>
-          </div>
-          <!-- 3. Cho phép chỉnh sửa thủ công link Sub -->
-          <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 space-y-3">
-            <div class="flex items-center justify-between">
-              <div class="font-extrabold text-sm text-slate-800 flex items-center gap-2"><i class="fas fa-pen-to-square text-purple-600"></i><span>Cho phép chỉnh sửa thủ công link Sub</span></div>
-              <div class="toggle-wrap"><input type="checkbox" id="toggleFuncManualEdit"><span class="toggle-slider"></span></div>
-            </div>
-            <p class="text-xs text-slate-500 leading-relaxed">Khi BẬT: Trong modal chi tiết đơn hàng, <b>3 ô định tuyến (info1, info2, info3) được mở khóa</b> để Admin có thể nhập link tùy chỉnh thủ công.</p>
-          </div>
-          <!-- 4. Khóa chỉnh sửa thời hạn đơn hàng -->
-          <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 space-y-3">
-            <div class="flex items-center justify-between">
-              <div class="font-extrabold text-sm text-slate-800 flex items-center gap-2"><i class="fas fa-calendar-lock text-rose-500"></i><span>Khóa chỉnh sửa thời hạn đơn hàng</span></div>
-              <div class="toggle-wrap"><input type="checkbox" id="toggleFuncLockExpiry"><span class="toggle-slider"></span></div>
-            </div>
-            <p class="text-xs text-slate-500 leading-relaxed">Khi BẬT: <b>expDate</b> và <b>days</b> của đơn KHÔNG bị thay đổi, kể cả khi bạn đổi gói / đổi giá. Dùng để sửa thông tin lịch sử mà không làm đổi thời hạn của khách.</p>
-          </div>
-        </div>
-        <div class="pt-2"><button type="button" id="btnSaveAllFunc" onclick="saveAllFuncSettings()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold py-3 rounded-2xl shadow-md transition flex items-center justify-center gap-2 active:scale-95 text-sm"> <i class="fas fa-save text-base"></i><span>LƯU TẤT CẢ CẤU HÌNH</span> </button></div>
       </div>
       <!-- ===== MỤC 5: TÍNH NĂNG MỞ RỘNG (CHUẨN APP IOS: QUICK TILES + INSET GROUPED LIST) ===== -->
       <div id="t-more" class="hidden w-full min-w-0 space-y-3.5">
@@ -1244,11 +1324,11 @@
         </div>
         <!-- 4 Ô Truy cập nhanh kiểu iOS Control Center -->
         <div class="grid grid-cols-2 gap-2.5">
-          <button type="button" onclick="go('t-func')" class="bg-white hover:bg-slate-50 active:scale-[0.98] border border-slate-200/80 rounded-2xl p-3 text-left shadow-xs transition flex items-center gap-2.5 min-w-0">
-            <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm"><i class="fas fa-sliders text-base" aria-hidden="true"></i></div>
+          <button type="button" onclick="openOrdSafeguardsQuick()" class="bg-white hover:bg-slate-50 active:scale-[0.98] border border-slate-200/80 rounded-2xl p-3 text-left shadow-xs transition flex items-center gap-2.5 min-w-0">
+            <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm"><i class="fas fa-shield-halved text-base" aria-hidden="true"></i></div>
             <div class="min-w-0">
-              <div class="font-extrabold text-xs text-slate-800 truncate">Chức năng</div>
-              <div class="text-[10px] text-slate-500 truncate">4 công tắc hệ thống</div>
+              <div class="font-extrabold text-xs text-slate-800 truncate">Bảo vệ đơn</div>
+              <div class="text-[10px] text-slate-500 truncate">Gửi mail &amp; 3 khóa đơn</div>
             </div>
           </button>
           <button type="button" onclick="go('t-pkg')" class="bg-white hover:bg-slate-50 active:scale-[0.98] border border-slate-200/80 rounded-2xl p-3 text-left shadow-xs transition flex items-center gap-2.5 min-w-0">
@@ -1275,6 +1355,16 @@
         </div>
         <!-- Danh sách iOS Inset Grouped -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs divide-y divide-slate-100 overflow-hidden">
+          <button type="button" onclick="openPrismThemeQuick()" class="w-full text-left px-3.5 py-3 flex items-center justify-between gap-2 hover:bg-slate-50 active:bg-slate-100 cursor-pointer transition select-none">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 border border-indigo-100"><i class="fas fa-palette text-base" aria-hidden="true"></i></div>
+              <div class="min-w-0">
+                <div class="text-sm font-bold text-slate-800 truncate">Giao diện Prism UI</div>
+                <div class="text-[11px] text-slate-500 truncate">Sáng/Tối, Đen thuần, Màu, Liquid Glass</div>
+              </div>
+            </div>
+            <i class="fas fa-chevron-right text-xs text-slate-400 shrink-0" aria-hidden="true"></i>
+          </button>
           <button type="button" onclick="go('t-dead')" class="w-full text-left px-3.5 py-3 flex items-center justify-between gap-2 hover:bg-slate-50 active:bg-slate-100 cursor-pointer transition select-none">
             <div class="flex items-center gap-3 min-w-0">
               <div class="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-100"><i class="fas fa-ban text-base" aria-hidden="true"></i></div>
@@ -1310,30 +1400,32 @@
     </main>
     <!-- ===== MODAL ĐƠN HÀNG (VAUL BOTTOM SHEET ON MOBILE / CENTERED DIALOG ON DESKTOP) ===== -->
     <div id="mOrd" onclick="if(event.target===this)closeAdminModal('mOrd')" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 transition-opacity duration-300">
-      <div class="glass-card w-full sm:max-w-xl max-h-[92vh] sm:max-h-[90vh] rounded-t-[28px] sm:rounded-2xl border-t sm:border border-slate-200/80 shadow-2xl flex flex-col overflow-hidden pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] sm:pb-0 transform transition-transform duration-300 ease-out">
+      <div data-prism-sheet="true" class="glass-card w-full sm:max-w-xl max-h-[92vh] sm:max-h-[90vh] rounded-t-[28px] sm:rounded-2xl border-t sm:border border-slate-200/80 shadow-2xl flex flex-col overflow-hidden pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] sm:pb-0 transform transition-transform duration-300 ease-out">
         <!-- Vaul Drag Handle (Affordance cho cử chỉ vuốt kéo) -->
         <div class="w-full py-2.5 flex justify-center cursor-grab active:cursor-grabbing touch-none shrink-0 sm:hidden" id="mOrdHandle">
           <div class="w-12 h-1.5 rounded-full bg-slate-300"></div>
         </div>
-        <div class="p-4 md:p-6 overflow-y-auto overscroll-contain flex-1 min-w-0">
-          <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 mb-3">
+        <div class="p-4 sm:p-5 overflow-y-auto overscroll-contain flex-1 min-w-0 space-y-2.5">
+          <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2">
             <h3 id="mOrdTtl" class="text-base md:text-xl font-black text-slate-800 tracking-tight">Đơn hàng</h3>
             <div class="grid grid-cols-3 sm:flex items-center gap-1.5 w-full sm:w-auto sm:justify-end" id="upgChecks"></div>
           </div>
-          <div class="grid grid-cols-2 gap-2 mb-2">
+          <div class="grid grid-cols-2 gap-2">
             <div>
               <label class="block font-bold text-[10px] text-slate-600 mb-0.5">Mã đơn</label>
-              <div class="flex gap-1.5"><input id="mOId" type="text" maxlength="14" oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'')" class="w-full p-2.5 text-xs border rounded-xl bg-slate-50 font-mono font-bold outline-none focus:border-indigo-500"> <button type="button" onclick="document.getElementById('mOId').value=genId()" class="bg-indigo-100 text-indigo-700 hover:bg-indigo-600 hover:text-white font-bold px-3 rounded-xl text-xs transition active:scale-95 shadow-xs shrink-0" title="Tạo mã ngẫu nhiên"> <i class="fas fa-random"></i> </button></div>
+              <div class="flex gap-1.5"><input id="mOId" type="text" maxlength="14" oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'')" class="w-full p-2 text-xs border rounded-xl bg-slate-50 font-mono font-bold outline-none focus:border-indigo-500"> <button type="button" onclick="document.getElementById('mOId').value=genId()" class="bg-indigo-100 text-indigo-700 hover:bg-indigo-600 hover:text-white font-bold px-2.5 rounded-xl text-xs transition active:scale-95 shrink-0" title="Tạo mã ngẫu nhiên"> <i class="fas fa-random"></i> </button></div>
             </div>
-            <div><label class="block font-bold text-[10px] text-slate-600 mb-0.5"><i class="fas fa-user-tag text-indigo-400 mr-1"></i>Nickname</label><input id="mONickname" type="text" placeholder="VD: Anh Tuấn FB..." class="w-full p-2.5 text-xs border rounded-xl outline-none bg-yellow-50 border-yellow-200 font-medium"></div>
+            <div><label class="block font-bold text-[10px] text-slate-600 mb-0.5"><i class="fas fa-user-tag text-indigo-400 mr-1"></i>Nickname</label><input id="mONickname" type="text" placeholder="VD: Anh Tuấn FB..." class="w-full p-2 text-xs border rounded-xl outline-none bg-yellow-50 border-yellow-200 font-medium"></div>
           </div>
-          <div id="mOIdNote" class="hidden text-[10px] text-amber-700 bg-amber-50 border border-amber-200 rounded-xl p-2 mb-2"></div>
-          <div class="mb-2"><label class="block font-bold text-[10px] text-slate-600 mb-0.5">Email Khách</label><input id="mOEmail" type="text" onblur="onOrdEmailBlur()" class="w-full p-2.5 text-xs border rounded-xl outline-none bg-slate-50 font-medium"></div>
-          <div class="mb-2"><label class="block font-bold text-[10px] text-slate-600 mb-0.5">Gói VPN</label><select id="mOPkg" onchange="onPkgChange()" class="w-full p-2.5 text-xs border rounded-xl font-bold text-indigo-700 bg-indigo-50 outline-none"></select></div>
-          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-2">
+          <div class="grid grid-cols-1 sm:grid-cols-5 gap-2">
+            <div class="sm:col-span-3"><label class="block font-bold text-[10px] text-slate-600 mb-0.5">Email Khách</label><input id="mOEmail" type="text" onblur="onOrdEmailBlur()" class="w-full p-2 text-xs border rounded-xl outline-none bg-slate-50 font-medium"></div>
+            <div class="sm:col-span-2"><label class="block font-bold text-[10px] text-slate-600 mb-0.5">SĐT Zalo</label><input id="mOZalo" type="text" placeholder="0917..." class="w-full p-2 text-xs border rounded-xl outline-none bg-slate-50 font-medium"></div>
+          </div>
+          <div><label class="block font-bold text-[10px] text-slate-600 mb-0.5">Gói VPN</label><select id="mOPkg" onchange="onPkgChange()" class="w-full p-2 text-xs border rounded-xl font-bold text-indigo-700 bg-indigo-50 outline-none"></select></div>
+          <div class="grid grid-cols-2 gap-2">
             <div>
               <label class="block font-bold text-[10px] text-slate-600 mb-0.5">Trạng thái</label>
-              <select id="mOStatus" onchange="togSF()" class="w-full p-2 sm:p-2.5 text-xs border rounded-xl font-bold outline-none bg-white whitespace-nowrap">
+              <select id="mOStatus" onchange="togSF()" class="w-full p-2 text-xs border rounded-xl font-bold outline-none bg-white whitespace-nowrap">
                 <option value="pending">Chờ duyệt</option>
                 <option value="success">Thành công</option>
                 <option value="failed">Từ chối</option>
@@ -1341,43 +1433,40 @@
             </div>
             <div>
               <label class="block font-bold text-[10px] text-slate-600 mb-0.5">Thanh toán</label>
-              <select id="mOMethod" onchange="onMethodChange()" class="w-full p-2 sm:p-2.5 text-xs border rounded-xl font-bold outline-none bg-white whitespace-nowrap">
+              <select id="mOMethod" onchange="onMethodChange()" class="w-full p-2 text-xs border rounded-xl font-bold outline-none bg-white whitespace-nowrap">
                 <option value="Ngân hàng VN">Bank VN</option>
                 <option value="Alipay">Alipay</option>
                 <option value="Weixin">Weixin</option>
               </select>
             </div>
-            <div class="col-span-2 sm:col-span-1"><label class="block font-bold text-[10px] text-slate-600 mb-0.5">HSD</label><input id="mOExp" type="text" oninput="recalcDaysFromExp()" class="w-full p-2 sm:p-2.5 text-xs border rounded-xl outline-none text-center font-bold bg-white" placeholder="DD/MM/YYYY"></div>
           </div>
-          <!-- HÀNG 1: SĐT Zalo | Số ngày SD | Tặng -->
-          <div class="grid grid-cols-3 gap-2 mb-2">
-            <div><label class="block font-bold text-[10px] text-slate-600 mb-0.5">SĐT Zalo</label><input id="mOZalo" type="text" placeholder="0917..." class="w-full p-2.5 text-xs border rounded-xl outline-none bg-slate-50 font-medium"></div>
-            <div><label class="block font-bold text-[10px] text-slate-600 mb-0.5">Số ngày SD</label><input id="mODays" type="number" min="0" placeholder="30" class="w-full p-2.5 text-xs border rounded-xl outline-none text-center bg-slate-50 font-bold" oninput="recalcExpFromDays()"></div>
-            <div><label class="block font-bold text-[10px] text-purple-700 mb-0.5">Tặng (+ngày)</label><input id="mOBonusDays" type="number" min="0" placeholder="0" class="w-full p-2.5 text-xs border border-purple-200 rounded-xl outline-none text-center bg-purple-50/50 text-purple-700 font-bold" oninput="recalcExpFromDays()"></div>
+          <div class="grid grid-cols-3 gap-2">
+            <div><label class="block font-bold text-[10px] text-slate-600 mb-0.5">HSD</label><input id="mOExp" type="text" oninput="recalcDaysFromExp()" class="w-full p-2 text-xs border rounded-xl outline-none text-center font-bold bg-white" placeholder="DD/MM/YYYY"></div>
+            <div><label class="block font-bold text-[10px] text-slate-600 mb-0.5">Số ngày SD</label><input id="mODays" type="number" min="0" placeholder="30" class="w-full p-2 text-xs border rounded-xl outline-none text-center bg-slate-50 font-bold" oninput="recalcExpFromDays()"></div>
+            <div><label class="block font-bold text-[10px] text-purple-700 mb-0.5">Tặng (+ngày)</label><input id="mOBonusDays" type="number" min="0" placeholder="0" class="w-full p-2 text-xs border border-purple-200 rounded-xl outline-none text-center bg-purple-50/50 text-purple-700 font-bold" oninput="recalcExpFromDays()"></div>
           </div>
-          <!-- HÀNG 2: Thực số tiền thu (VND) – totalVnd | Số tháng -->
-          <div class="flex gap-2 mb-2 items-start">
+          <div class="flex gap-2 items-start">
             <div class="flex-1 min-w-0">
-              <label id="mOAmountLbl" class="block font-bold text-[10px] text-slate-600 mb-0.5">Thực số tiền thu (VND) – totalVnd</label><input id="mOAmount" type="text" inputmode="decimal" class="w-full p-2.5 text-xs border rounded-xl outline-none bg-slate-50 font-bold">
-              <div id="mOAmountNote" class="text-[10px] text-slate-400 mt-0.5"></div>
+              <label id="mOAmountLbl" class="block font-bold text-[10px] text-slate-600 mb-0.5">Số tiền thu (VND)</label><input id="mOAmount" type="text" inputmode="decimal" class="w-full p-2 text-xs border rounded-xl outline-none bg-slate-50 font-bold">
+              <div id="mOAmountNote" class="hidden text-[10px] text-slate-400 mt-0.5"></div>
             </div>
-            <div class="w-24 shrink-0"><label class="block font-bold text-[10px] text-slate-600 mb-0.5">Số tháng</label><input id="mOMonths" type="text" readonly class="w-full p-2.5 text-xs border rounded-xl outline-none text-center bg-slate-100 text-slate-600 font-bold" placeholder="-"></div>
+            <div class="w-24 shrink-0"><label class="block font-bold text-[10px] text-slate-600 mb-0.5">Số tháng</label><input id="mOMonths" type="text" readonly class="w-full p-2 text-xs border rounded-xl outline-none text-center bg-slate-100 text-slate-600 font-bold" placeholder="-"></div>
           </div>
-          <div id="mOLockNote" class="hidden text-[10px] text-purple-700 bg-purple-50 border border-purple-200 rounded-xl p-2 mb-2"></div>
-          <div id="fSuc" class="hidden mb-3 p-3 border border-green-200 bg-green-50/70 rounded-2xl space-y-2.5">
-            <div><label class="block font-bold text-[10px] text-green-700 mb-0.5">Link 1 <span id="mOLkTag1"></span></label><input id="mOLink1" type="text" class="w-full p-2 text-[10px] border border-green-300 bg-white rounded-lg font-mono outline-none"><label id="mOUnlW1" class="hidden text-[10px] text-slate-600 font-bold"><input type="checkbox" id="mOUnl1" class="mr-1 accent-green-600">Mở khóa ô này (cho Worker/Cron tự cập nhật lại)</label></div>
-            <div><label class="block font-bold text-[10px] text-green-700 mb-0.5">Link 2 <span id="mOLkTag2"></span></label><input id="mOLink2" type="text" class="w-full p-2 text-[10px] border border-green-300 bg-white rounded-lg font-mono outline-none"><label id="mOUnlW2" class="hidden text-[10px] text-slate-600 font-bold"><input type="checkbox" id="mOUnl2" class="mr-1 accent-green-600">Mở khóa ô này</label></div>
-            <div><label class="block font-bold text-[10px] text-green-700 mb-0.5">Link 3 <span id="mOLkTag3"></span></label><input id="mOLink3" type="text" class="w-full p-2 text-[10px] border border-green-300 bg-white rounded-lg font-mono outline-none"><label id="mOUnlW3" class="hidden text-[10px] text-slate-600 font-bold"><input type="checkbox" id="mOUnl3" class="mr-1 accent-green-600">Mở khóa ô này</label></div>
-            <p class="text-[10px] text-green-700 leading-relaxed">Để trống ô = hệ thống tự tạo link ẩn cho ô đó (theo Định tuyến đã nhập; không áp dụng khi bật Khóa fulfillment). Ô bạn sửa tay sẽ bị khóa để Worker không ghi đè.</p>
+          <div id="mOLockNote" class="hidden text-[10px] text-purple-700 bg-purple-50 border border-purple-200 rounded-xl p-2"></div>
+          <div id="fSuc" class="hidden p-2.5 border border-green-200 bg-green-50/70 rounded-2xl space-y-2">
+            <div><label class="block font-bold text-[10px] text-green-700 mb-0.5">Link 1 <span id="mOLkTag1"></span></label><input id="mOLink1" type="text" class="w-full p-1.5 text-[10px] border border-green-300 bg-white rounded-lg font-mono outline-none"><label id="mOUnlW1" class="hidden text-[10px] text-slate-600 font-bold"><input type="checkbox" id="mOUnl1" class="mr-1 accent-green-600">Mở khóa ô này (cho Worker/Cron tự cập nhật lại)</label></div>
+            <div><label class="block font-bold text-[10px] text-green-700 mb-0.5">Link 2 <span id="mOLkTag2"></span></label><input id="mOLink2" type="text" class="w-full p-1.5 text-[10px] border border-green-300 bg-white rounded-lg font-mono outline-none"><label id="mOUnlW2" class="hidden text-[10px] text-slate-600 font-bold"><input type="checkbox" id="mOUnl2" class="mr-1 accent-green-600">Mở khóa ô này</label></div>
+            <div><label class="block font-bold text-[10px] text-green-700 mb-0.5">Link 3 <span id="mOLkTag3"></span></label><input id="mOLink3" type="text" class="w-full p-1.5 text-[10px] border border-green-300 bg-white rounded-lg font-mono outline-none"><label id="mOUnlW3" class="hidden text-[10px] text-slate-600 font-bold"><input type="checkbox" id="mOUnl3" class="mr-1 accent-green-600">Mở khóa ô này</label></div>
+            <p class="text-[10px] text-green-700 leading-snug">Để trống = tự cấp link (khi tắt Khóa fulfillment). Ô sửa tay sẽ tự khóa.</p>
           </div>
-          <div id="fFail" class="hidden mb-3 p-2.5 border border-red-200 bg-red-50 rounded-xl"><label class="block font-bold text-[10px] text-red-700 mb-0.5">Lý do</label><input id="mOReason" type="text" class="w-full p-2 text-[10px] border border-red-300 bg-white rounded-lg outline-none"></div>
-          <div class="flex gap-2 pt-2"><button id="btnSaveOrd" onclick="saveOrd()" class="flex-1 bg-indigo-600 text-white font-bold py-2.5 rounded-xl hover:bg-indigo-700 text-xs shadow-md active:scale-95 transition"><i class="fas fa-save mr-1.5"></i>LƯU ĐƠN HÀNG</button><button type="button" onclick="closeAdminModal('mOrd')" class="bg-white border border-slate-200 text-slate-700 font-bold py-2.5 px-5 rounded-xl hover:bg-slate-50 text-xs shadow-xs active:scale-95 transition">Hủy</button></div>
+          <div id="fFail" class="hidden p-2.5 border border-red-200 bg-red-50 rounded-xl"><label class="block font-bold text-[10px] text-red-700 mb-0.5">Lý do</label><input id="mOReason" type="text" class="w-full p-2 text-[10px] border border-red-300 bg-white rounded-lg outline-none"></div>
         </div>
+        <div class="px-4 sm:px-5 py-3 border-t border-slate-200 flex gap-2 shrink-0 bg-white"><button id="btnSaveOrd" onclick="saveOrd()" class="flex-1 bg-indigo-600 text-white font-bold py-2.5 rounded-xl hover:bg-indigo-700 text-xs shadow-md active:scale-95 transition"><i class="fas fa-save mr-1.5"></i>LƯU ĐƠN HÀNG</button><button type="button" onclick="closeAdminModal('mOrd')" class="bg-white border border-slate-200 text-slate-700 font-bold py-2.5 px-5 rounded-xl hover:bg-slate-50 text-xs shadow-xs active:scale-95 transition">Hủy</button></div>
       </div>
     </div>
     <!-- MODAL SỬA NGUỒN CẤP CỤM (VAUL BOTTOM SHEET ON MOBILE / CENTERED ON DESKTOP) -->
     <div id="mRootEdit" onclick="if(event.target===this)closeAdminModal('mRootEdit')" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 transition-opacity duration-300">
-      <div class="glass-card w-full sm:max-w-2xl max-h-[92vh] sm:max-h-[90vh] rounded-t-[28px] sm:rounded-2xl border-t sm:border border-slate-200/80 shadow-2xl flex flex-col overflow-hidden pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] sm:pb-0 transform transition-transform duration-300 ease-out">
+      <div data-prism-sheet="true" class="glass-card w-full sm:max-w-2xl max-h-[92vh] sm:max-h-[90vh] rounded-t-[28px] sm:rounded-2xl border-t sm:border border-slate-200/80 shadow-2xl flex flex-col overflow-hidden pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] sm:pb-0 transform transition-transform duration-300 ease-out">
         <!-- Vaul Drag Handle -->
         <div class="w-full py-2.5 flex justify-center cursor-grab active:cursor-grabbing touch-none shrink-0 sm:hidden" id="mRootEditHandle">
           <div class="w-12 h-1.5 rounded-full bg-slate-300"></div>
@@ -1385,7 +1474,7 @@
         <div class="p-5 overflow-y-auto overscroll-contain flex-1">
           <div class="flex items-center justify-between mb-2">
             <h3 class="font-black text-lg text-slate-800 tracking-tight">Sửa Nguồn Cấp Cụm</h3>
-            <span class="text-xs font-black px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800">Đầy đủ 2 chân</span>
+            <span id="mRELegBadge" class="text-xs font-black px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800">Đầy đủ 2 chân</span>
           </div>
           <p class="text-[11px] text-slate-500 mb-3">Đổi link gốc &amp; thông số cụm (nhập 1 chân = Đơn, 2 chân = Trộn). <b>Token link ẩn của khách giữ nguyên 100%</b>.</p>
           <input type="hidden" id="mREGroupKey"> <!-- BẢNG CHÂN 1 --> <!-- v1 — 2026-11-06 20:15 (UTC+7) — Bổ sung chọn Provider/Protocol độc lập cho 2 chân trong Modal Sửa Nguồn Cấp Cụm -->
@@ -1396,7 +1485,7 @@
               <div>
                 <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Nhà mạng Chân 1</label>
                 <select id="mREProv1" onchange="onModalProvChange(1)" class="w-full p-2 border rounded-xl bg-white text-xs font-bold text-slate-700">
-                  <option value="auto">🔍 Tự động nhận diện</option>
+                  <option value="auto">Tự động nhận diện</option>
                   <option value="lx">Liangxin (v1)</option>
                   <option value="dj">DJJC (v2)</option>
                   <option value="kt">Kitty (v3)</option>
@@ -1407,7 +1496,7 @@
               <div>
                 <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Giao thức / Route Chân 1</label>
                 <select id="mREProto1" class="w-full p-2 border rounded-xl bg-white text-xs font-bold text-slate-700">
-                  <option value="auto">⚙️ Tự động theo nhà mạng</option>
+                  <option value="auto">Tự động theo nhà mạng</option>
                   <option value="v1">Route /v1 (?OwO=)</option>
                   <option value="v2">Route /v2 (?token=)</option>
                   <option value="v3">Route /v3 (?top=)</option>
@@ -1431,7 +1520,7 @@
               <div>
                 <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Nhà mạng Chân 2</label>
                 <select id="mREProv2" onchange="onModalProvChange(2)" class="w-full p-2 border rounded-xl bg-white text-xs font-bold text-slate-700">
-                  <option value="auto">🔍 Tự động nhận diện</option>
+                  <option value="auto">Tự động nhận diện</option>
                   <option value="lx">Liangxin (v1)</option>
                   <option value="dj">DJJC (v2)</option>
                   <option value="kt">Kitty (v3)</option>
@@ -1442,7 +1531,7 @@
               <div>
                 <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Giao thức / Route Chân 2</label>
                 <select id="mREProto2" class="w-full p-2 border rounded-xl bg-white text-xs font-bold text-slate-700">
-                  <option value="auto">⚙️ Tự động theo nhà mạng</option>
+                  <option value="auto">Tự động theo nhà mạng</option>
                   <option value="v1">Route /v1 (?OwO=)</option>
                   <option value="v2">Route /v2 (?token=)</option>
                   <option value="v3">Route /v3 (?top=)</option>
@@ -1464,7 +1553,7 @@
     </div>
     <!-- MODAL SỬA LINK SUB ẨN (VAUL BOTTOM SHEET ON MOBILE / CENTERED ON DESKTOP) -->
     <div id="mLnk" onclick="if(event.target===this)closeAdminModal('mLnk')" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 transition-opacity duration-300">
-      <div class="glass-card w-full sm:max-w-2xl max-h-[92vh] sm:max-h-[90vh] rounded-t-[28px] sm:rounded-2xl border-t sm:border border-slate-200/80 shadow-2xl flex flex-col overflow-hidden pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] sm:pb-0 transform transition-transform duration-300 ease-out">
+      <div data-prism-sheet="true" class="glass-card w-full sm:max-w-2xl max-h-[92vh] sm:max-h-[90vh] rounded-t-[28px] sm:rounded-2xl border-t sm:border border-slate-200/80 shadow-2xl flex flex-col overflow-hidden pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] sm:pb-0 transform transition-transform duration-300 ease-out">
         <!-- Vaul Drag Handle -->
         <div class="w-full py-2.5 flex justify-center cursor-grab active:cursor-grabbing touch-none shrink-0 sm:hidden" id="mLnkHandle">
           <div class="w-12 h-1.5 rounded-full bg-slate-300"></div>
@@ -1472,14 +1561,33 @@
         <div class="p-5 overflow-y-auto overscroll-contain flex-1">
           <h3 class="font-black text-lg mb-3 text-slate-800 tracking-tight">Sửa Link Sub Ẩn</h3>
           <input type="hidden" id="mLId">
-          <div class="mb-2"><label class="block text-[10px] font-bold text-slate-600 mb-0.5">Link gốc 1 (Liangxin hoặc DJJC)</label><input id="mLOrig" type="text" class="w-full p-2.5 text-xs border border-slate-300 rounded-xl font-mono outline-none bg-slate-50"></div>
+          <div class="mb-2"><label class="block text-[10px] font-bold text-slate-600 mb-0.5">Link gốc 1 (Liangxin / DJJC / Kitty / Custom)</label><input id="mLOrig" type="text" class="w-full p-2.5 text-xs border border-slate-300 rounded-xl font-mono outline-none bg-slate-50"></div>
           <div class="mb-2"><label class="block text-[10px] font-bold text-indigo-700 mb-0.5"><i class="fas fa-shuffle mr-1"></i>Link gốc 2 (Nguồn thứ 2 - xóa trắng để chuyển về Link Đơn)</label><input id="mLOrig2" type="text" placeholder="Để trống nếu là Link Đơn" class="w-full p-2.5 text-xs border border-indigo-200 rounded-xl font-mono outline-none bg-indigo-50/30"></div>
           <div class="mb-2"><label class="block text-[10px] font-bold text-slate-600 mb-0.5">Email khách</label><input id="mLEmail" type="text" class="w-full p-2.5 text-xs border border-slate-300 rounded-xl outline-none bg-slate-50"></div>
           <div class="grid grid-cols-2 gap-2 mb-2">
             <div><label class="block text-[10px] font-bold text-slate-600 mb-0.5">HSD</label> <input id="mLEExp" type="text" placeholder="DD/MM/YYYY hoặc Vĩnh viễn" class="w-full p-2.5 text-xs border border-slate-300 rounded-xl outline-none text-center bg-slate-50 font-bold"></div>
             <div><label class="block text-[10px] font-bold text-slate-600 mb-0.5">Số máy (Index)</label><input id="mLIdx" type="number" min="1" class="w-full p-2.5 text-xs border border-slate-300 rounded-xl outline-none text-center bg-slate-50 font-bold"></div>
           </div>
-          <div id="mLEExpSyncHint" class="w-full text-[11px] leading-relaxed bg-indigo-50/80 border border-indigo-200/80 text-indigo-700 rounded-xl px-3 py-2 mb-4 font-medium empty:hidden"></div>
+          <div id="mLEExpSyncHint" class="w-full text-[11px] leading-relaxed bg-indigo-50/80 border border-indigo-200/80 text-indigo-700 rounded-xl px-3 py-2 mb-3 font-medium empty:hidden"></div>
+          <div id="mLOrderSyncBox" class="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5 mb-4">
+            <div>
+              <label for="mLOrderId" class="block text-[10px] font-bold text-slate-600 mb-1">Mã đơn hàng gắn kết (Order ID)</label>
+              <div class="flex flex-wrap sm:flex-nowrap gap-1.5">
+                <input id="mLOrderId" type="text" maxlength="16" list="mLOrderSuggestions" oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9_]/g,'');onLinkModalSyncChange();" placeholder="Để trống = Link độc lập, hoặc nhập DH..." class="flex-1 min-w-0 p-2 text-xs border border-slate-300 rounded-xl font-mono font-bold outline-none bg-white">
+                <datalist id="mLOrderSuggestions"></datalist>
+                <button type="button" id="btnMLApplyOrder" onclick="applyOrderToLinkModal()" class="px-3 py-2 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-bold text-[11px] whitespace-nowrap transition active:scale-95">Lấy từ đơn</button>
+                <button type="button" id="btnMLUnlinkOrder" onclick="unlinkOrderFromLinkModal()" class="px-3 py-2 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 font-bold text-[11px] whitespace-nowrap transition active:scale-95">Gỡ liên kết</button>
+              </div>
+            </div>
+            <label for="mLManualExp" class="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none">
+              <input type="checkbox" id="mLManualExp" onchange="onLinkModalSyncChange()" class="w-4 h-4 accent-indigo-600 rounded">
+              <span>Sửa tay HSD (không tự đồng bộ theo đơn)</span>
+            </label>
+            <label id="mLSyncOrderInfoWrap" for="mLSyncOrderInfo" class="hidden flex items-center gap-2 text-xs font-bold text-indigo-700 cursor-pointer select-none">
+              <input type="checkbox" id="mLSyncOrderInfo" class="w-4 h-4 accent-indigo-600 rounded">
+              <span>Gắn link này vào ô info của đơn mới trên web hiện tại</span>
+            </label>
+          </div>
           <div class="flex gap-2 pt-2"><button onclick="saveLnkEdit()" class="flex-1 bg-indigo-600 text-white font-bold py-2.5 rounded-xl text-xs shadow-md active:scale-95 transition">CẬP NHẬT</button><button type="button" onclick="closeAdminModal('mLnk')" class="bg-white border border-slate-200 text-slate-700 font-bold py-2.5 px-5 rounded-xl text-xs shadow-xs active:scale-95 transition">Hủy</button></div>
         </div>
       </div>
@@ -1487,7 +1595,7 @@
     <script type="module" src="/src/admin.js"></script>
     <!-- MODAL TẠO / SỬA MÃ GIẢM GIÁ (VAUL BOTTOM SHEET ON MOBILE / CENTERED DIALOG ON DESKTOP) -->
     <div id="mCouponModal" onclick="if(event.target===this)closeCouponModal()" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-3 bg-black/60 backdrop-blur-xs transition-opacity duration-300">
-      <div class="bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-white/10 rounded-t-[28px] sm:rounded-2xl max-w-md w-full shadow-2xl flex flex-col overflow-hidden pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] sm:pb-0 animate-scaleIn">
+      <div data-prism-sheet="true" class="bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-white/10 rounded-t-[28px] sm:rounded-2xl max-w-md w-full shadow-2xl flex flex-col overflow-hidden pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] sm:pb-0 animate-scaleIn">
         <!-- Vaul Drag Handle -->
         <div class="w-full py-2.5 flex justify-center cursor-grab active:cursor-grabbing touch-none shrink-0 sm:hidden" id="mCouponModalHandle">
           <div class="w-12 h-1.5 rounded-full bg-slate-300 dark:bg-slate-600"></div>
@@ -1528,7 +1636,7 @@
     <!-- MODAL QUẢN LÝ QUY TẮC QUÀ TẶNG (GIFT RULE MODAL) -->
     <div id="mGiftRuleModal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-3 bg-black/60 backdrop-blur-xs transition-opacity duration-300">
       <div class="fixed inset-0" onclick="closeGiftRuleModal()"></div>
-      <div class="relative bg-white dark:bg-[#18181b] w-full sm:max-w-xl max-h-[92vh] sm:max-h-[90vh] rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col z-10 transition-transform duration-300">
+      <div data-prism-sheet="true" class="relative bg-white dark:bg-[#18181b] w-full sm:max-w-xl max-h-[92vh] sm:max-h-[90vh] rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col z-10 transition-transform duration-300">
         <div class="w-full py-2.5 flex justify-center cursor-grab active:cursor-grabbing touch-none shrink-0 sm:hidden" id="mGiftRuleModalHandle">
           <div class="w-10 h-1 bg-slate-300 dark:bg-white/20 rounded-full"></div>
         </div>
@@ -1559,9 +1667,18 @@
         </div>
       </div>
     </div>
-    <!-- Konsta UI: iOS Fixed Bottom Navigation Bar (Đơn hàng & Link Sub giữ cố định 2/5 slot) -->
-    <nav id="adminBottomNav" aria-label="Điều hướng chính quản trị" class="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/90 backdrop-blur-xl border-t border-slate-200/80 pb-[env(safe-area-inset-bottom,0px)] shadow-[0_-4px_20px_rgba(15,23,42,0.06)] transition-transform duration-300">
-      <div class="h-[60px] grid grid-cols-5 items-center px-1.5 text-center gap-0.5"><!-- Slot 1: Đơn hàng --> <button type="button" id="bnav-t-ord" onclick="go('t-ord')" class="ios-bnav-btn flex flex-col items-center justify-center text-indigo-600 transition-all py-1 min-h-[46px] rounded-2xl"> <i class="fas fa-box text-[17px]" aria-hidden="true"></i> <span class="text-[10px] font-bold mt-0.5 whitespace-nowrap">Đơn hàng</span> </button> <!-- Slot 2: Link Sub --> <button type="button" id="bnav-t-lnk" onclick="go('t-lnk')" class="ios-bnav-btn flex flex-col items-center justify-center text-slate-400 transition-all py-1 min-h-[46px] rounded-2xl"> <i class="fas fa-link text-[17px]" aria-hidden="true"></i> <span class="text-[10px] font-bold mt-0.5 whitespace-nowrap">Link Sub</span> </button> <!-- Slot 3: Kiểm tra --> <button type="button" id="bnav-t-check" onclick="go('t-check')" class="ios-bnav-btn flex flex-col items-center justify-center text-slate-400 transition-all py-1 min-h-[46px] rounded-2xl relative"> <i class="fas fa-clipboard-check text-[17px]" aria-hidden="true"></i> <span class="text-[10px] font-bold mt-0.5 whitespace-nowrap">Kiểm tra</span> <span id="checkBadgeMobile" class="hidden absolute top-1 right-2.5 bg-purple-600 text-white text-[9px] min-w-[14px] h-3.5 px-1 rounded-full flex items-center justify-center font-black">0</span> </button> <!-- Slot 4: Đối soát --> <button type="button" id="bnav-t-trans" onclick="go('t-trans')" class="ios-bnav-btn flex flex-col items-center justify-center text-slate-400 transition-all py-1 min-h-[46px] rounded-2xl relative"> <i class="fas fa-file-invoice-dollar text-[17px]" aria-hidden="true"></i> <span class="text-[10px] font-bold mt-0.5 whitespace-nowrap">Đối soát</span> <span id="transBadgeMobile" class="hidden absolute top-1 right-2.5 bg-red-500 text-white text-[9px] min-w-[14px] h-3.5 px-1 rounded-full flex items-center justify-center font-black">!</span> </button> <!-- Slot 5: Thêm --> <button type="button" id="bnav-t-more" onclick="go('t-more')" class="ios-bnav-btn flex flex-col items-center justify-center text-slate-400 transition-all py-1 min-h-[46px] rounded-2xl relative"> <i class="fas fa-grid-2 text-[17px] fa-border-all" aria-hidden="true"></i> <span class="text-[10px] font-bold mt-0.5 whitespace-nowrap">Thêm</span> <span id="moreBadgeMobile" class="hidden absolute top-1 right-2.5 bg-amber-500 text-white text-[9px] min-w-[14px] h-3.5 px-1 rounded-full flex items-center justify-center font-black">!</span> </button></div>
+    <!-- MODAL TÙY CHỈNH MÀU PRISM UI -->
+    <div id="mPrismColorSheet" onclick="if(event.target===this)closeAdminModal('mPrismColorSheet')" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div data-prism-sheet="true" class="glass-card w-full sm:max-w-md max-h-[90vh] rounded-t-[28px] sm:rounded-[28px] shadow-2xl flex flex-col overflow-hidden pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] sm:pb-0">
+        <div class="w-full py-2.5 flex justify-center cursor-grab active:cursor-grabbing touch-none shrink-0 sm:hidden" id="mPrismColorSheetHandle">
+          <div class="w-12 h-1.5 rounded-full bg-slate-300"></div>
+        </div>
+        <div id="prismColorSheetBody" class="p-4 sm:p-5 overflow-y-auto overscroll-contain flex-1 space-y-4"></div>
+      </div>
+    </div>
+    <!-- Prism UI Navigation Dock (Mobile Bottom Bar) -->
+    <nav id="adminBottomNav" aria-label="Điều hướng chính quản trị" class="md:hidden fixed bottom-0 left-0 right-0 z-40 transition-all duration-300">
+      <div class="h-[60px] grid grid-cols-5 items-center px-1.5 text-center gap-0.5"><!-- Slot 1: Đơn hàng --> <button type="button" id="bnav-t-ord" onclick="go('t-ord')" class="ios-bnav-btn flex flex-col items-center justify-center text-indigo-600 transition-all py-1 min-h-[46px] rounded-2xl"> <i class="fas fa-box text-[17px]" aria-hidden="true"></i> <span class="text-[10px] font-bold mt-0.5 whitespace-nowrap">Đơn hàng</span> </button> <!-- Slot 2: Link Sub --> <button type="button" id="bnav-t-lnk" onclick="go('t-lnk')" class="ios-bnav-btn flex flex-col items-center justify-center text-slate-400 transition-all py-1 min-h-[46px] rounded-2xl"> <i class="fas fa-link text-[17px]" aria-hidden="true"></i> <span class="text-[10px] font-bold mt-0.5 whitespace-nowrap">Link Sub</span> </button> <!-- Slot 3: Kiểm tra --> <button type="button" id="bnav-t-check" onclick="go('t-check')" class="ios-bnav-btn flex flex-col items-center justify-center text-slate-400 transition-all py-1 min-h-[46px] rounded-2xl relative"> <i class="fas fa-clipboard-check text-[17px]" aria-hidden="true"></i> <span class="text-[10px] font-bold mt-0.5 whitespace-nowrap">Kiểm tra</span> <span id="checkBadgeMobile" class="hidden absolute top-1 right-2.5 bg-purple-600 text-white text-[9px] min-w-[14px] h-3.5 px-1 rounded-full flex items-center justify-center font-black">0</span> </button> <!-- Slot 4: Đối soát --> <button type="button" id="bnav-t-trans" onclick="go('t-trans')" class="ios-bnav-btn flex flex-col items-center justify-center text-slate-400 transition-all py-1 min-h-[46px] rounded-2xl relative"> <i class="fas fa-file-invoice-dollar text-[17px]" aria-hidden="true"></i> <span class="text-[10px] font-bold mt-0.5 whitespace-nowrap">Đối soát</span> <span id="transBadgeMobile" class="hidden absolute top-1 right-2.5 bg-red-500 text-white text-[9px] min-w-[14px] h-3.5 px-1 rounded-full flex items-center justify-center font-black">!</span> </button> <!-- Slot 5: Thêm --> <button type="button" id="bnav-t-more" onclick="go('t-more')" class="ios-bnav-btn flex flex-col items-center justify-center text-slate-400 transition-all py-1 min-h-[46px] rounded-2xl relative"> <i class="fas fa-border-all text-[17px]" aria-hidden="true"></i> <span class="text-[10px] font-bold mt-0.5 whitespace-nowrap">Thêm</span> <span id="moreBadgeMobile" class="hidden absolute top-1 right-2.5 bg-amber-500 text-white text-[9px] min-w-[14px] h-3.5 px-1 rounded-full flex items-center justify-center font-black">!</span> </button></div>
     </nav>
   </body>
 </html>

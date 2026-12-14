@@ -35,14 +35,21 @@ describe('Audit & Redesign Fixes Verification', () => {
     expect(adminJs).toContain('function renderTopNoticeAdminPreview()');
   });
 
-  it('4 công tắc Tab Chức năng đọc và lưu đồng bộ lên server KV qua cmsDb.settings', () => {
+  it('4 công tắc bảo vệ đơn hàng đọc và lưu đồng bộ lên server KV qua cmsDb.settings', () => {
+    const adminHtml = readSrc('admin.html');
     const adminJs = readSrc('src/admin.js');
+    expect(adminHtml).toContain('id="ordQuickOpsBar"');
+    expect(adminHtml).toContain("quickToggleOrdSetting('mailOnSave'");
+    expect(adminHtml).toContain("quickToggleOrdSetting('lockFulfill'");
+    expect(adminHtml).toContain("quickToggleOrdSetting('manualEdit'");
+    expect(adminHtml).toContain("quickToggleOrdSetting('lockExpiry'");
     expect(adminJs).toContain('cmsDb.settings.mailOnSave');
     expect(adminJs).toContain('cmsDb.settings.manualEdit');
-    expect(adminJs).toContain('lockFulfill: draftLockFulfill');
-    expect(adminJs).toContain('mailOnSave: draftMailOnSave');
-    expect(adminJs).toContain('manualEdit: draftManualEdit');
-    expect(adminJs).toContain('lockExpiry: draftLockExpiry');
+    expect(adminJs).toContain('lockFulfill:');
+    expect(adminJs).toContain('mailOnSave:');
+    expect(adminJs).toContain('manualEdit:');
+    expect(adminJs).toContain('lockExpiry:');
+    expect(adminJs).toContain('await saveCmsDb({ settings: { [key]: nextVal } })');
   });
 
   it('Tab Link Sub bỏ HSD ở header cụm và dùng icon tick xanh gọn cho Auto Ready', () => {

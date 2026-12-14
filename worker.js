@@ -3820,6 +3820,15 @@ export default {
         await sb.clearTest();
         return J({ ok: true });
       }
+      if (p === "/api/admin/prod/export" && m === "GET") {
+        const bad = need(admin);
+        if (bad) return bad;
+        const sbProd = getSupabase(env, false);
+        if (!sbProd) return J({ ok: false, error: "Chưa cấu hình Supabase" }, 500);
+        const rows = await sbProd.getAll();
+        const orders = (Array.isArray(rows) ? rows : []).map((row) => cleanOrderForSupabase(row));
+        return J({ ok: true, table: "ALL_ORDERS", count: orders.length, orders });
+      }
       if (p === "/api/admin/prod/overwrite" && m === "POST") {
         const bad = need(admin);
         if (bad) return bad;
@@ -5508,7 +5517,7 @@ async function runCron(env, ctx, opt) {
       }
     }
     for (const l of st.links) {
-      if (!l) continue;
+      if (!l || l.manualExp === true) continue;
       const od = (l.orderId && orderMap.get(normId(l.orderId))) || (l.masked && orderByLink.get(String(l.masked).trim()));
       if (od && od.expDate !== undefined) {
         const odExp = isLifetime(od.expDate) ? "Vĩnh viễn" : String(od.expDate || "").trim();
@@ -5717,7 +5726,7 @@ function buildGlobalRouter(links, orders = [], pool = []) {
       if (!mt) continue;
 
       let effectiveExp = l.expDate;
-      if (l.orderId) {
+      if (l.orderId && l.manualExp !== true) {
         const od = orderMap.get(normId(l.orderId));
         if (od && od.expDate !== undefined) {
           effectiveExp = isLifetime(od.expDate) ? "Vĩnh viễn" : String(od.expDate || "").trim();
