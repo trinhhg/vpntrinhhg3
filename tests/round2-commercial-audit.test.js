@@ -308,10 +308,11 @@ describe('Round 2 TDD — Nhóm 4: Redesign #t-dead & #t-cms (Option A)', () => 
   it('TC-26/27/28/29: #t-dead bỏ hộp đen/badge màu mè, Link con gập trong <details>; #t-cms 1 thanh Lưu, ẩn input danh mục, toolbar 1 dòng mobile', async () => {
     const adminHtml = readSrc('admin.html');
     const adminJs = readSrc('src/admin.js');
+    const deadSourcesJs = readSrc('src/admin/dead-sources.js');
     const adminCss = readSrc('src/admin.css');
 
     // #t-dead neutral surface checks (scoped to renderDead / renderDeadSources)
-    const deadRenderMatch = adminJs.match(/function renderDead\(\)[\s\S]*?\nasync function hardDeleteSource/);
+    const deadRenderMatch = deadSourcesJs.match(/function renderDead\(\)[\s\S]*?\n  async function hardDeleteSource/);
     expect(deadRenderMatch).toBeTruthy();
     expect(deadRenderMatch[0]).not.toContain('bg-slate-900 border border-slate-800');
     expect(deadRenderMatch[0]).toContain('<details');

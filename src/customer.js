@@ -1533,6 +1533,24 @@ function footerLinkClick(e, a) {
   router.navigate(u);
   return false;
 }
+const FOOTER_BADGE_THEMES = {
+  emerald: { wrap: 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800', dot: 'bg-emerald-500' },
+  indigo: { wrap: 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800', dot: 'bg-indigo-500' },
+  sky: { wrap: 'text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-950/40 border-sky-200 dark:border-sky-800', dot: 'bg-sky-500' },
+  amber: { wrap: 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800', dot: 'bg-amber-500' },
+  rose: { wrap: 'text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800', dot: 'bg-rose-500' }
+};
+const FOOTER_SUPPORT_STYLE_CLS = {
+  zalo: 'bg-[#0068ff]/10 text-[#0068ff] dark:bg-[#0068ff]/20 dark:text-[#66a3ff] hover:bg-[#0068ff]/20',
+  messenger: 'bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400 hover:bg-blue-100',
+  wechat: 'bg-green-50 text-[#07C160] dark:bg-green-900/30 dark:text-[#20d877] hover:bg-green-100',
+  telegram: 'bg-sky-50 text-sky-600 dark:bg-sky-900/30 dark:text-sky-400 hover:bg-sky-100',
+  indigo: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-300 hover:bg-indigo-100',
+  emerald: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-300 hover:bg-emerald-100',
+  amber: 'bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-300 hover:bg-amber-100',
+  rose: 'bg-rose-50 text-rose-600 dark:bg-rose-900/30 dark:text-rose-300 hover:bg-rose-100',
+  slate: 'bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-200 hover:bg-slate-200'
+};
 function renderDynamicFooter(ft) {
   ft = ft || {};
   try {
@@ -1549,23 +1567,83 @@ function renderDynamicFooter(ft) {
     footerEl.classList.toggle('pt-3', !showFull);
     footerEl.classList.toggle('pb-3', !showFull);
   }
+
+  // 1. Khối Thương hiệu linh hoạt (100% tùy biến từ Studio Footer)
+  const br = ft.brand && typeof ft.brand === 'object' ? ft.brand : null;
+  const brandVisible = br ? br.visible !== false : true;
+  const brandCol = $('footerBrandCol');
+  if (brandCol) brandCol.classList.toggle('hidden', !brandVisible);
+  if (br) {
+    if (br.name && $('footerBrandName')) $('footerBrandName').textContent = trCms(br.name, lang);
+    if (br.desc !== undefined && $('footerBrandDesc')) $('footerBrandDesc').textContent = trCms(br.desc || '', lang);
+    const badgeEl = $('footerBrandBadge');
+    if (badgeEl) {
+      badgeEl.classList.toggle('hidden', br.showStatusBadge === false);
+      const theme = FOOTER_BADGE_THEMES[br.statusColor] || FOOTER_BADGE_THEMES.emerald;
+      badgeEl.className = `inline-flex items-center gap-1.5 font-bold px-2.5 py-1 rounded-full border ${theme.wrap}`;
+      if ($('footerBrandBadgeDot')) $('footerBrandBadgeDot').className = `w-2 h-2 rounded-full ${theme.dot} animate-pulse`;
+      if (br.statusText && $('footerBrandBadgeText')) $('footerBrandBadgeText').textContent = trCms(br.statusText, lang);
+    }
+  }
+
+  // 2. Các cột liên kết + Web dự phòng không giới hạn + tự căn số cột grid Desktop
   const wrap = $('footerDynCols');
+  let activeGridCols = brandVisible ? 1 : 0;
   if (wrap) {
-    let colsHtml = footerColsOf(ft).filter(c => c && Array.isArray(c.links) && c.links.length).map(c => `<div class="space-y-2"><div class="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider">${esc(trCms(c.title || '', lang))}</div><ul class="space-y-1.5 text-slate-600 dark:text-slate-300 font-medium">${c.links.map(l => {
-        const raw = String(l.url || ''), rel = toRelativeAppUrl(raw), ext = /^https?:\/\//i.test(rel);
-        const hrefVal = ext ? rel : (rel.startsWith('modal:') ? `${appRoutes.policy}/${rel.slice(6) || 'terms'}` : (rel || '/'));
+    const visibleCols = footerColsOf(ft).filter(c => c && c.visible !== false && Array.isArray(c.links) && c.links.length);
+    activeGridCols += visibleCols.length;
+    let colsHtml = visibleCols.map(c => `<div class="space-y-2"><div class="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider">${esc(trCms(c.title || '', lang))}</div><ul class="space-y-1.5 text-slate-600 dark:text-slate-300 font-medium">${c.links.map(l => {
+        const raw = String(l.url || ''), rel = toRelativeAppUrl(raw), ext = /^https?:\/\//i.test(rel) || !!l.newTab;
+        const hrefVal = /^https?:\/\//i.test(rel) ? rel : (rel.startsWith('modal:') ? `${appRoutes.policy}/${rel.slice(6) || 'terms'}` : (rel || '/'));
         return `<li><a href="${esc(hrefVal)}" ${ext ? 'target="_blank" rel="noopener noreferrer"' : ''} data-u="${esc(raw)}" onclick="return footerLinkClick(event,this)" class="hover:text-indigo-600 transition flex items-center gap-1.5 text-left"><span>›</span> ${esc(trCms(l.title || '', lang))}</a></li>`;
       }).join('')}</ul></div>`).join('');
 
-    // Đưa danh sách Web dự phòng thành cột danh mục liên kết thứ 4 trong footer
-    if (Array.isArray(ft.backups)) {
-      const bl = ft.backups.filter(b => b && b.url);
-      if (bl.length) {
-        colsHtml += `<div class="space-y-2"><div class="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider">${esc(t('footer_col_backups', lang))}</div><ul class="space-y-1.5 text-slate-600 dark:text-slate-300 font-medium">${bl.map(b => `<li><a href="${esc(b.url)}" target="_blank" rel="noopener noreferrer nofollow" class="hover:text-indigo-600 transition flex items-center gap-1.5 text-left"><span>›</span> ${esc(b.name || b.url)}</a></li>`).join('')}</ul></div>`;
-      }
+    const bkSec = ft.backupsSection && typeof ft.backupsSection === 'object' ? ft.backupsSection : null;
+    const bkVisible = bkSec ? bkSec.visible !== false : true;
+    const bl = (bkSec && Array.isArray(bkSec.items) ? bkSec.items : (Array.isArray(ft.backups) ? ft.backups : [])).filter(b => b && b.url);
+    if (bkVisible && bl.length) {
+      activeGridCols += 1;
+      const bkTitle = (bkSec && bkSec.title) ? trCms(bkSec.title, lang) : t('footer_col_backups', lang);
+      colsHtml += `<div class="space-y-2"><div class="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider">${esc(bkTitle)}</div><ul class="space-y-1.5 text-slate-600 dark:text-slate-300 font-medium">${bl.map(b => `<li><a href="${esc(b.url)}" target="_blank" rel="noopener noreferrer nofollow" class="hover:text-indigo-600 transition flex items-center gap-1.5 text-left"><span>›</span> ${esc(b.name || b.url)}</a></li>`).join('')}</ul></div>`;
     }
     wrap.innerHTML = colsHtml;
   }
+  if (fullColsWrap) {
+    fullColsWrap.classList.remove('lg:grid-cols-2', 'lg:grid-cols-3', 'lg:grid-cols-4', 'lg:grid-cols-5', 'lg:grid-cols-6');
+    const colNum = Math.min(6, Math.max(2, activeGridCols || 5));
+    fullColsWrap.classList.add(`lg:grid-cols-${colNum}`);
+  }
+
+  // 3. Thanh Nút hỗ trợ tùy biến động (giữ 4 nút mặc định khi chưa cấu hình mảng mới)
+  const supWrap = $('footerSupportBtns');
+  const supSec = ft.supportButtons && typeof ft.supportButtons === 'object' ? ft.supportButtons : null;
+  if (supWrap && supSec) {
+    supWrap.classList.toggle('hidden', supSec.visible === false);
+    if (Array.isArray(supSec.items)) {
+      supWrap.innerHTML = supSec.items.map(s => {
+        const iconCls = /^fa[a-z]? fa-[a-z0-9-]+$/i.test(String(s.icon || '').trim()) ? s.icon.trim() : 'fas fa-headset';
+        const styleCls = FOOTER_SUPPORT_STYLE_CLS[s.style] || FOOTER_SUPPORT_STYLE_CLS.indigo;
+        const baseCls = `h-9 min-h-[36px] ${styleCls} px-3 rounded-xl font-bold text-xs transition flex items-center justify-center gap-1.5 leading-none`;
+        if (s.type === 'wechat_modal') {
+          return `<button type="button" onclick="openWechatModal()" class="${baseCls}"><i class="${esc(iconCls)} text-xs"></i><span>${esc(trCms(s.label || 'WeChat', lang))}</span></button>`;
+        }
+        const safeHref = /^(https?:\/\/|mailto:|tel:|\/)/i.test(String(s.url || '').trim()) ? s.url.trim() : '#';
+        return `<a href="${esc(safeHref)}" target="_blank" rel="noopener noreferrer" class="${baseCls}"><i class="${esc(iconCls)} text-xs"></i><span>${esc(trCms(s.label || 'Hỗ trợ', lang))}</span></a>`;
+      }).join('');
+    }
+  }
+
+  // 4. Bản quyền & Ghi chú chân trang tùy chỉnh
+  if (ft.copyright !== undefined && String(ft.copyright).trim() && $('footerCopyright')) {
+    $('footerCopyright').textContent = trCms(ft.copyright, lang);
+  }
+  const noteEl = $('footerBottomNote');
+  if (noteEl) {
+    const noteTxt = ft.bottomNote ? trCms(ft.bottomNote, lang).trim() : '';
+    noteEl.textContent = noteTxt;
+    noteEl.classList.toggle('hidden', !noteTxt);
+  }
+
   const bc = $('footerBackupsContainer');
   if (bc) bc.style.display = 'none';
 }
@@ -1984,8 +2062,9 @@ function buildFaqHtmlList(faqsList) {
 }
 
 function renderDynamicFaqs(list) {
-  const data = Array.isArray(list) && list.length ? list : DEFAULT_FAQS_STATIC;
-  const html = buildFaqHtmlList(data);
+  const raw = Array.isArray(list) && list.length ? list : DEFAULT_FAQS_STATIC;
+  const visible = raw.filter(item => item && item.hidden !== true);
+  const html = buildFaqHtmlList(visible.length ? visible : DEFAULT_FAQS_STATIC);
   ['faqStoreContainer', 'faqPortalHomeContainer'].forEach(id => {
     const el = $(id);
     if (el) el.innerHTML = html;

@@ -76,10 +76,11 @@ describe('Phần 1.1: Admin & Index Footer Toggle', () => {
     expect(saveIdx).toBeGreaterThan(toggleIdx);
   });
 
-  it('src/admin.js bảo toàn showFullFooter khi lưu saveFooterConfig()', () => {
+  it('src/admin/faq-footer.js bảo toàn showFullFooter khi lưu saveFooterConfig()', () => {
     const adminJs = readSrc('src/admin.js');
+    const faqFooterJs = readSrc('src/admin/faq-footer.js');
     expect(adminJs).toContain('async function saveFooterDisplayToggle()');
-    const saveFooterBlock = adminJs.slice(adminJs.indexOf('async function saveFooterConfig()'), adminJs.indexOf('async function saveQrExpireSeconds()'));
+    const saveFooterBlock = faqFooterJs.slice(faqFooterJs.indexOf('async function saveFooterConfig()'));
     expect(saveFooterBlock).toContain('showFullFooter');
   });
 });

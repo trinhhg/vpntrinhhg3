@@ -420,6 +420,9 @@ describe('Admin Upgrade 2026: Link Sub Smart Sync, Kho Thật Export, Prism UI &
     const adminHtml = readSrc('admin.html');
     const adminJsSrc = readSrc('src/admin.js');
 
+    const revenueJsSrc = readSrc('src/admin/revenue.js');
+    const cmsGuidesJsSrc = readSrc('src/admin/cms-guides.js');
+
     // 1. Không còn far fa- bị ô vuông trên tháng/đồng hồ; đơn hết hạn không gắn badge ĐÃ HẾT HẠN hay line-through
     expect(adminJsSrc).not.toContain('far fa-calendar-alt');
     expect(adminJsSrc).not.toContain('far fa-clock');
@@ -437,12 +440,12 @@ describe('Admin Upgrade 2026: Link Sub Smart Sync, Kho Thật Export, Prism UI &
     // 4. Dọn trùng lặp: không còn #t-func, GC về advancedMaintDetails, pkgRateVndCny về Bán hàng -> Gói cước, bỏ renderCmsTabBtns
     expect(adminHtml).not.toContain('id="t-func"');
     expect(adminHtml).toContain('id="pkgRateDetails"');
-    const revPayBlock = adminJsSrc.slice(adminJsSrc.indexOf('function revPay('), adminJsSrc.indexOf('function revPayDetail('));
+    const revPayBlock = revenueJsSrc.slice(revenueJsSrc.indexOf('function revPay('), revenueJsSrc.indexOf('function revPayDetail('));
     expect(revPayBlock).not.toContain('pkgRateVndCny');
     const runGcBlock = adminJsSrc.slice(adminJsSrc.indexOf('async function runGC('), adminJsSrc.indexOf('async function rebuildAllMAP('));
     expect(runGcBlock).not.toContain('rebuildAllMAP');
-    expect(adminJsSrc).not.toContain('function renderCmsTabBtns');
-    expect(adminJsSrc).not.toContain('function renderArtList');
+    expect(cmsGuidesJsSrc).not.toContain('function renderCmsTabBtns');
+    expect(cmsGuidesJsSrc).not.toContain('function renderArtList');
 
     // 5. Tab Hướng dẫn & Trình soạn thảo 2 cột
     expect(adminHtml).toContain('xl:grid-cols-12');
@@ -493,10 +496,52 @@ describe('Admin Upgrade 2026: Link Sub Smart Sync, Kho Thật Export, Prism UI &
     expect(typeof mod.extractOrderPaymentNote).toBe('function');
     expect(mod.NEUTRAL_PAYMENT_NOTES).toHaveLength(20);
 
-    // Chuyển sang Trang chủ & FAQ & Footer phẳng hoạt động mượt
+    // Chuyển sang Studio Footer & FAQ phẳng hoạt động mượt (mặc định Footer, bấm sang FAQ mở FAQ)
     mod.switchSettingsTab('faqfooter');
     expect(document.getElementById('settings-view-faqfooter').classList.contains('hidden')).toBe(false);
-    expect(document.getElementById('subpane-faq').classList.contains('hidden')).toBe(false);
     expect(document.getElementById('subpane-footer').classList.contains('hidden')).toBe(false);
+    window.switchFaqFooterPane('faq');
+    expect(document.getElementById('subpane-faq').classList.contains('hidden')).toBe(false);
+    expect(document.getElementById('subpane-footer').classList.contains('hidden')).toBe(true);
+  });
+
+  it('12. Round 6 Modularize & 7 Bugfixes: GC dryRun preview, t-dead tách khỏi Thêm, DH trên hàng 1 Link Sub & Studio Footer không hardcode', async () => {
+    const adminHtml = readSrc('admin.html');
+    const adminJsSrc = readSrc('src/admin.js');
+    const workerSrc = readSrc('worker.js');
+    const customerJsSrc = readSrc('src/customer.js');
+
+    // 1. Worker /api/gc hỗ trợ dryRun: true để quét thử key legacy không xóa thật
+    const gcBlock = workerSrc.slice(workerSrc.indexOf('if (p === "/api/gc"'), workerSrc.indexOf('if (p === "/api/deadlinks"'));
+    expect(gcBlock).toContain('dryRun');
+    expect(gcBlock).toContain('counts');
+    expect(adminHtml).toContain('onclick="runGC(true)"');
+    expect(adminHtml).toContain('id="gcReport"');
+
+    // 2. Xóa Đã xóa & Kho nguồn khỏi #t-more & MORE_SUB_TABS; bỏ #tx-raw khỏi Đối soát
+    const mod = await import('../src/admin.js');
+    expect(mod.MORE_SUB_TABS).not.toContain('t-dead');
+    const tMoreHtml = adminHtml.slice(adminHtml.indexOf('id="t-more"'), adminHtml.indexOf('id="mOrd"'));
+    expect(tMoreHtml).not.toContain("go('t-dead')");
+    expect(adminHtml).not.toContain('id="tx-raw"');
+
+    // 3. Link Sub đưa DH (không icon) lên hàng 1 phía trên HSD
+    const syncTagMatch = adminJsSrc.match(/const syncTag = l\.manualExp === true[\s\S]{0,600};/);
+    expect(syncTagMatch).toBeTruthy();
+    expect(syncTagMatch[0]).not.toContain('fa-link');
+    const bottomBlock = adminJsSrc.match(/<div class="flex flex-col justify-center gap-0\.5 min-w-0 leading-tight">[\s\S]{0,300}<\/div>/);
+    expect(bottomBlock).toBeTruthy();
+    expect(bottomBlock[0].indexOf('${syncTag}')).toBeLessThan(bottomBlock[0].indexOf('${bottom}'));
+
+    // 4. Studio Footer & Customer hỗ trợ Brand, unlimited Backups, Support Buttons, Copyright & bottomNote
+    for (const file of ['revenue.js', 'cms-guides.js', 'mail-composer.js', 'reconcile.js', 'dead-sources.js', 'faq-footer.js']) {
+      expect(fs.existsSync(path.resolve(process.cwd(), 'src/admin/' + file))).toBe(true);
+    }
+    expect(adminHtml).toContain('id="ftBrandName"');
+    expect(adminHtml).toContain('id="ftSupportBtnsWrap"');
+    expect(adminHtml).toContain('id="ftBackupsWrap"');
+    expect(adminHtml).toContain('id="ftCopyright"');
+    expect(customerJsSrc).toContain('footerSupportBtns');
+    expect(customerJsSrc).toContain('footerBottomNote');
   });
 });

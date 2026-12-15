@@ -5459,17 +5459,36 @@ export default {
         }
         if (p === "/api/gc" && m === "POST") {
           try {
+            const reqBody = await request.json().catch(() => ({}));
+            const dryRun = !!(reqBody && reqBody.dryRun);
             const legacy = ["MAP_", "SUB_DATA_", "ORIG_URL_", "LOCK_"], del = [];
+            const counts = { MAP_: 0, SUB_DATA_: 0, ORIG_URL_: 0, LOCK_: 0 };
             let cursor = "";
             do {
               const list = await KV.list({ cursor: cursor || undefined });
-              for (const k of list.keys) if (legacy.some((x) => k.name.startsWith(x))) del.push(k.name);
+              for (const k of list.keys) {
+                const matchedPrefix = legacy.find((x) => k.name.startsWith(x));
+                if (matchedPrefix) {
+                  del.push(k.name);
+                  counts[matchedPrefix]++;
+                }
+              }
               cursor = list.list_complete ? "" : list.cursor || "";
             } while (cursor);
+            if (dryRun) {
+              return J({
+                ok: true,
+                dryRun: true,
+                total: del.length,
+                counts,
+                keys: del.slice(0, 200),
+                truncated: del.length > 200
+              });
+            }
             for (let i = 0; i < del.length; i += 50) await Promise.all(del.slice(i, i + 50).map((k) => KV.delete(k)));
             log("ok", "admin", "Dọn KV", `${del.length} key rác`);
             await flushLog(KV, log);
-            return J({ deleted: del.length });
+            return J({ ok: true, dryRun: false, deleted: del.length, total: del.length, counts });
           } catch (e) {
             return J({ error: (e && e.message) || "GC error" }, 500);
           }

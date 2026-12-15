@@ -89,8 +89,8 @@ vpntrinhhg3/
 │   ├── api.js              <-- Duy nhất phụ trách giao tiếp API, timeout, error handling
 │   ├── shared.js           <-- Hàm dùng chung (Format tiền tệ, ngày giờ, escape, toast)
 │   ├── customer.js         <-- Toàn bộ nghiệp vụ khách hàng (Đặt hàng, QR, tra cứu, i18n)
-│   ├── admin.js            <-- Điều phối quản trị (Đơn, Link Sub, Doanh thu, CMS)
-│   ├── admin/              <-- Module con tách theo domain (prism-theme.js, sales.js, payment-notes.js)
+│   ├── admin.js            <-- Điều phối quản trị cốt lõi (Đơn hàng, Link Sub, Bù link, Gói cước, Cài đặt)
+│   ├── admin/              <-- Module con tách theo domain (revenue.js, cms-guides.js, mail-composer.js, reconcile.js, dead-sources.js, faq-footer.js, prism-theme.js, sales.js, payment-notes.js)
 │   ├── customer.css        <-- CSS khách hàng (Tailwind build + custom animations)
 │   └── admin.css           <-- CSS quản trị (Tailwind build + Prism UI Tokens + Quill/Grid styling)
 │

@@ -60,16 +60,16 @@ describe('Audit & Redesign Fixes Verification', () => {
   });
 
   it('Đối soát D1 mobile dùng màu xanh cho thành công và đỏ cho trạng thái khác', () => {
-    const adminJs = readSrc('src/admin.js');
-    expect(adminJs).toContain('const isOkNote = /^(success|paid)$/i.test(String(m.s || ""));');
-    expect(adminJs).toContain('text-emerald-700 bg-emerald-50 border-emerald-200');
-    expect(adminJs).toContain('text-rose-700 bg-rose-50 border-rose-200');
+    const reconcileJs = readSrc('src/admin/reconcile.js');
+    expect(reconcileJs).toContain('const isOkNote = /^(success|paid)$/i.test(String(m.s || ""));');
+    expect(reconcileJs).toContain('text-emerald-700 bg-emerald-50 border-emerald-200');
+    expect(reconcileJs).toContain('text-rose-700 bg-rose-50 border-rose-200');
   });
 
   it('Tab Đã xóa mobile giữ nút Khôi phục không tràn màn hình (min-w-0 + shrink-0)', () => {
-    const adminJs = readSrc('src/admin.js');
-    expect(adminJs).toContain('flex items-center gap-2 min-w-0 flex-1');
-    expect(adminJs).toContain('min-h-[36px] shrink-0 whitespace-nowrap bg-white hover:bg-slate-50 text-slate-700');
+    const deadSourcesJs = readSrc('src/admin/dead-sources.js');
+    expect(deadSourcesJs).toContain('flex items-center gap-2 min-w-0 flex-1');
+    expect(deadSourcesJs).toContain('min-h-[36px] shrink-0 whitespace-nowrap bg-white hover:bg-slate-50 text-slate-700');
   });
 
   it('Bottom Nav Admin mobile giữ cố định Đơn hàng và Link Sub trong 5 slot chuẩn iOS', () => {

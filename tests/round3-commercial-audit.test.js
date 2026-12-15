@@ -216,24 +216,26 @@ describe('Round 3 TDD — Task 2: Worker pkg 1 cột, Cron <100GB không trùng 
 describe('Round 3 TDD — Task 3: #t-mail Redesign (4 mẫu + Filter), #t-rev Tách 6 Gói, #t-cms Icon Màu, SortableJS & Sub-tab Phiên', () => {
   it('#t-mail xóa nút Nạp mẫu, có nút + Tạo mẫu mới, đủ 4 mẫu thương mại (gồm Mất kết nối VPN) và Bộ lọc chi tiết', () => {
     const adminHtml = readSrc('admin.html');
-    const adminJs = readSrc('src/admin.js');
+    const mailComposerJs = readSrc('src/admin/mail-composer.js');
     expect(adminHtml).not.toContain('>Nạp mẫu<');
     expect(adminHtml).toContain('mcNewTemplate()');
     expect(adminHtml).toContain('mcScanMethodFilter');
     expect(adminHtml).toContain('mcScanExpFilter');
-    expect(adminJs).toContain('troubleshoot:');
-    expect(adminJs).toContain('Mất kết nối VPN');
+    expect(mailComposerJs).toContain('troubleshoot:');
+    expect(mailComposerJs).toContain('Mất kết nối VPN');
   });
 
   it('#t-rev tách rõ 3 gói cũ (50k/60k/70k) vs 3 gói mới (60k/70k/80k) kèm số GB; #t-cms khôi phục màu icon mặc định; Sortable không đụng swipe', () => {
     const adminJs = readSrc('src/admin.js');
+    const revenueJs = readSrc('src/admin/revenue.js');
+    const cmsGuidesJs = readSrc('src/admin/cms-guides.js');
     // Revenue pkg key must differentiate old vs new & GB
-    const revOverMatch = adminJs.match(/function revOver\(R, b\)[\s\S]*?gridPkgBox/);
+    const revOverMatch = revenueJs.match(/function revOver\(R, b\)[\s\S]*?gridPkgBox/);
     expect(revOverMatch).toBeTruthy();
     expect(revOverMatch[0]).not.toContain('const k = x.p ? x.p.n + "|" + x.p.vnd');
 
     // CMS colored icons restored (no hardcoded text-slate-500 overriding tab.col)
-    const cmsTreeMatch = adminJs.match(/function renderGuideCategoriesTree\(\)[\s\S]*?cms-cat-title/);
+    const cmsTreeMatch = cmsGuidesJs.match(/function renderGuideCategoriesTree\(\)[\s\S]*?cms-cat-title/);
     expect(cmsTreeMatch).toBeTruthy();
     expect(cmsTreeMatch[0]).toContain('tab.col');
 

@@ -162,20 +162,20 @@ describe('E2E Audit & Fixes 2026 — Admin Navigation, Sub-tabs, Modals & CMS', 
     expect(mod.getAdminSwipeTargetTab('t-trans', 'left')).toBe('t-more');
     expect(mod.getAdminSwipeTargetTab('t-more', 'right')).toBe('t-trans');
 
-    // Sub-tab persistence across main tab switch (Cài đặt đã làm phẳng: Trang chủ & FAQ & Footer cùng hàng cấp 2)
+    // Sub-tab persistence across main tab switch (Cài đặt đã làm phẳng, Đối soát gọn 2 tab Đối Soát D1 + Ngoại Lệ)
     mod.switchCheckSubTab('heal');
-    mod.switchTxTab('raw');
+    mod.switchTxTab('exception');
     mod.switchSettingsTab('webadmin');
     mod.switchWebAdminTab('footer');
 
-    // Switch away to t-ord and back -> must stay on heal / raw / faqfooter
+    // Switch away to t-ord and back -> must stay on heal / exception / faqfooter
     mod.go('t-ord');
     mod.go('t-check');
     expect(document.getElementById('btn-chk-heal')?.classList.contains('active')).toBe(true);
     expect(document.getElementById('check-pane-heal')?.classList.contains('hidden')).toBe(false);
 
     mod.go('t-trans');
-    expect(document.getElementById('tx-raw')?.classList.contains('active')).toBe(true);
+    expect(document.getElementById('tx-exception')?.classList.contains('active')).toBe(true);
 
     mod.go('t-settings');
     expect(document.getElementById('stab-faqfooter')?.classList.contains('active')).toBe(true);
@@ -205,11 +205,13 @@ describe('E2E Audit & Fixes 2026 — Admin Navigation, Sub-tabs, Modals & CMS', 
     const adminHtml = readSrc('admin.html');
     const adminJs = readSrc('src/admin.js');
 
+    const cmsGuidesJs = readSrc('src/admin/cms-guides.js');
+
     expect(adminCss).toContain('.scrollbar-none');
     expect(adminCss).toContain('.cms-sticky-bar');
     expect(adminHtml).toMatch(/id="clkVN"[^>]*text-\[11px\] sm:text-base/);
     expect(adminHtml).toMatch(/id="clkCN"[^>]*text-\[11px\] sm:text-base/);
-    expect(adminJs).toContain('cmsPersistGuideTabs');
+    expect(cmsGuidesJs).toContain('cmsPersistGuideTabs');
   });
 
   it('Runtime DOM verification: Bug #5 (#mOrd 3-col), Bug #6 (#mLEExpSyncHint) & Admin Back (#t-more)', async () => {

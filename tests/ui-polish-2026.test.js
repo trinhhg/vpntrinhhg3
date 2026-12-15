@@ -209,7 +209,8 @@ describe('Task 1: Expired Data Check Button (keep heartbeat), Pill Filter & Dark
 
     expect(adminMod.fmtPkgOptionFormat(window.adminPkgsList[0])).toBe('Gói 1 tháng – 80,000VND/¥20.5 (1000GB)');
     expect(adminMod.fmtPkgOptionFormat(window.adminPkgsList[1])).toBe('Gói Tùy Chọn – Liên hệ Admin (100GB - 100,000GB)');
-    expect(adminJs).toContain('${esc(o.id)} ${esc(o.email || "")} | ${esc(pkgText)}');
+    const reconcileJs = readSrc('src/admin/reconcile.js');
+    expect(reconcileJs).toContain('${esc(o.id)} ${esc(o.email || "")} | ${esc(pkgText)}');
 
     const tocBody = document.getElementById('cmsLiveTocBody');
     const tocBtn = document.getElementById('cmsLiveTocToggleBtn');
