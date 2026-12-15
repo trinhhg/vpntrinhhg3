@@ -84,13 +84,6 @@ export function createRevenueModule(deps) {
     };
   }
 
-  function getPkgRates() {
-    const cmsDb = getCmsDb();
-    const s = (cmsDb && cmsDb.settings) || {};
-    const r = s.pkgRates || s.rates || {};
-    return { vndCny: Number(r.vndCny) || Number(s.cnyRate) || 3500 };
-  }
-
   function revList(all) {
     const r = getRevRates();
     const ordersDb = getOrdersDb();
@@ -407,44 +400,6 @@ export function createRevenueModule(deps) {
       renderRevenue();
     } catch (e) {
       toast('Lỗi: ' + e.message, 'err');
-    }
-  }
-
-  async function savePkgRates() {
-    const cmsDb = getCmsDb();
-    const vndCny = Number($('pkgRateVndCny') ? $('pkgRateVndCny').value : 0) || 0;
-    if (vndCny <= 0) return toast('Vui lòng nhập tỷ giá định giá gói lớn hơn 0', 'warn');
-    cmsDb.settings = cmsDb.settings || {};
-    cmsDb.settings.pkgRates = { ...(cmsDb.settings.pkgRates || {}), vndCny };
-    if ($('pkgRateSummaryBadge')) $('pkgRateSummaryBadge').textContent = `1 CNY = ${fmtVnd(vndCny)}đ`;
-    try {
-      await saveCmsDb({ settings: { pkgRates: cmsDb.settings.pkgRates } });
-      toast('Đã lưu Bảng Tỷ Giá Định Giá Gói Cước thành công!');
-      logEvent('ok', 'Tỷ giá gói cước', `VND/CNY: ${vndCny}`);
-    } catch (e) {
-      toast('Lỗi: ' + e.message, 'err');
-    }
-  }
-
-  async function syncRatesToPackages() {
-    const cmsDb = getCmsDb();
-    const adminPkgsList = getAdminPkgsList();
-    const r = getPkgRates();
-    if (!Array.isArray(adminPkgsList) || !adminPkgsList.length) return toast('Chưa tải danh sách gói cước', 'warn');
-    adminPkgsList.forEach((p) => {
-      if (p.isCustom) return;
-      if (p.vnd > 0) p.cny = Math.round((p.vnd / r.vndCny) * 2) / 2;
-    });
-    try {
-      await aj('/api/packages', { method: 'POST', body: { packages: adminPkgsList } });
-      await syncPublicPackagesPayload();
-      try {
-        if (Array.isArray(cmsDb.coupons)) localStorage.setItem('vpn_coupons_cache', JSON.stringify(cmsDb.coupons));
-      } catch {}
-      toast('Đã tự động quy đổi và đồng bộ giá CNY cho toàn bộ gói cước!');
-      if (!$('t-pkg')?.classList.contains('hidden')) renderPkgAdmin();
-    } catch (e) {
-      toast('Lỗi đồng bộ gói cước: ' + e.message, 'err');
     }
   }
 
@@ -1237,8 +1192,6 @@ export function createRevenueModule(deps) {
     window.Tabulator = Tabulator;
     window.Chart = Chart;
     window.saveRevRates = saveRevRates;
-    window.savePkgRates = savePkgRates;
-    window.syncRatesToPackages = syncRatesToPackages;
     window.setRevMonth = setRevMonth;
     window.setRevTab = setRevTab;
     window.setRevPayView = setRevPayView;
@@ -1267,11 +1220,11 @@ export function createRevenueModule(deps) {
     getTabCostTable: () => tabCostTable,
     getTabCommTable: () => tabCommTable,
     getCentralRates, cnyRate, curVal, shortN, monthLbl, kpi, box,
-    getRevRates, getPkgRates,
+    getRevRates,
     revList, costSum, monthTotals,
     setRevMonth, setRevTab, setRevPayView,
     renderRevenue, revOver, revPay, revPayDetail, revCost,
-    saveRevRates, savePkgRates, syncRatesToPackages,
+    saveRevRates,
     selectCostQuickSource, toggleCostCustomSource, toggleCostGear, saveCostGear,
     toggleCostCommissionMode, useCommissionForSource, saveSourceCommission,
     delCostCapPreset, editCost, cancelEditCost, addCost, delCost, exportCostCsvToTelegram

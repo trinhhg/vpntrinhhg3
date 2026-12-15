@@ -231,9 +231,9 @@
           <div class="grid grid-cols-2 sm:flex items-center gap-2 shrink-0"><button onclick="loadTx(true)" class="bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 px-3 py-2 rounded-xl font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 transition active:scale-95 whitespace-nowrap"><i class="fas fa-sync"></i><span>Tải lại</span></button> <button type="button" onclick="clearAllTransactions()" class="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 px-3 py-2 rounded-xl font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 transition active:scale-95 whitespace-nowrap"><i class="fas fa-trash-alt"></i><span>Làm sạch</span></button></div>
         </div>
         <div class="w-full mb-1">
-          <div class="grid grid-cols-2 bg-slate-200/80 p-1 rounded-xl gap-1 w-full sm:inline-flex sm:w-auto whitespace-nowrap" role="tablist" aria-label="Chế độ đối soát giao dịch"><button type="button" role="tab" onclick="switchTxTab('giamsat')" id="tx-giamsat" class="settings-sub-tab whitespace-nowrap text-center !px-2.5 sm:!px-3.5 py-1.5 text-xs active"><i class="fas fa-list-check mr-1" aria-hidden="true"></i>Đối Soát D1</button> <button type="button" role="tab" onclick="switchTxTab('exception')" id="tx-exception" class="settings-sub-tab whitespace-nowrap text-center !px-2.5 sm:!px-3.5 py-1.5 text-xs"><i class="fas fa-triangle-exclamation mr-1 text-amber-500" aria-hidden="true"></i>Ngoại Lệ <span id="txExceptionBadge" class="hidden ml-1 px-1.5 py-0.2 rounded-full text-[9px] font-black bg-rose-600 text-white">0</span></button></div>
+          <div class="grid grid-cols-2 bg-slate-200/80 p-1 rounded-xl gap-1 w-full sm:inline-flex sm:w-auto whitespace-nowrap" role="tablist" aria-label="Chế độ đối soát giao dịch"><button type="button" role="tab" aria-selected="true" onclick="switchTxTab('giamsat')" id="tx-giamsat" class="settings-sub-tab whitespace-nowrap text-center !px-2.5 sm:!px-3.5 py-1.5 text-xs active"><i class="fas fa-list-check mr-1" aria-hidden="true"></i>Đối Soát D1</button> <button type="button" role="tab" aria-selected="false" onclick="switchTxTab('exception')" id="tx-exception" class="settings-sub-tab whitespace-nowrap text-center !px-2.5 sm:!px-3.5 py-1.5 text-xs"><i class="fas fa-triangle-exclamation mr-1 text-amber-500" aria-hidden="true"></i>Ngoại Lệ <span id="txExceptionBadge" class="hidden ml-1 px-1.5 py-0.2 rounded-full text-[9px] font-black bg-rose-600 text-white">0</span></button></div>
         </div>
-        <div id="txListPanel" class="space-y-3">
+        <div id="txListPanel" class="space-y-3 min-w-0 max-w-full">
           <div id="txTableWrap" class="hidden md:block bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
             <div class="overflow-x-auto">
               <table class="log-table log-table-compact">
@@ -242,9 +242,9 @@
               </table>
             </div>
           </div>
-          <div id="txMobileCards" class="md:hidden space-y-2.5"></div>
+          <div id="txMobileCards" class="md:hidden space-y-2.5 min-w-0 max-w-full"></div>
         </div>
-        <div id="txExceptionWrap" class="hidden space-y-3"></div>
+        <div id="txExceptionWrap" class="hidden space-y-3 min-w-0 max-w-full" hidden></div>
       </div>
       <!-- ===== DOANH THU & BÁO CÁO TÀI CHÍNH (ĐỘC LẬP) ===== -->
       <div id="t-rev" class="hidden w-full min-w-0 space-y-3">
@@ -585,23 +585,6 @@
             </div>
             <div class="flex items-center gap-2 shrink-0"><button onclick="addNewCustomPkg()" class="bg-indigo-50 text-indigo-600 hover:bg-indigo-600 hover:text-white font-bold px-3 py-2 rounded-xl text-xs transition inline-flex items-center gap-1 whitespace-nowrap min-h-[38px]"> <i class="fas fa-plus text-xs"></i><span>Thêm gói</span> </button> <button id="btnSaveAllPkgs" onclick="saveAllPkgs()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow-md transition inline-flex items-center gap-1.5 whitespace-nowrap min-h-[38px]"> <i class="fas fa-save text-xs"></i><span>Lưu gói cước</span> </button></div>
           </div>
-          <!-- Tỷ giá Định giá Gói cước (Chuyển từ Doanh thu sang đúng ngữ cảnh Bán hàng -> Gói cước) -->
-          <details id="pkgRateDetails" class="prism-disclosure bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-sm">
-            <summary class="flex items-center justify-between gap-2 text-xs font-extrabold text-slate-800">
-              <span class="flex items-center gap-2"><i class="fas fa-coins text-indigo-600"></i><span>Tỷ giá quy đổi VND / CNY cho gói cước</span><span id="pkgRateSummaryBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">1 CNY = 3,500đ</span></span>
-              <i class="fas fa-chevron-down prism-disclosure-chevron text-xs text-slate-400 transition-transform duration-200"></i>
-            </summary>
-            <div class="pt-3 mt-2.5 border-t flex flex-col sm:flex-row sm:items-end gap-2.5 text-xs">
-              <div class="flex-1 min-w-0">
-                <label class="block font-bold text-slate-600 mb-1">Tỷ giá định giá gói (VND / 1 CNY):</label>
-                <input type="number" id="pkgRateVndCny" step="10" placeholder="VD: 3500" class="w-full p-2 border border-slate-200 rounded-xl font-mono font-bold text-indigo-700 outline-none text-xs">
-              </div>
-              <div class="flex items-center gap-2 shrink-0 flex-wrap">
-                <button type="button" onclick="savePkgRates()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3 py-2 rounded-xl text-xs shadow-sm transition active:scale-95 whitespace-nowrap"><i class="fas fa-save mr-1"></i>Lưu tỷ giá gói</button>
-                <button type="button" onclick="syncRatesToPackages()" class="bg-indigo-50 text-indigo-700 hover:bg-indigo-600 hover:text-white font-bold px-3 py-2 rounded-xl text-xs transition active:scale-95 whitespace-nowrap"><i class="fas fa-rotate mr-1"></i>Đồng bộ giá CNY</button>
-              </div>
-            </div>
-          </details>
           <div id="pkgCardsList" class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start w-full min-w-0"></div>
         </div>
         <!-- Pane 2: Cấp link Fulfillment -->
@@ -1512,7 +1495,7 @@
           </div>
           <div class="flex gap-2 items-start">
             <div class="flex-1 min-w-0">
-              <label id="mOAmountLbl" class="block font-bold text-[10px] text-slate-600 mb-0.5">Số tiền thu (VND)</label><input id="mOAmount" type="text" inputmode="decimal" class="w-full p-2 text-xs border rounded-xl outline-none bg-slate-50 font-bold">
+              <label id="mOAmountLbl" class="block font-bold text-[10px] text-slate-600 mb-0.5">Số tiền thu</label><input id="mOAmount" type="text" inputmode="decimal" placeholder="VD: 70000" class="w-full p-2 text-xs border rounded-xl outline-none bg-slate-50 font-bold">
               <div id="mOAmountNote" class="hidden text-[10px] text-slate-400 mt-0.5"></div>
             </div>
             <div class="w-24 shrink-0"><label class="block font-bold text-[10px] text-slate-600 mb-0.5">Số tháng</label><input id="mOMonths" type="text" readonly class="w-full p-2 text-xs border rounded-xl outline-none text-center bg-slate-100 text-slate-600 font-bold" placeholder="-"></div>

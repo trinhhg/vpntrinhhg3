@@ -39,6 +39,25 @@ export function createReconcileModule(deps) {
   let txPollT = null;
   let txSince = "";
   let txFails = 0;
+  let txLoading = false;
+  let txLoadedOnce = false;
+  let txInFlight = null;
+
+  function syncTxBadges(list) {
+    const exCnt = arr(list).filter(t => /unmatched|review|mismatch|duplicate/.test(t.status)).length;
+    if ($("txExceptionBadge")) {
+      $("txExceptionBadge").textContent = exCnt;
+      $("txExceptionBadge").classList.toggle("hidden", exCnt === 0);
+    }
+    if ($("transBadge")) {
+      $("transBadge").innerText = exCnt;
+      $("transBadge").classList.toggle("hidden", exCnt === 0);
+    }
+    if ($("transBadgeMobile")) {
+      $("transBadgeMobile").innerText = exCnt;
+      $("transBadgeMobile").classList.toggle("hidden", exCnt === 0);
+    }
+  }
 
   const extractOrder = raw => {
     if (!raw) return null;
@@ -64,66 +83,82 @@ export function createReconcileModule(deps) {
       go("t-rev");
       return;
     }
-    const normTab = t === "exception" ? "exception" : "giamsat";
+    const normTab = (t === "exception" || t === "ngoai_le") ? "exception" : "giamsat";
     setCurTxTab(normTab);
     saveAdminSubTab("t-trans", normTab);
-    document.querySelectorAll("#t-trans .settings-sub-tab").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll("#t-trans .settings-sub-tab").forEach(b => {
+      b.classList.remove("active");
+      b.setAttribute("aria-selected", "false");
+    });
     const btn = $("tx-" + normTab);
-    if (btn) btn.classList.add("active");
+    if (btn) {
+      btn.classList.add("active");
+      btn.setAttribute("aria-selected", "true");
+    }
     const isExc = normTab === "exception";
     const listPanel = $("txListPanel");
-    if (listPanel) listPanel.classList.toggle("hidden", isExc);
-    if ($("txExceptionWrap")) $("txExceptionWrap").classList.toggle("hidden", !isExc);
+    if (listPanel) {
+      listPanel.classList.toggle("hidden", isExc);
+      listPanel.hidden = isExc;
+    }
+    const excWrap = $("txExceptionWrap");
+    if (excWrap) {
+      excWrap.classList.toggle("hidden", !isExc);
+      excWrap.hidden = !isExc;
+    }
     if (isExc) renderExceptionsTab();
     else renderTransactions();
     if (!fromHistory) replaceCurrentAdminNav("t-trans");
   }
 
   async function loadTx(force) {
+    if (txInFlight) return txInFlight;
     clearTimeout(txPollT);
-    try {
-      const txDataNow = getTxData();
-      const first = force || !txDataNow.length;
-      const j = await aj(first ? "/api/admin/tx?status=all&limit=100" : `/api/admin/tx?status=all&limit=100&updated_since=${encodeURIComponent(txSince || "2000-01-01 00:00:00")}`);
-      if (j && j.ok === false) throw new Error(j.error || "D1 trả về lỗi");
-      if (first) {
-        setTxData([]);
-        txSince = "";
-      }
-      mergeTx(arr(j && j.transactions));
-      txFails = 0;
-      setLastTxError("");
-      const updated = getTxData();
-      const exCnt = updated.filter(t => /unmatched|review|mismatch/.test(t.status)).length;
-      if ($("txExceptionBadge")) {
-        $("txExceptionBadge").textContent = exCnt;
-        $("txExceptionBadge").classList.toggle("hidden", exCnt === 0);
-      }
-      if ($("transBadge")) {
-        $("transBadge").innerText = exCnt;
-        $("transBadge").classList.toggle("hidden", exCnt === 0);
-      }
-      if ($("transBadgeMobile")) {
-        $("transBadgeMobile").innerText = exCnt;
-        $("transBadgeMobile").classList.toggle("hidden", exCnt === 0);
-      }
-      if ($("t-trans") && !$("t-trans").classList.contains("hidden")) {
-        if (getCurTxTab() === "exception") renderExceptionsTab();
-        else renderTransactions();
-      }
-    } catch (e) {
-      txFails++;
-      const errMsg = e.message || String(e);
-      setLastTxError(errMsg);
-      if (!getTxData().length && $("t-trans") && !$("t-trans").classList.contains("hidden") && $("transBody")) {
-        $("transBody").innerHTML = `<tr><td colspan="10" class="text-center py-8 text-rose-500 font-bold"><i class="fas fa-exclamation-triangle mr-2"></i> Lỗi kết nối D1 đối soát: ${esc(errMsg)}<br><button onclick="loadTx(true)" class="mt-3 px-3 py-1 bg-rose-50 border border-rose-200 text-rose-700 rounded text-xs hover:bg-rose-100 font-bold"><i class="fas fa-sync-alt mr-1"></i> Thử lại</button></td></tr>`;
-      }
+    txLoading = true;
+    if (!txLoadedOnce && !getTxData().length && $("t-trans") && !$("t-trans").classList.contains("hidden")) {
+      if (getCurTxTab() === "exception") renderExceptionsTab();
+      else renderTransactions();
     }
-    const active = $("t-trans") && !$("t-trans").classList.contains("hidden");
-    txPollT = setTimeout(() => {
-      if (typeof document !== "undefined" && document.hidden) return;
-      loadTx();
-    }, Math.min(30000, (active ? 5000 : 20000) * (1 + txFails)));
+    txInFlight = (async () => {
+      try {
+        const txDataNow = getTxData();
+        const first = force || !txDataNow.length;
+        const j = await aj(first ? "/api/admin/tx?status=all&limit=100" : `/api/admin/tx?status=all&limit=100&updated_since=${encodeURIComponent(txSince || "2000-01-01 00:00:00")}`);
+        if (j && j.ok === false) throw new Error(j.error || "D1 trả về lỗi");
+        if (first) {
+          setTxData([]);
+          txSince = "";
+        }
+        mergeTx(arr(j && j.transactions));
+        txFails = 0;
+        txLoadedOnce = true;
+        txLoading = false;
+        setLastTxError("");
+        syncTxBadges(getTxData());
+        if ($("t-trans") && !$("t-trans").classList.contains("hidden")) {
+          if (getCurTxTab() === "exception") renderExceptionsTab();
+          else renderTransactions();
+        }
+      } catch (e) {
+        txFails++;
+        txLoading = false;
+        const errMsg = e.message || String(e);
+        setLastTxError(errMsg);
+        if (!getTxData().length) {
+          if (getCurTxTab() === "exception") renderExceptionsTab();
+          else renderTransactions();
+        }
+      } finally {
+        txLoading = false;
+        txInFlight = null;
+      }
+      const active = $("t-trans") && !$("t-trans").classList.contains("hidden");
+      txPollT = setTimeout(() => {
+        if (typeof document !== "undefined" && document.hidden) return;
+        loadTx();
+      }, Math.min(30000, (active ? 5000 : 20000) * (1 + txFails)));
+    })();
+    return txInFlight;
   }
 
   async function deleteTx(id) {
@@ -182,9 +217,14 @@ export function createReconcileModule(deps) {
     const lastTxError = getLastTxError();
     if (!txData.length) {
       th.innerHTML = "";
+      if (txLoading && !txLoadedOnce) {
+        tb.innerHTML = '<tr><td colspan="10" class="text-center py-8 text-slate-500 font-bold"><i class="fas fa-spinner fa-spin mr-2 text-indigo-500"></i>Đang tải dữ liệu đối soát D1...</td></tr>';
+        if (mob) mob.innerHTML = '<div class="bg-white border border-slate-200 rounded-2xl p-6 text-center text-slate-500 font-bold text-xs"><i class="fas fa-spinner fa-spin mr-2 text-indigo-500"></i>Đang tải dữ liệu đối soát D1...</div>';
+        return;
+      }
       if (lastTxError) {
-        tb.innerHTML = `<tr><td colspan="10" class="text-center py-8 text-rose-500 font-bold"><i class="fas fa-exclamation-triangle mr-2"></i> Không thể tải giao dịch: ${esc(lastTxError)}<br><button onclick="loadTx(true)" class="mt-3 px-3 py-1 bg-rose-50 border border-rose-200 text-rose-700 rounded text-xs hover:bg-rose-100 font-bold"><i class="fas fa-sync-alt mr-1"></i> Thử lại</button></td></tr>`;
-        if (mob) mob.innerHTML = `<div class="bg-white border border-rose-200 rounded-2xl p-5 text-center text-rose-600 font-bold space-y-2"><div><i class="fas fa-exclamation-triangle mr-1.5"></i>Không thể tải giao dịch: ${esc(lastTxError)}</div><button type="button" onclick="loadTx(true)" class="px-4 py-2 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs font-bold">Thử lại</button></div>`;
+        tb.innerHTML = `<tr><td colspan="10" class="text-center py-8 text-rose-500 font-bold"><i class="fas fa-exclamation-triangle mr-2"></i> Không thể tải giao dịch: ${esc(lastTxError)}<br><button type="button" onclick="loadTx(true)" class="mt-3 px-3 py-1 bg-rose-50 border border-rose-200 text-rose-700 rounded text-xs hover:bg-rose-100 font-bold"><i class="fas fa-sync-alt mr-1"></i> Thử lại</button></td></tr>`;
+        if (mob) mob.innerHTML = `<div class="bg-white border border-rose-200 rounded-2xl p-5 text-center text-rose-600 font-bold text-xs space-y-2"><div><i class="fas fa-exclamation-triangle mr-1.5"></i>Không thể tải giao dịch: ${esc(lastTxError)}</div><button type="button" onclick="loadTx(true)" class="px-4 py-2 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs font-bold"><i class="fas fa-sync-alt mr-1"></i>Thử lại</button></div>`;
       } else {
         tb.innerHTML = '<tr><td colspan="10" class="text-center py-8 text-slate-500 font-bold">Không có giao dịch nào</td></tr>';
         if (mob) mob.innerHTML = '<div class="bg-white border border-slate-200 rounded-2xl p-6 text-center text-slate-500 font-bold text-xs">Không có giao dịch nào</div>';
@@ -278,11 +318,17 @@ export function createReconcileModule(deps) {
     const wrap = $("txExceptionWrap");
     if (!wrap) return;
     const txData = getTxData();
+    const lastTxError = getLastTxError();
     const exceptions = txData.filter(t => /unmatched|review|mismatch|duplicate/.test(t.status));
-    const badge = $("txExceptionBadge");
-    if (badge) {
-      badge.textContent = exceptions.length;
-      badge.classList.toggle("hidden", !exceptions.length);
+    syncTxBadges(txData);
+
+    if (!txData.length && txLoading && !txLoadedOnce) {
+      wrap.innerHTML = `<div class="bg-white border border-slate-200 rounded-2xl p-6 text-center text-slate-500 font-bold text-xs"><i class="fas fa-spinner fa-spin mr-2 text-indigo-500"></i>Đang tải dữ liệu ngoại lệ D1...</div>`;
+      return;
+    }
+    if (!txData.length && lastTxError) {
+      wrap.innerHTML = `<div class="bg-white border border-rose-200 rounded-2xl p-6 text-center text-rose-600 font-bold text-xs space-y-2"><div><i class="fas fa-exclamation-triangle mr-1.5"></i>Không thể tải giao dịch ngoại lệ: ${esc(lastTxError)}</div><button type="button" onclick="loadTx(true)" class="px-4 py-2 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs font-bold"><i class="fas fa-sync-alt mr-1"></i>Thử lại</button></div>`;
+      return;
     }
 
     if (!exceptions.length) {
@@ -298,7 +344,7 @@ export function createReconcileModule(deps) {
     const pendingOrders = getOrdersDb().filter(o => normSt(o.status) === "pending");
 
     wrap.innerHTML = `
-      <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex items-center justify-between flex-wrap gap-2">
+      <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex items-center justify-between flex-wrap gap-2 min-w-0 max-w-full">
         <div class="flex items-center gap-2 min-w-0">
           <i class="fas fa-triangle-exclamation text-amber-600 text-base shrink-0"></i>
           <div class="min-w-0">
@@ -306,10 +352,10 @@ export function createReconcileModule(deps) {
             <div class="text-[11px] text-amber-700">Chọn đơn đang chờ tương ứng bên dưới để ghép và kích hoạt tự động.</div>
           </div>
         </div>
-        <button onclick="loadTx(true)" class="bg-white text-amber-800 border border-amber-300 font-bold px-3 py-1.5 rounded-xl text-xs shadow-sm hover:bg-amber-100 transition shrink-0"><i class="fas fa-sync-alt mr-1"></i>Quét lại</button>
+        <button type="button" onclick="loadTx(true)" class="bg-white text-amber-800 border border-amber-300 font-bold px-3 py-1.5 rounded-xl text-xs shadow-sm hover:bg-amber-100 transition shrink-0"><i class="fas fa-sync-alt mr-1"></i>Quét lại</button>
       </div>
 
-      <div class="grid grid-cols-1 gap-3">
+      <div class="grid grid-cols-1 gap-3 min-w-0 max-w-full">
         ${exceptions.map(tx => {
           const amt = Number(tx.amount);
           const time = tx.created_at ? fmtBank(parseAny(tx.created_at)) : "—";
@@ -319,30 +365,30 @@ export function createReconcileModule(deps) {
           if (tx.status === "duplicate_payment") statusBadge = '<span class="bg-slate-200 text-slate-700 px-2 py-0.5 rounded text-[10px] font-black uppercase">TRÙNG THÔNG BÁO</span>';
 
           return `
-            <div class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm space-y-2.5">
+            <div class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm space-y-2.5 min-w-0 max-w-full overflow-hidden">
               <div class="flex items-center justify-between flex-wrap gap-2 border-b border-slate-100 pb-2">
-                <div class="flex items-center gap-1.5">
+                <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
                   <span class="font-black text-xs text-slate-500">#${tx.id}</span>
                   <span class="font-bold text-xs text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-lg">${esc(tx.payment_method || "Ngân hàng")}</span>
                   ${statusBadge}
                 </div>
                 <div class="text-[11px] text-slate-400 font-medium"><i class="fas fa-clock mr-1"></i>${time}</div>
               </div>
-              <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
-                <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs min-w-0">
+                <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-100 min-w-0">
                   <div class="text-[10px] font-bold text-slate-400 uppercase">Số tiền nhận được</div>
                   <div class="text-base font-black text-emerald-600 mt-0.5">${fmtVnd(amt)} đ</div>
-                  ${tx.review_note ? `<div class="text-[10px] text-rose-500 font-bold mt-1">${esc(fixMojibake(tx.review_note))}</div>` : ""}
+                  ${tx.review_note ? `<div class="text-[10px] text-rose-500 font-bold mt-1 break-words">${esc(fixMojibake(tx.review_note))}</div>` : ""}
                 </div>
-                <div class="md:col-span-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+                <div class="md:col-span-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100 min-w-0">
                   <div class="text-[10px] font-bold text-slate-400 uppercase">Nội dung SMS / Biến động số dư</div>
                   <div class="font-mono text-slate-800 text-[11px] mt-0.5 break-all font-medium">${esc(tx.content || tx.notification || "Không có nội dung")}</div>
                 </div>
               </div>
-              <div class="bg-indigo-50/50 border border-indigo-100 rounded-xl p-2.5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
-                <div class="flex-1 flex items-center gap-2 min-w-0">
+              <div class="bg-indigo-50/50 border border-indigo-100 rounded-xl p-2.5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 min-w-0 max-w-full">
+                <div class="flex-1 flex items-center gap-2 min-w-0 max-w-full">
                   <span class="text-xs font-bold text-indigo-900 shrink-0">Ghép vào:</span>
-                  <select id="selExcOrder_${tx.id}" class="w-full p-2 border border-indigo-200 rounded-lg text-xs bg-white font-bold outline-none focus:border-indigo-500">
+                  <select id="selExcOrder_${tx.id}" class="flex-1 min-w-0 max-w-full w-full truncate p-2 border border-indigo-200 rounded-lg text-xs bg-white font-bold outline-none focus:border-indigo-500">
                     <option value="">-- Chọn đơn chờ (${pendingOrders.length} đơn) --</option>
                     ${pendingOrders.map(o => {
                       const po = pkgOf(o);

@@ -2280,9 +2280,6 @@ html[data-prism-app="admin"] #tabBar {
 .prism-disclosure:not([open]) > summary {
   margin-bottom: 0;
 }
-.space-y-2 > .prism-disclosure:not([open]),
-.space-y-2\.5 > .prism-disclosure:not([open]),
-.space-y-3 > .prism-disclosure:not([open]),
 .space-y-2 > :empty,
 .space-y-2\.5 > :empty,
 .space-y-3 > :empty {

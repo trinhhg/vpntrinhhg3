@@ -437,13 +437,13 @@ describe('Admin Upgrade 2026: Link Sub Smart Sync, Kho Thật Export, Prism UI &
     expect(adminHtml).toContain('id="prodActionLog" class="text-[11px] text-emerald-900 font-medium italic break-words empty:hidden"');
     expect(adminHtml).toContain('id="testActionLog" class="text-[11px] text-amber-900 font-medium italic break-words empty:hidden"');
 
-    // 4. Dọn trùng lặp: không còn #t-func, GC về advancedMaintDetails, pkgRateVndCny về Bán hàng -> Gói cước, bỏ renderCmsTabBtns
+    // 4. Dọn trùng lặp: không còn #t-func, GC về advancedMaintDetails, bỏ pkgRateDetails/syncRatesToPackages, bỏ renderCmsTabBtns
     expect(adminHtml).not.toContain('id="t-func"');
-    expect(adminHtml).toContain('id="pkgRateDetails"');
-    const revPayBlock = revenueJsSrc.slice(revenueJsSrc.indexOf('function revPay('), revenueJsSrc.indexOf('function revPayDetail('));
-    expect(revPayBlock).not.toContain('pkgRateVndCny');
-    const runGcBlock = adminJsSrc.slice(adminJsSrc.indexOf('async function runGC('), adminJsSrc.indexOf('async function rebuildAllMAP('));
-    expect(runGcBlock).not.toContain('rebuildAllMAP');
+    expect(adminHtml).not.toContain('id="pkgRateDetails"');
+    expect(adminHtml).not.toContain('id="pkgRateVndCny"');
+    expect(revenueJsSrc).not.toContain('syncRatesToPackages');
+    expect(revenueJsSrc).not.toContain('savePkgRates');
+    expect(adminJsSrc).not.toContain('syncRatesToPackages');
     expect(cmsGuidesJsSrc).not.toContain('function renderCmsTabBtns');
     expect(cmsGuidesJsSrc).not.toContain('function renderArtList');
 
@@ -543,5 +543,75 @@ describe('Admin Upgrade 2026: Link Sub Smart Sync, Kho Thật Export, Prism UI &
     expect(adminHtml).toContain('id="ftCopyright"');
     expect(customerJsSrc).toContain('footerSupportBtns');
     expect(customerJsSrc).toContain('footerBottomNote');
+  });
+
+  it('13. Round 7 Bugfixes: Link Sub mobile gap, Đối soát dedupe/isolation, #mOAmount auto-fill & Index QR cache/form', async () => {
+    const adminHtml = readSrc('admin.html');
+    const adminCss = readSrc('src/admin.css');
+    const reconcileSrc = readSrc('src/admin/reconcile.js');
+    const customerJsSrc = readSrc('src/customer.js');
+    const pagesWorkerSrc = readSrc('public/_worker.js');
+
+    // 1. Link Sub: bỏ rule .space-y-* > .prism-disclosure:not([open]) { margin-top: 0 }
+    expect(adminCss).not.toContain('.space-y-3 > .prism-disclosure:not([open])');
+
+    // 2. Đối soát: dedupe txInFlight, loading/error trên mobile & switchTxTab ép cả .hidden property
+    expect(reconcileSrc).toContain('txInFlight');
+    expect(reconcileSrc).toContain('listPanel.hidden = isExc');
+    expect(reconcileSrc).toContain('excWrap.hidden = !isExc');
+    expect(reconcileSrc).toContain('min-w-0 max-w-full w-full truncate');
+
+    // 3. #mOrd: nhãn "Số tiền thu" và auto-fill theo Gói + PTTT cả Tạo mới & Sửa đơn
+    setupDomFromFile('admin.html');
+    expect(document.getElementById('mOAmountLbl').textContent.trim()).toBe('Số tiền thu');
+    await import('../src/admin.js');
+    // Tạo mới đơn với gói t1 (70,000VND / ¥18)
+    window.openOrdModal();
+    const pkgSel = document.getElementById('mOPkg');
+    pkgSel.innerHTML = '<option value="t1_500">Gói 1 tháng – 70,000VND/¥18 (500GB)</option>';
+    pkgSel.value = 't1_500';
+    document.getElementById('mODays').value = '30';
+    document.getElementById('mOMethod').value = 'Ngân hàng VN';
+    window.onMethodChange();
+    expect(document.getElementById('mOAmount').value).toBe('70000');
+    expect(document.getElementById('mOAmountLbl').textContent.trim()).toBe('Số tiền thu');
+
+    document.getElementById('mOMethod').value = 'Alipay';
+    window.onMethodChange();
+    expect(document.getElementById('mOAmount').value).toBe('18');
+    expect(document.getElementById('mOAmountLbl').textContent.trim()).toBe('Số tiền thu');
+
+    document.getElementById('mOMethod').value = 'Weixin';
+    window.onMethodChange();
+    expect(document.getElementById('mOAmount').value).toBe('18');
+
+    // Sửa đơn đang có: giữ nguyên giá cũ khi vừa mở, đổi PTTT thì tự fill đúng VND <-> CNY
+    window.ordersDb.push({
+      id: 'DHEDITTEST01',
+      email: 'test@example.com',
+      status: 'success',
+      method: 'Ngân hàng VN',
+      pkg: 'Gói 1 tháng – 70,000VND/¥18 (500GB)',
+      totalVnd: 75000,
+      days: 30,
+      createdTs: Date.now()
+    });
+    window.openOrdModal('DHEDITTEST01');
+    expect(document.getElementById('mOAmount').value).toBe('75000');
+    document.getElementById('mOMethod').value = 'Alipay';
+    window.onMethodChange();
+    expect(document.getElementById('mOAmount').value).toBe('18');
+    document.getElementById('mOMethod').value = 'Ngân hàng VN';
+    window.onMethodChange();
+    expect(document.getElementById('mOAmount').value).toBe('70000');
+
+    // 4. Checkout QR: preload, cache & khung cố định chống mất form
+    expect(customerJsSrc).toContain('bankQrCache');
+    expect(customerJsSrc).toContain('preloadStaticPaymentQrs');
+    expect(customerJsSrc).toContain('w-[184px] h-[184px]');
+    expect(customerJsSrc).toContain('w-[192px] h-[272px]');
+    expect(customerJsSrc).toContain('nextNote !== prevNote');
+    expect(pagesWorkerSrc).toContain('"Cache-Control": "public, max-age=3600"');
+    expect(pagesWorkerSrc).toContain('${WORKER_API_ORIGIN}/api/packages');
   });
 });

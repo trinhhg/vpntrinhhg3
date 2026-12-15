@@ -1,8 +1,11 @@
+const WORKER_API_ORIGIN = "https://vpntrinhhg3worker.lucastanora.workers.dev";
+const CANONICAL_ORIGIN = "https://vpntrinhhg3.pages.dev";
+
 const SITE_MARKDOWN = `# VPN Trinh Hg — Dịch Vụ VPN Tốc Độ Cao & Đa Nền Tảng
 
-Website chính thức: https://vpntrinhhg3.pages.dev/
-Tài liệu hướng dẫn (AI-friendly): https://vpntrinhhg3.pages.dev/llms.txt
-Sitemap: https://vpntrinhhg3.pages.dev/sitemap.xml
+Website chính thức: ${CANONICAL_ORIGIN}/
+Tài liệu hướng dẫn (AI-friendly): ${CANONICAL_ORIGIN}/llms.txt
+Sitemap: ${CANONICAL_ORIGIN}/sitemap.xml
 
 ## Giới thiệu
 VPN Trinh Hg cung cấp hạ tầng VPN tối ưu hóa cho mạng di động 4G/5G và Wi-Fi tại Việt Nam, Trung Quốc và quốc tế. Tối ưu đường truyền xem TikTok, Facebook, YouTube và lướt web tốc độ cao. Hỗ trợ đa nền tảng: iOS, Android, Windows, macOS qua Shadowrocket, Clash, v2rayN.
@@ -20,9 +23,6 @@ VPN Trinh Hg cung cấp hạ tầng VPN tối ưu hóa cho mạng di động 4G/
 - Telegram: @hoaian57
 - Facebook: https://www.facebook.com/trinh.hg.57
 `;
-
-const WORKER_API_ORIGIN = "https://vpntrinhhg3worker.lucastanora.workers.dev";
-const CANONICAL_ORIGIN = "https://vpntrinhhg3.pages.dev";
 
 function escHtml(s) {
   return String(s || "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[m]));
@@ -449,8 +449,7 @@ export default {
             headers: {
               "Content-Type": contentType,
               "Access-Control-Allow-Origin": "*",
-              "Cache-Control": "private, no-cache, no-store, must-revalidate",
-              "Pragma": "no-cache"
+              "Cache-Control": "public, max-age=3600"
             }
           });
         } catch (err) {
@@ -534,7 +533,7 @@ export default {
 
       if (!isKnownRoute) {
         if (request.headers.get("Accept")?.includes("text/markdown")) {
-          const notFoundMd = `# 404 - Tài nguyên không tồn tại / Resource Not Found\n\nĐường dẫn \`${url.pathname}\` không tồn tại trên hệ thống VPNTrinhHg.\n\n- Trang chủ: https://vpntrinhhg3.pages.dev/\n- Tài liệu AI: https://vpntrinhhg3.pages.dev/llms.txt\n- Sơ đồ website: https://vpntrinhhg3.pages.dev/sitemap.xml\n`;
+          const notFoundMd = `# 404 - Tài nguyên không tồn tại / Resource Not Found\n\nĐường dẫn \`${url.pathname}\` không tồn tại trên hệ thống VPNTrinhHg.\n\n- Trang chủ: ${CANONICAL_ORIGIN}/\n- Tài liệu AI: ${CANONICAL_ORIGIN}/llms.txt\n- Sơ đồ website: ${CANONICAL_ORIGIN}/sitemap.xml\n`;
           return new Response(notFoundMd, {
             status: 404,
             headers: { "Content-Type": "text/markdown; charset=utf-8", "Vary": "Accept" }
@@ -558,8 +557,11 @@ export default {
 
       // Nếu là Link Sub hoặc API -> Chuyển hướng ngầm sang Worker API
       if (url.pathname.match(/^\/v[1-8]/) || url.pathname.startsWith("/api") || url.pathname.startsWith("/qr")) {
+        const workerOriginUrl = new URL(WORKER_API_ORIGIN);
         const workerUrl = new URL(request.url);
-        workerUrl.hostname = "vpntrinhhg3worker.lucastanora.workers.dev";
+        workerUrl.protocol = workerOriginUrl.protocol;
+        workerUrl.hostname = workerOriginUrl.hostname;
+        workerUrl.port = workerOriginUrl.port;
         const init = { method: request.method, headers: request.headers };
         if (request.method !== "GET" && request.method !== "HEAD") {
           init.body = request.body;
@@ -567,7 +569,7 @@ export default {
 
         // Tăng cường cho /api/public/config để tự động đồng bộ Flash Sale & Coupon từ Kho Packages
         if (url.pathname === "/api/public/config" && request.method === "GET") {
-          const [cfgRes, pkgRes] = await Promise.all([fetch(new Request(workerUrl.toString(), init)), fetch(new Request("https://vpntrinhhg3worker.lucastanora.workers.dev/api/packages", { headers: request.headers, cache: "no-store" })).catch(() => null)]);
+          const [cfgRes, pkgRes] = await Promise.all([fetch(new Request(workerUrl.toString(), init)), fetch(new Request(`${WORKER_API_ORIGIN}/api/packages`, { headers: request.headers, cache: "no-store" })).catch(() => null)]);
           if (cfgRes && cfgRes.ok) {
             try {
               const cfgData = await cfgRes.json();

@@ -2625,17 +2625,19 @@ function selectPayMethod(method) {
     ab.classList.remove('border-slate-200', 'text-slate-600');
     ab.classList.add('active', 'border-indigo-500', 'bg-indigo-50', 'text-indigo-700');
   }
+  preloadStaticPaymentQrs();
   if (currentPackage) {
     const raw = pkgs.find(p => p.id === currentPackage.id) || currentPackage;
     renderCheckoutPackageSummary(raw, currentPackage);
   }
+  const prevNote = currentPaymentNote;
   calculateTotal();
   const targetAmt = method === 'bank'
     ? Math.round(Number(currentTotalVnd) || 0)
     : (Math.round(Number(currentTotalVnd) || 0) >= 1000 ? Math.round(Number(currentTotalVnd) || 0) : Math.max(1000, Math.round(Number(currentTotalCny || 0) * 1000)));
   if ((currentOrderId || (isUpgradeMode && upgradeConfirmed)) && (!currentPaymentNote || Number(currentPaymentNoteAmount) !== targetAmt)) {
-    ensureBankPaymentNote().then(() => {
-      renderPaymentBox();
+    ensureBankPaymentNote().then((nextNote) => {
+      if (nextNote && nextNote !== prevNote) renderPaymentBox();
     });
   }
 }
@@ -3482,8 +3484,101 @@ function closePwaInstallGuideModal(fromPop) {
   if (!fromPop && history.state && history.state.modal === 'pwa_guide') history.back();
 }
 
-// ==================== PAYMENT RECEIPT CARD CACHE ====================
+// ==================== PAYMENT RECEIPT CARD & QR CACHE ====================
 let paymentCardCache = { key: '', blobUrl: '', generatingPromise: null };
+const bankQrCache = new Map();
+const bankQrPending = new Map();
+const staticQrPreloaded = {};
+let staticQrPreloadStarted = false;
+
+function isLocalDevOrigin() {
+  return typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1)$/i.test(location.hostname || '');
+}
+
+function preloadStaticPaymentQrs() {
+  if (typeof window === 'undefined' || staticQrPreloadStarted) return;
+  staticQrPreloadStarted = true;
+  ['alipay', 'weixin'].forEach((m) => {
+    const fileName = m === 'alipay' ? 'alipay.jpg' : 'weixin.jpg';
+    const localUrl = `/assets/qr/${fileName}`;
+    const pinUrl = m === 'alipay'
+      ? 'https://i.pinimg.com/736x/44/57/9d/44579dfb5241614ddc897a21ce34e233.jpg'
+      : 'https://i.pinimg.com/736x/28/b2/95/28b29577c6229ec943e8e13afe241db3.jpg';
+    const candidates = isLocalDevOrigin()
+      ? [localUrl, `https://vpntrinhhg3.pages.dev/assets/qr/${fileName}`, pinUrl]
+      : [localUrl, pinUrl];
+    let idx = 0;
+    const probe = () => {
+      if (idx >= candidates.length) return;
+      const candidate = candidates[idx++];
+      const img = new Image();
+      img.onload = () => {
+        if (img.naturalWidth > 0) staticQrPreloaded[m] = candidate;
+        else probe();
+      };
+      img.onerror = () => probe();
+      img.src = candidate;
+    };
+    probe();
+  });
+}
+
+function getBankQrCacheKey(amount, memo) {
+  return `${Math.round(Number(amount) || 0)}|${String(memo || BANK_NEUTRAL_FALLBACK_NOTE).trim()}`;
+}
+
+async function fetchImageAsBlobUrl(url) {
+  const res = await fetch(url, { mode: 'cors', cache: 'force-cache' });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const ct = (res.headers.get('content-type') || '').toLowerCase();
+  if (!ct.startsWith('image/')) throw new Error('Invalid QR image content-type');
+  const blob = await res.blob();
+  if (!blob || !blob.size) throw new Error('Empty QR image blob');
+  return URL.createObjectURL(blob);
+}
+
+function resolveBankVietQrUrl(amount, memo) {
+  const amt = Math.round(Number(amount) || 0);
+  const cleanMemo = String(memo || BANK_NEUTRAL_FALLBACK_NOTE).trim();
+  const key = getBankQrCacheKey(amt, cleanMemo);
+  if (bankQrCache.has(key)) return Promise.resolve(bankQrCache.get(key));
+  if (bankQrPending.has(key)) return bankQrPending.get(key);
+
+  const sameOriginQr = `/api/vietqr-image?amount=${amt}&addInfo=${encodeURIComponent(cleanMemo)}`;
+  const prodProxyQr = `https://vpntrinhhg3.pages.dev/api/vietqr-image?amount=${amt}&addInfo=${encodeURIComponent(cleanMemo)}`;
+  const directFallbackQr = `https://img.vietqr.io/image/mbbank-0917678211-compact.png?amount=${amt}&addInfo=${encodeURIComponent(cleanMemo)}&accountName=${encodeURIComponent('TRINH THI XUAN HUONG')}`;
+  const urls = isLocalDevOrigin()
+    ? [prodProxyQr, directFallbackQr]
+    : [sameOriginQr, directFallbackQr];
+
+  const promise = (async () => {
+    for (const url of urls) {
+      try {
+        const blobUrl = await fetchImageAsBlobUrl(url);
+        bankQrCache.set(key, blobUrl);
+        return blobUrl;
+      } catch (_) {}
+    }
+    try {
+      const emv = buildVietQrEmvPayload(amt, cleanMemo);
+      const dataUrl = await QRCodeLib.toDataURL(emv, {
+        width: 420,
+        margin: 2,
+        color: { dark: '#0f172a', light: '#ffffff' }
+      });
+      if (dataUrl) {
+        bankQrCache.set(key, dataUrl);
+        return dataUrl;
+      }
+    } catch (_) {}
+    return '';
+  })().finally(() => {
+    bankQrPending.delete(key);
+  });
+
+  bankQrPending.set(key, promise);
+  return promise;
+}
 
 function buildVietQrEmvPayload(amount, addInfo) {
   const tlv = (id, val) => {
@@ -3812,36 +3907,84 @@ function renderPaymentBox() {
   };
 
   const transferMemo = currentPaymentNote || BANK_NEUTRAL_FALLBACK_NOTE;
+  preloadStaticPaymentQrs();
+  const hideQrSpinner = (imgEl) => {
+    if (!imgEl) return;
+    imgEl.classList.remove('opacity-0');
+    imgEl.classList.add('opacity-100');
+    const wrap = imgEl.parentElement;
+    const sp = wrap ? wrap.querySelector('.qr-loading-spinner') : null;
+    if (sp) sp.classList.add('hidden');
+  };
+
   if (m === 'bank') {
+    const bankKey = getBankQrCacheKey(currentTotalVnd, transferMemo);
+    const cachedQrUrl = bankQrCache.get(bankKey) || '';
     const sameOriginQr = `/api/vietqr-image?amount=${currentTotalVnd}&addInfo=${encodeURIComponent(transferMemo)}`;
-    const prodProxyQr = `https://vpntrinhhg3.pages.dev/api/vietqr-image?amount=${currentTotalVnd}&addInfo=${encodeURIComponent(transferMemo)}`;
     const directFallbackQr = `https://img.vietqr.io/image/mbbank-0917678211-compact.png?amount=${currentTotalVnd}&addInfo=${encodeURIComponent(transferMemo)}&accountName=${encodeURIComponent('TRINH THI XUAN HUONG')}`;
-    col.innerHTML = `${dlBtnHtml}<div class="text-center w-full flex flex-col flex-1 h-full"><div id="paymentExportArea" class="w-full"><div class="vietqr-frame bg-indigo-50 p-2 rounded-2xl inline-block mb-4 border border-indigo-100 shadow-sm"><img id="paymentQrImg" alt="VietQR MBBank" src="${sameOriginQr}" crossorigin="anonymous" class="w-40 h-40 md:w-52 md:h-52 rounded-xl mx-auto object-contain bg-white mix-blend-multiply dark:mix-blend-normal"></div><div class="text-left text-xs space-y-2 mb-4 w-full">${orderIdRowHtml}<div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('bank_owner', lang))}</span><strong class="dark:text-white">TRINH THI XUAN HUONG</strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('bank_name', lang))}</span><strong class="dark:text-white">MB BANK</strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('bank_num', lang))}</span><strong class="text-indigo-600 dark:text-indigo-300 cursor-pointer" onclick="copyText('0917678211')">0917678211 <i class="far fa-copy ml-1"></i></strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('copy_amount', lang))}</span><strong class="text-red-500 dark:text-red-400 font-black text-base">${fp}</strong></div></div>${memo('text-2xl md:text-3xl', '', transferMemo, 'pay_bank_click_copy')}</div>${decisionBadgeHtml}${paidBtnHtml}</div>`;
-    attachPaymentQrFallback(col.querySelector('#paymentQrImg'), {
-      method: 'bank',
-      amount: currentTotalVnd,
-      memo: transferMemo,
-      fallbacks: [
-        directFallbackQr,
-        { url: directFallbackQr, noCors: true },
-        prodProxyQr
-      ]
-    });
+    const prodProxyQr = `https://vpntrinhhg3.pages.dev/api/vietqr-image?amount=${currentTotalVnd}&addInfo=${encodeURIComponent(transferMemo)}`;
+    col.innerHTML = `${dlBtnHtml}<div class="text-center w-full flex flex-col flex-1 h-full"><div id="paymentExportArea" class="w-full"><div class="vietqr-frame bg-indigo-50 p-2 rounded-2xl inline-flex items-center justify-center relative overflow-hidden mb-4 border border-indigo-100 shadow-sm w-[184px] h-[184px] md:w-[224px] md:h-[224px]">${cachedQrUrl ? '' : '<div class="qr-loading-spinner absolute inset-0 flex items-center justify-center text-indigo-500 text-xs font-bold"><i class="fas fa-spinner fa-spin text-xl"></i></div>'}<img id="paymentQrImg" alt="VietQR MBBank" width="208" height="208" crossorigin="anonymous" ${cachedQrUrl ? `src="${cachedQrUrl}"` : ''} class="w-40 h-40 md:w-52 md:h-52 rounded-xl object-contain bg-white mix-blend-multiply dark:mix-blend-normal transition-opacity duration-150 ${cachedQrUrl ? 'opacity-100' : 'opacity-0'}"></div><div class="text-left text-xs space-y-2 mb-4 w-full">${orderIdRowHtml}<div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('bank_owner', lang))}</span><strong class="dark:text-white">TRINH THI XUAN HUONG</strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('bank_name', lang))}</span><strong class="dark:text-white">MB BANK</strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('bank_num', lang))}</span><strong class="text-indigo-600 dark:text-indigo-300 cursor-pointer" onclick="copyText('0917678211')">0917678211 <i class="far fa-copy ml-1"></i></strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('copy_amount', lang))}</span><strong class="text-red-500 dark:text-red-400 font-black text-base">${fp}</strong></div></div>${memo('text-2xl md:text-3xl', '', transferMemo, 'pay_bank_click_copy')}</div>${decisionBadgeHtml}${paidBtnHtml}</div>`;
+    const imgEl = col.querySelector('#paymentQrImg');
+    if (imgEl) {
+      imgEl.dataset.qrKey = bankKey;
+      if (cachedQrUrl) {
+        if (imgEl.complete && imgEl.naturalWidth > 0) hideQrSpinner(imgEl);
+        else imgEl.onload = () => hideQrSpinner(imgEl);
+      } else {
+        resolveBankVietQrUrl(currentTotalVnd, transferMemo).then((resolvedUrl) => {
+          if (!imgEl.isConnected || imgEl.dataset.qrKey !== bankKey) return;
+          if (resolvedUrl) {
+            imgEl.onload = () => hideQrSpinner(imgEl);
+            imgEl.onerror = () => {
+              attachPaymentQrFallback(imgEl, {
+                method: 'bank',
+                amount: currentTotalVnd,
+                memo: transferMemo,
+                fallbacks: isLocalDevOrigin()
+                  ? [directFallbackQr, { url: directFallbackQr, noCors: true }, prodProxyQr]
+                  : [sameOriginQr, directFallbackQr, { url: directFallbackQr, noCors: true }]
+              });
+            };
+            imgEl.src = resolvedUrl;
+            if (imgEl.complete && imgEl.naturalWidth > 0) hideQrSpinner(imgEl);
+          } else {
+            imgEl.removeAttribute('crossorigin');
+            imgEl.onload = () => hideQrSpinner(imgEl);
+            attachPaymentQrFallback(imgEl, {
+              method: 'bank',
+              amount: currentTotalVnd,
+              memo: transferMemo,
+              fallbacks: [directFallbackQr, { url: directFallbackQr, noCors: true }]
+            });
+            imgEl.src = isLocalDevOrigin() ? directFallbackQr : sameOriginQr;
+          }
+        });
+      }
+    }
   } else {
     const ali = m === 'alipay';
     const fileName = ali ? 'alipay.jpg' : 'weixin.jpg';
-    const staticQrSrc = `/assets/qr/${fileName}`;
-    const prodStaticQr = `https://vpntrinhhg3.pages.dev/assets/qr/${fileName}`;
+    const staticQrSrc = staticQrPreloaded[m] || `/assets/qr/${fileName}`;
+    const devFallbackQr = `https://vpntrinhhg3.pages.dev/assets/qr/${fileName}`;
     const pinFallbackQr = ali
       ? 'https://i.pinimg.com/736x/44/57/9d/44579dfb5241614ddc897a21ce34e233.jpg'
       : 'https://i.pinimg.com/736x/28/b2/95/28b29577c6229ec943e8e13afe241db3.jpg';
-    col.innerHTML = `${dlBtnHtml}<div class="text-center w-full flex flex-col flex-1 h-full"><div id="paymentExportArea" class="w-full"><div class="bg-white p-2 rounded-xl inline-flex items-center justify-center mb-4 border border-slate-200 dark:border-indigo-500/40 shadow-sm min-w-[176px] min-h-[180px]"><img id="paymentQrImg" alt="${ali ? 'Alipay QR' : 'WeChat Pay QR'}" src="${staticQrSrc}" class="w-44 md:w-52 max-w-full h-auto mx-auto rounded-lg object-contain"></div><div class="text-left text-xs space-y-2 mb-4 w-full">${orderIdRowHtml}<div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('bank_owner', lang))}</span><strong class="dark:text-white">TRINH THI XUAN HUONG</strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('copy_amount', lang))}</span><strong class="text-red-500 dark:text-red-400 font-black text-base">${fp}</strong></div></div>${memo('text-2xl md:text-3xl', '', transferMemo, 'pay_bank_click_copy')}</div>${decisionBadgeHtml}${paidBtnHtml}</div>`;
-    attachPaymentQrFallback(col.querySelector('#paymentQrImg'), {
-      method: m,
-      amount: currentTotalCny,
-      memo: transferMemo,
-      fallbacks: [prodStaticQr, { url: pinFallbackQr, noCors: true }]
-    });
+    const alreadyReady = !!staticQrPreloaded[m];
+    col.innerHTML = `${dlBtnHtml}<div class="text-center w-full flex flex-col flex-1 h-full"><div id="paymentExportArea" class="w-full"><div class="bg-white p-2 rounded-2xl inline-flex items-center justify-center relative overflow-hidden mb-4 border border-slate-200 dark:border-indigo-500/40 shadow-sm w-[192px] h-[272px] md:w-[224px] md:h-[316px]">${alreadyReady ? '' : '<div class="qr-loading-spinner absolute inset-0 flex items-center justify-center text-indigo-500 text-xs font-bold"><i class="fas fa-spinner fa-spin text-xl"></i></div>'}<img id="paymentQrImg" alt="${ali ? 'Alipay QR' : 'WeChat Pay QR'}" width="208" height="300" src="${staticQrSrc}" class="w-full h-full rounded-xl object-contain transition-opacity duration-150 ${alreadyReady ? 'opacity-100' : 'opacity-0'}"></div><div class="text-left text-xs space-y-2 mb-4 w-full">${orderIdRowHtml}<div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('bank_owner', lang))}</span><strong class="dark:text-white">TRINH THI XUAN HUONG</strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('copy_amount', lang))}</span><strong class="text-red-500 dark:text-red-400 font-black text-base">${fp}</strong></div></div>${memo('text-2xl md:text-3xl', '', transferMemo, 'pay_bank_click_copy')}</div>${decisionBadgeHtml}${paidBtnHtml}</div>`;
+    const imgEl = col.querySelector('#paymentQrImg');
+    if (imgEl) {
+      imgEl.onload = () => hideQrSpinner(imgEl);
+      if (imgEl.complete && imgEl.naturalWidth > 0) hideQrSpinner(imgEl);
+      const staticFallbacks = isLocalDevOrigin()
+        ? [devFallbackQr, { url: pinFallbackQr, noCors: true }]
+        : [{ url: pinFallbackQr, noCors: true }];
+      attachPaymentQrFallback(imgEl, {
+        method: m,
+        amount: currentTotalCny,
+        memo: transferMemo,
+        fallbacks: staticFallbacks
+      });
+    }
   }
 
   invalidatePaymentCardCache();
