@@ -285,7 +285,8 @@ export async function allocatePaymentNote(db, amount, options = {}) {
   } catch {}
 
   const usedSet = new Set(lockedRows.map((r) => normalizeText(r.payment_note)).filter(Boolean));
-  let chosen = NEUTRAL_PAYMENT_NOTES.find((phrase) => !usedSet.has(normalizeText(phrase)));
+  const available = NEUTRAL_PAYMENT_NOTES.filter((phrase) => !usedSet.has(normalizeText(phrase)));
+  let chosen = available[0];
 
   if (!chosen) {
     const earliestByNote = new Map();
@@ -304,10 +305,34 @@ export async function allocatePaymentNote(db, amount, options = {}) {
 
   if (persistLock) {
     try {
-      await D.prepare(
+      const upsertLock = (noteVal) => D.prepare(
         `INSERT INTO payment_note_locks (order_id, amount, payment_note, is_upgrade, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ${NOW})
          ON CONFLICT(order_id) DO UPDATE SET amount = excluded.amount, payment_note = excluded.payment_note, is_upgrade = excluded.is_upgrade, expires_at = excluded.expires_at`
-      ).bind(orderId, amt, chosen, isUpgrade ? 1 : 0, expiresAt).run();
+      ).bind(orderId, amt, noteVal, isUpgrade ? 1 : 0, expiresAt).run();
+      await upsertLock(chosen);
+
+      // Chống trùng cụm khi nhiều request cùng mức tiền chạy đồng thời (SELECT trước INSERT không khóa)
+      if (available.length > 1) {
+        let hash = 0;
+        for (let i = 0; i < orderId.length; i++) hash = (hash * 31 + orderId.charCodeAt(i)) >>> 0;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const dup = await D.prepare(
+            `SELECT order_id FROM payment_note_locks WHERE amount = ? AND payment_note = ? AND order_id != ? AND datetime(expires_at) > ${NOW} ORDER BY id ASC LIMIT 1`
+          ).bind(amt, chosen, orderId).first();
+          if (!dup) break;
+          const freshLocks = (await D.prepare(
+            `SELECT payment_note FROM payment_note_locks WHERE amount = ? AND datetime(expires_at) > ${NOW}`
+          ).bind(amt).all()).results || [];
+          const freshUsed = new Set([
+            ...usedSet,
+            ...freshLocks.map((r) => normalizeText(r && r.payment_note)).filter(Boolean)
+          ]);
+          const remaining = NEUTRAL_PAYMENT_NOTES.filter((p) => !freshUsed.has(normalizeText(p)));
+          if (!remaining.length) break;
+          chosen = remaining[(hash + attempt) % remaining.length];
+          await upsertLock(chosen);
+        }
+      }
     } catch {}
   }
 

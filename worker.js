@@ -1710,6 +1710,10 @@ const notTomb = (links, tb) => {
 // ---------------------------------------------------------------- state
 function hydrateOrderPkg(ord) {
   if (!ord || typeof ord !== "object") return ord;
+  if (typeof ord.expFinal === "string") {
+    const ef = ord.expFinal.trim().toLowerCase();
+    ord.expFinal = ef === "true" || ef === "1";
+  }
   if (typeof ord.lockInfo === "string") {
     try {
       ord.lockInfo = JSON.parse(ord.lockInfo) || {};
@@ -2817,7 +2821,7 @@ export default {
             }
             if (isCustomMode) {
               if (isSingbox && entry.body_singbox && entry.body_singbox.length > 200) {
-                const sbOut = sbPinMode === "v15" ? patchCustomSingboxStr(entry.body_singbox, proxies, sbPinMode) : entry.body_singbox;
+                const sbOut = patchCustomSingboxStr(entry.body_singbox, proxies, sbPinMode);
                 return respond(sbOut, "singbox", expireSec);
               }
               if (isClash && entry.body_yaml && entry.body_yaml.length > 100) return respond(entry.body_yaml, "yaml", expireSec);
@@ -2850,7 +2854,7 @@ export default {
             if (fetched.ok) {
               const rawText = fetched.rawText, ui = fetched.userInfo;
               if (rawText && rawText.length >= 20) {
-                const { newB64, yamlStr, singboxStr, error: procErr } = processB64(rawText, ACTIVE_INFO_NAMES, VP, singleMode);
+                const { newB64, yamlStr, singboxStr, error: procErr } = processB64(rawText, ACTIVE_INFO_NAMES, VP, singleMode, sbPinMode);
                 if (!procErr && (newB64 || yamlStr || singboxStr)) {
                   cd = {
                     body_b64: newB64,
@@ -6248,12 +6252,58 @@ async function quotaReport(env) {
         const sb = getSupabase(env, false);
         const rpcData = sb ? await sb.getRpcQuota() : null;
         let mgmtData = null;
+        let mgmtError = "";
         const hasMgmt = !!(env.SUPABASE_MGMT_TOKEN && env.SUPABASE_PROJECT_REF);
         if (hasMgmt) {
-          const mgmtRes = await fetch(`https://api.supabase.com/v1/projects/${env.SUPABASE_PROJECT_REF}/usage`, { headers: { Authorization: `Bearer ${env.SUPABASE_MGMT_TOKEN}` } });
-          if (mgmtRes.ok) mgmtData = await mgmtRes.json();
+          const mgmtHeaders = { Authorization: `Bearer ${env.SUPABASE_MGMT_TOKEN}` };
+          const baseMgmt = `https://api.supabase.com/v1/projects/${env.SUPABASE_PROJECT_REF}`;
+          const [countsRes, reqTotalRes] = await Promise.all([
+            fetch(`${baseMgmt}/analytics/endpoints/usage.api-counts?interval=7day`, { headers: mgmtHeaders }).catch(() => null),
+            fetch(`${baseMgmt}/analytics/endpoints/usage.api-requests-count`, { headers: mgmtHeaders }).catch(() => null)
+          ]);
+          let rest = 0, auth = 0, storage = 0, realtime = 0, sumCounts = 0, hasCounts = false;
+          let totalCount = null;
+          if (countsRes && countsRes.ok) {
+            const cj = await countsRes.json().catch(() => null);
+            const rows = Array.isArray(cj && cj.result) ? cj.result : [];
+            hasCounts = true;
+            for (const row of rows) {
+              const rN = Number(row && row.total_rest_requests) || 0;
+              const aN = Number(row && row.total_auth_requests) || 0;
+              const sN = Number(row && row.total_storage_requests) || 0;
+              const rtN = Number(row && row.total_realtime_requests) || 0;
+              rest += rN;
+              auth += aN;
+              storage += sN;
+              realtime += rtN;
+              sumCounts += rN + aN + sN + rtN;
+            }
+          }
+          if (reqTotalRes && reqTotalRes.ok) {
+            const tj = await reqTotalRes.json().catch(() => null);
+            const tRow = Array.isArray(tj && tj.result) ? tj.result[0] : null;
+            if (tRow && tRow.count !== undefined && tRow.count !== null) totalCount = Number(tRow.count) || 0;
+          }
+          if (hasCounts || totalCount !== null) {
+            mgmtData = {
+              requests: {
+                total: hasCounts ? sumCounts : totalCount,
+                rest: hasCounts ? rest : undefined,
+                auth: hasCounts ? auth : undefined,
+                storage: hasCounts ? storage : undefined,
+                realtime: hasCounts ? realtime : undefined,
+                totalCount,
+                window: hasCounts ? "7d" : "recent"
+              },
+              egressSupported: false
+            };
+          } else {
+            const st1 = countsRes ? `HTTP ${countsRes.status}` : "network";
+            const st2 = reqTotalRes ? `HTTP ${reqTotalRes.status}` : "network";
+            mgmtError = `usage.api-counts: ${st1}, api-requests-count: ${st2}`;
+          }
         }
-        out.supabase = { rpc: rpcData, mgmt: mgmtData, hasMgmt, connected: !!rpcData };
+        out.supabase = { rpc: rpcData, mgmt: mgmtData, mgmtError, hasMgmt, connected: !!rpcData };
       } catch (e) {
         out.err.supabase = String(e.message || e);
       }
@@ -8845,22 +8895,30 @@ function normalizeHy2UriLines(lines) {
 }
 
 function patchCustomSingboxStr(rawJson, parsedProxies = [], sbPinMode = "none") {
-  if (sbPinMode !== "v15" || !rawJson) return rawJson;
+  if (!rawJson) return rawJson;
   try {
     const sbObj = JSON.parse(rawJson);
     if (!sbObj || !Array.isArray(sbObj.outbounds)) return rawJson;
     const byTag = new Map();
     const byHostPort = new Map();
-    for (const p of (parsedProxies || [])) {
-      if (!p || p.type !== "hysteria2") continue;
-      const fp = normalizeHexFingerprint(p.fingerprint);
-      if (!fp) continue;
-      if (p.name) byTag.set(p.name, fp);
-      if (p.server) byHostPort.set(`${String(p.server).toLowerCase()}:${Number(p.port) || 443}`, fp);
+    if (sbPinMode === "v15") {
+      for (const p of (parsedProxies || [])) {
+        if (!p || p.type !== "hysteria2") continue;
+        const fp = normalizeHexFingerprint(p.fingerprint);
+        if (!fp) continue;
+        if (p.name) byTag.set(p.name, fp);
+        if (p.server) byHostPort.set(`${String(p.server).toLowerCase()}:${Number(p.port) || 443}`, fp);
+      }
     }
     let changed = false;
     for (const ob of sbObj.outbounds) {
-      if (!ob || ob.type !== "hysteria2" || !ob.tls) continue;
+      if (!ob) continue;
+      if (ob.type === "vless" && ob.server === "127.0.0.1" && (!ob.tls || !ob.tls.enabled)) {
+        ob.tls = { enabled: true, server_name: "vpntrinhhg.pages.dev" };
+        changed = true;
+        continue;
+      }
+      if (sbPinMode !== "v15" || ob.type !== "hysteria2" || !ob.tls) continue;
       const hpKey = ob.server ? `${String(ob.server).toLowerCase()}:${Number(ob.server_port) || 443}` : "";
       const fp = normalizeHexFingerprint(ob.tls.fingerprint || ob.tls.utls?.fingerprint)
         || (ob.tag ? byTag.get(ob.tag) : "")

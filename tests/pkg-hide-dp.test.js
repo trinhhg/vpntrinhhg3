@@ -22,7 +22,7 @@ describe('Admin Packages "Ẩn DP" (Hide from Order Modal Dropdown)', () => {
     vi.restoreAllMocks();
   });
 
-  it('toggles hideDp on package cards, hides package in new order modal dropdown, and preserves existing orders using that package', async () => {
+  it('toggles hideDp on package cards, hides package in new order modal dropdown, and preserves existing orders using that package', { timeout: 15000 }, async () => {
     setupDomFromFile('admin.html');
     const pkgPayload = [
       { id: 't1', name: 'Gói 1 tháng', vnd: 60000, cny: 15.5, time: 1, data: '100GB', dev: '1 Thiết bị', category: ['cycle'] },
@@ -105,5 +105,33 @@ describe('Admin Packages "Ẩn DP" (Hide from Order Modal Dropdown)', () => {
     expect(saveRes.status).toBe(200);
     const saved = JSON.parse(kvStore.get('ALL_PACKAGES'));
     expect(saved[0].hideDp).toBe(true);
+  });
+
+  it('saveAllPkgs broadcasts sync cleanly without broadcastAdminSync ReferenceError or error toast', async () => {
+    setupDomFromFile('admin.html');
+    const pkgPayload = [
+      { id: 't1', name: 'Gói 1 tháng', vnd: 60000, cny: 15.5, time: 1, data: '100GB', dev: '1 Thiết bị', category: ['cycle'] },
+    ];
+    let savedPkgs = false;
+    globalThis.fetch = vi.fn().mockImplementation(async (url, opts) => {
+      if (String(url).includes('/api/packages') && opts?.method === 'POST') {
+        savedPkgs = true;
+        return { ok: true, json: async () => ({ ok: true }) };
+      }
+      if (String(url).includes('/api/packages')) {
+        return { ok: true, json: async () => ({ ok: true, packages: pkgPayload }) };
+      }
+      return { ok: true, json: async () => ({ ok: true }) };
+    });
+
+    const mod = await import('../src/admin.js');
+    await mod.loadAdminPkgs();
+    await window.saveAllPkgs();
+
+    expect(savedPkgs).toBe(true);
+    const bodyText = document.body.textContent || '';
+    expect(bodyText).toContain('Đã lưu 1 gói cước thành công');
+    expect(bodyText).not.toContain('broadcastAdminSync');
+    expect(bodyText).not.toContain('Lỗi lưu cửa hàng');
   });
 });

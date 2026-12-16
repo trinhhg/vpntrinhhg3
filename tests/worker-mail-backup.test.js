@@ -182,3 +182,90 @@ describe('Worker SendPulse 50/h Limit Pre-check & Instant Fallback', () => {
     expect(res?.fallback).toBe(true);
   });
 });
+
+describe('Worker /api/admin/quota Supabase Management API v1', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('trả về tổng API requests từ usage.api-counts & api-requests-count và báo lỗi rõ nếu token 401/403', async () => {
+    const { default: worker } = await import('../worker.js');
+    const kvStore = new Map([
+      ['ALL_CMS', JSON.stringify({ settings: {} })],
+      ['TEST_MODE_ACTIVE', '0'],
+    ]);
+    const mockKV = { get: async k => kvStore.get(k) ?? null, put: async () => {}, delete: async () => {} };
+    const env = {
+      VPN_KV3: mockKV,
+      ADMIN_PASSWORD: 'adm',
+      SUPABASE_URL: 'https://demo.supabase.co',
+      SUPABASE_KEY: 'srv-key',
+      SUPABASE_PROJECT_REF: 'demoref',
+      SUPABASE_MGMT_TOKEN: 'pat-ok',
+    };
+    const ctx = { waitUntil: () => {} };
+    const loginRes = await worker.fetch(
+      new Request('https://worker.example.com/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: 'adm', dev: { id: 'd1', ua: 'test' } }),
+      }),
+      env,
+      ctx
+    );
+    const { token } = await loginRes.json();
+
+    globalThis.fetch = vi.fn(async (url) => {
+      const u = String(url);
+      if (u.includes('/rest/v1/rpc/get_db_quota')) {
+        return new Response(JSON.stringify({ ok: true, db_size_bytes: 1048576, db_size_pretty: '1 MB', orders_count: 10, test_orders_count: 2 }), { status: 200 });
+      }
+      if (u.includes('analytics/endpoints/usage.api-counts')) {
+        return new Response(JSON.stringify({
+          result: [
+            { total_rest_requests: 120, total_auth_requests: 5, total_storage_requests: 3, total_realtime_requests: 2 },
+            { total_rest_requests: 80, total_auth_requests: 0, total_storage_requests: 0, total_realtime_requests: 0 },
+          ],
+        }), { status: 200 });
+      }
+      if (u.includes('analytics/endpoints/usage.api-requests-count')) {
+        return new Response(JSON.stringify({ result: [{ count: 210 }] }), { status: 200 });
+      }
+      return new Response('{}', { status: 200 });
+    });
+
+    const okRes = await worker.fetch(
+      new Request('https://worker.example.com/api/admin/quota', { headers: { Authorization: `Bearer ${token}` } }),
+      env,
+      ctx
+    );
+    const okJson = await okRes.json();
+    expect(okRes.status).toBe(200);
+    expect(okJson.supabase.hasMgmt).toBe(true);
+    expect(okJson.supabase.mgmt.requests.total).toBe(210);
+    expect(okJson.supabase.mgmt.requests.rest).toBe(200);
+    expect(okJson.supabase.mgmt.requests.totalCount).toBe(210);
+    expect(okJson.supabase.mgmtError).toBe('');
+
+    globalThis.fetch = vi.fn(async (url) => {
+      const u = String(url);
+      if (u.includes('/rest/v1/rpc/get_db_quota')) {
+        return new Response(JSON.stringify({ ok: true, db_size_bytes: 1048576 }), { status: 200 });
+      }
+      if (u.includes('api.supabase.com/v1/projects/')) {
+        return new Response(JSON.stringify({ message: 'Forbidden' }), { status: 403 });
+      }
+      return new Response('{}', { status: 200 });
+    });
+
+    const errRes = await worker.fetch(
+      new Request('https://worker.example.com/api/admin/quota', { headers: { Authorization: `Bearer ${token}` } }),
+      env,
+      ctx
+    );
+    const errJson = await errRes.json();
+    expect(errRes.status).toBe(200);
+    expect(errJson.supabase.mgmt).toBeNull();
+    expect(errJson.supabase.mgmtError).toContain('HTTP 403');
+  });
+});

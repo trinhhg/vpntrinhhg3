@@ -515,6 +515,7 @@ export function createSalesModule(deps) {
   }
 
   return {
+    broadcastAdminSync,
     renderFlashSaleAdmin,
     toggleFlashSale,
     saveFlashSaleConfig,

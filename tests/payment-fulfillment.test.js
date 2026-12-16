@@ -1394,4 +1394,69 @@ describe('Worker /api/public/order Portal Renew (Expired & Multi-Active Regressi
       globalThis.fetch = origFetch;
     }
   });
+
+  it('chuẩn hóa chuỗi expFinal ("false"/"true") từ Supabase để auto_fulfill tính lại HSD theo paidAt kể cả ở chế độ lockFulfill vệ tinh', async () => {
+    const workerMod = await import('../worker.js');
+    const satRow = {
+      id: 'DHSATEXPSTR1',
+      email: 'sat@example.com',
+      pkgId: 't1',
+      pkg: 'Gói 1 tháng - 60000 - (100GB)',
+      qty: 1,
+      days: 30,
+      status: 'pending',
+      orderType: 'new',
+      expDate: '01/01/2025',
+      expFinal: 'false',
+      totalVnd: 60000,
+      createdTs: Date.now() - 864e5 * 10,
+      lockInfo: null,
+    };
+    const kvStore = new Map([
+      ['TEST_MODE_ACTIVE', '0'],
+      ['ALL_LINKS', '[]'],
+      ['LINK_POOL', '[]'],
+      ['ALL_CMS', JSON.stringify({ settings: { lockFulfill: true } })],
+      ['ALL_PACKAGES', JSON.stringify([{ id: 't1', name: 'Gói 1 tháng', vnd: 60000, cny: 15.5, time: 1, data: '100GB' }])],
+    ]);
+    const mockKV = { get: async k => kvStore.get(k) ?? null, put: async (k, v) => kvStore.set(k, v), delete: async k => kvStore.delete(k) };
+    const env = { VPN_KV: mockKV, WEB_INDEX: '2', WEB_API_SECRET2: 'sec2', SUPABASE_URL: 'https://sb.local', SUPABASE_KEY: 'k', D1_URL: 'https://d1.local', D1_SECRET: 'sec2' };
+    const patchedBodies = [];
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      const s = String(input instanceof Request ? input.url : input);
+      if (s.includes('https://d1.local/api/orders/')) {
+        return new Response(JSON.stringify({ ok: true, order: { order_id: 'DHSATEXPSTR1', status: 'success' } }), { status: 200 });
+      }
+      if (s.includes('https://sb.local/rest/v1/ALL_ORDERS')) {
+        const m = (init?.method || 'GET').toUpperCase();
+        if (m === 'GET') return new Response(JSON.stringify([satRow]), { status: 200 });
+        if (m === 'PATCH') {
+          const b = JSON.parse(init.body || '{}');
+          patchedBodies.push(b);
+          Object.assign(satRow, b);
+          return new Response('[]', { status: 200 });
+        }
+      }
+      return new Response('{}', { status: 200 });
+    };
+    try {
+      const res = await workerMod.default.fetch(
+        new Request('https://vpntrinhhg2.pages.dev/api/internal/auto_fulfill', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer sec2' },
+          body: JSON.stringify({ orderIds: ['DHSATEXPSTR1'] }),
+        }),
+        env,
+        { waitUntil: () => {} }
+      );
+      expect(res.status).toBe(200);
+      expect(patchedBodies.length).toBe(1);
+      expect(patchedBodies[0].expFinal).toBe('true');
+      expect(patchedBodies[0].expDate).not.toBe('01/01/2025');
+      expect(patchedBodies[0].info2).toBeUndefined();
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
 });

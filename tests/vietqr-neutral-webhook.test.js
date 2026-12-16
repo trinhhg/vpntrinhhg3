@@ -64,6 +64,11 @@ function createMockD1() {
           const nowVn = parseOffsetNow();
           return locks.find(l => l.order_id === orderId && l.amount === Number(amt) && toMs(l.expires_at) > nowVn) || null;
         }
+        if (/^SELECT order_id FROM payment_note_locks WHERE amount = \? AND payment_note = \? AND order_id != \?/i.test(s)) {
+          const [amt, note, excludeOrderId] = params;
+          const nowVn = parseOffsetNow();
+          return locks.find(l => l.amount === Number(amt) && l.payment_note === note && l.order_id !== excludeOrderId && toMs(l.expires_at) > nowVn) || null;
+        }
         if (/^SELECT payment_note FROM orders/i.test(s)) {
           const [orderId, amt] = params;
           const nowVn = parseOffsetNow();
@@ -696,5 +701,25 @@ describe('Neutral 20-Phrase VietQR & D1 Automatic Webhook Engine', () => {
     });
     expect(admApprove.data.status).toBe('approved');
     expect(db.orders.find(o => o.order_id === 'DHE2E0000001').status).toBe('success');
+  });
+
+  it('9. Xoay vòng đủ 20 mã nội dung chuyển khoản trung tính (21 lượt tuần tự xoay vòng + chống trùng khi cấp đồng thời)', async () => {
+    const db = createMockD1();
+    const seen = [];
+    for (let i = 1; i <= 21; i++) {
+      const oid = `DHROT${String(i).padStart(7, '0')}`;
+      const res = await allocatePaymentNote(db, 77777, { orderId: oid, persistLock: true, ttlMinutes: 20 });
+      seen.push(res.paymentNote);
+    }
+    expect(new Set(seen.slice(0, 20)).size).toBe(20);
+    expect(seen[20]).toBe(seen[0]);
+
+    // Cấp đồng thời 5 đơn cùng mức tiền -> không được trùng cụm
+    const conc = await Promise.all(
+      [1, 2, 3, 4, 5].map((i) =>
+        allocatePaymentNote(db, 88888, { orderId: `DHCONC00000${i}`, persistLock: true, ttlMinutes: 20 })
+      )
+    );
+    expect(new Set(conc.map(c => c.paymentNote)).size).toBe(5);
   });
 });

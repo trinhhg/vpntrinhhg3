@@ -567,4 +567,56 @@ describe('Hidden Subscription & Hysteria2 (hy2) Technical Audit (TDD)', () => {
     expect(cleanKittyNode('🇨🇳Taiwan 02')).toBe('🇹🇼 VIP 台湾 02 - VPNTrinhHg');
     expect(normalizeRegionFlags('🇨🇳回国 01')).toBe('🇨🇳回国 01');
   });
+
+  it('TC-S14: Cached Custom V7/V8 Sing-box patches legacy 127.0.0.1 info nodes with TLS for both Hiddify v5+ and legacy Sing-box while keeping certificate_sha256 gated to Hiddify v5+', async () => {
+    const legacyCustomSb = JSON.stringify({
+      log: { level: 'info' },
+      outbounds: [
+        { type: 'selector', tag: '节点选择', outbounds: ['🌐 Website: vpntrinhhg.pages.dev § 0', 'HK 01'] },
+        { type: 'vless', tag: '🌐 Website: vpntrinhhg.pages.dev § 0', server: '127.0.0.1', server_port: 1, uuid: '00000000-0000-0000-0000-000000000000' },
+        { type: 'hysteria2', tag: 'HK 01', server: 'hy.example.com', server_port: 443, tls: { enabled: true, server_name: 'sni.example.com', insecure: true, fingerprint: 'aabbccdd'.repeat(8) } },
+      ],
+    });
+    const kvStore = new Map([
+      ['GLOBAL_ROUTER', JSON.stringify({
+        custok1: { origTok: 'custorig1', origUrl: 'https://custom.example/sub?token=custorig1', provider: 'custom_v7', protocol: 'v7', expDate: '30/12/2026' },
+      })],
+      ['GLOBAL_SUBS', JSON.stringify({
+        custorig1: {
+          body_b64: Buffer.from('hysteria2://pw@hy.example.com:443?sni=sni.example.com&insecure=1&pinSHA256=' + 'aabbccdd'.repeat(8) + '#HK%2001').toString('base64'),
+          body_singbox: legacyCustomSb,
+        },
+      })],
+    ]);
+    const mockKV = { get: async k => kvStore.get(k) ?? null, put: async () => {}, delete: async () => {} };
+    const env = { VPN_KV3: mockKV };
+
+    const resHiddify5 = await workerMod.default.fetch(
+      new Request('https://worker.example.com/v7/VPNTrinhHg?OwO=custok1', {
+        headers: { 'User-Agent': 'HiddifyNext/5.9.15 (android) like ClashMeta v2ray sing-box' },
+      }),
+      env,
+      { waitUntil: () => {} }
+    );
+    const j5 = JSON.parse(await resHiddify5.text());
+    const info5 = j5.outbounds.find(o => o.server === '127.0.0.1');
+    expect(info5.tls).toEqual({ enabled: true, server_name: 'vpntrinhhg.pages.dev' });
+    const hy5 = j5.outbounds.find(o => o.type === 'hysteria2');
+    expect(hy5.tls.insecure).toBe(false);
+    expect(hy5.tls.certificate_sha256).toHaveLength(1);
+
+    const resKaring = await workerMod.default.fetch(
+      new Request('https://worker.example.com/v7/VPNTrinhHg?OwO=custok1', {
+        headers: { 'User-Agent': 'Karing/1.0.29 sing-box' },
+      }),
+      env,
+      { waitUntil: () => {} }
+    );
+    const jKaring = JSON.parse(await resKaring.text());
+    const infoK = jKaring.outbounds.find(o => o.server === '127.0.0.1');
+    expect(infoK.tls).toEqual({ enabled: true, server_name: 'vpntrinhhg.pages.dev' });
+    const hyK = jKaring.outbounds.find(o => o.type === 'hysteria2');
+    expect(hyK.tls.insecure).toBe(true);
+    expect(hyK.tls.certificate_sha256).toBeUndefined();
+  });
 });

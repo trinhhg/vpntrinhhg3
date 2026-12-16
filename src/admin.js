@@ -796,7 +796,7 @@ async function fetchAll(msg, throwOnError = false, explicitIsTest = undefined) {
     safeRun("renderCouponAdmin", renderCouponAdmin);
     safeRun("renderFlashSaleAdmin", renderFlashSaleAdmin);
     safeRun("renderGiftRulesAdmin", renderGiftRulesAdmin);
-    if (!curArtsReady && gRes.status === "fulfilled") safeRun("initGuides", initGuides);
+    if (!cmsMod.getMeta("curArtsReady") && gRes.status === "fulfilled") safeRun("initGuides", initGuides);
     safeRun("loadStatus", loadStatus);
     if (failedParts.length) toast("Một số mục tải lỗi: " + failedParts.join(", "), "warn");
     else if (msg) toast("Đã làm mới dữ liệu!");
@@ -5628,26 +5628,41 @@ async function loadQuota() {
     // Thẻ Quota Supabase (Hiển thị đầy đủ cả 2 Cơ chế)
     if (j.supabase && j.supabase.rpc) {
       const s = j.supabase.rpc;
-      const mgmt = j.supabase.mgmt || {};
+      const mgmt = j.supabase.mgmt || null;
       const hasMgmt = !!j.supabase.hasMgmt;
+      const mgmtError = j.supabase.mgmtError || "";
       const usedBytes = s.db_size_bytes || 0;
       const limitBytes = s.db_limit_bytes || 524288000;
       const pct = Math.min(100, Math.round(usedBytes / limitBytes * 10000) / 100);
-      const egressMb = mgmt.egress ? Math.round((mgmt.egress.bandwidth || 0) / 1048576 * 10) / 10 : 0;
-      const reqCount = mgmt.requests ? (mgmt.requests.total || 0).toLocaleString("en-US") : "—";
 
       let mgmtSectionHtml = "";
-      if (hasMgmt) {
+      if (hasMgmt && mgmt) {
+        const reqs = mgmt.requests || {};
+        const reqTotal = Number.isFinite(Number(reqs.total)) ? Number(reqs.total).toLocaleString("en-US") : (Number.isFinite(Number(reqs.totalCount)) ? Number(reqs.totalCount).toLocaleString("en-US") : "—");
+        const restTotal = Number.isFinite(Number(reqs.rest)) ? Number(reqs.rest).toLocaleString("en-US") : "—";
+        const egressText = mgmt.egress && mgmt.egress.bandwidth !== undefined
+          ? `${Math.round((mgmt.egress.bandwidth || 0) / 1048576 * 10) / 10} MB`
+          : "Xem Dashboard";
+        const egressSub = mgmt.egress && mgmt.egress.bandwidth !== undefined
+          ? "Băng thông Egress"
+          : "Egress (API v1 không trả)";
+        const reqSub = reqs.rest !== undefined ? `API Requests (${reqs.window || "7d"} · REST: ${restTotal})` : "Số lượt API Requests";
         mgmtSectionHtml = `
         <div class="grid grid-cols-2 gap-2 text-center">
           <div class="bg-slate-50 p-2 rounded-xl border border-slate-100">
-            <div class="text-sm font-black text-indigo-600">${egressMb} MB</div>
-            <div class="text-[10px] text-slate-400 font-bold">Băng thông Egress</div>
+            <div class="text-sm font-black text-indigo-600">${esc(egressText)}</div>
+            <div class="text-[10px] text-slate-400 font-bold">${esc(egressSub)}</div>
           </div>
           <div class="bg-slate-50 p-2 rounded-xl border border-slate-100">
-            <div class="text-sm font-black text-slate-700">${reqCount}</div>
-            <div class="text-[10px] text-slate-400 font-bold">Số lượt API Requests</div>
+            <div class="text-sm font-black text-slate-700">${esc(reqTotal)}</div>
+            <div class="text-[10px] text-slate-400 font-bold">${esc(reqSub)}</div>
           </div>
+        </div>
+      `;
+      } else if (hasMgmt) {
+        mgmtSectionHtml = `
+        <div class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5 text-center">
+          Không lấy được số liệu Management API${mgmtError ? `: <b>${esc(mgmtError)}</b>` : " (kiểm tra SUPABASE_MGMT_TOKEN / scope analytics_read)"}
         </div>
       `;
       } else {
@@ -6757,6 +6772,7 @@ async function syncPublicPackagesPayload() {
 window.syncPublicPackagesPayload = syncPublicPackagesPayload;
 
 const {
+  broadcastAdminSync,
   renderFlashSaleAdmin,
   toggleFlashSale,
   saveFlashSaleConfig,
