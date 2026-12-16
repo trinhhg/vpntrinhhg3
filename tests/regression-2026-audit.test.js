@@ -190,4 +190,25 @@ describe('2026 Live Audit Fixes — Hydration Null-Safety & Brand Logo Escape', 
     expect(document.getElementById('view-portal')?.classList.contains('active')).toBe(false);
     expect(document.getElementById('view-store')?.classList.contains('active')).toBe(true);
   });
+
+  it('showPolicyPage("disclaimer") kết hợp changeLanguage("en") không ném ReferenceError curActivePolicySection và giữ #view-policy active', async () => {
+    const mod = await import('../src/customer.js');
+    mod.showPolicyPage('disclaimer', true);
+    expect(document.getElementById('view-policy')?.classList.contains('active')).toBe(true);
+
+    await expect(mod.changeLanguage('en')).resolves.not.toThrow();
+    expect(document.getElementById('view-policy')?.classList.contains('active')).toBe(true);
+  });
+
+  it('định tuyến /portal và /portal/order không rơi vào 404 (#view-notfound) mà mở modal tra cứu trên trang chủ', async () => {
+    const mod = await import('../src/customer.js');
+    mod.setupAppRoutes();
+    for (const p of ['/portal', '/portal/order']) {
+      document.getElementById('guideAuthModal')?.classList.add('hidden');
+      window.router.resolve(p);
+      expect(Boolean(document.getElementById('view-notfound')?.classList.contains('active'))).toBe(false);
+      expect(document.getElementById('view-store')?.classList.contains('active')).toBe(true);
+      expect(document.getElementById('guideAuthModal')?.classList.contains('hidden')).toBe(false);
+    }
+  });
 });

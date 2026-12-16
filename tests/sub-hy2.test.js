@@ -14,9 +14,11 @@ const {
   proxyToUri,
   mergeSubscriptionRules,
   buildGlobalRouter,
+  normalizeRegionFlags,
   cleanLiangxinNode,
   cleanDjjcNode,
   cleanKittyNode,
+  cleanUniversalNode,
 } = workerMod;
 
 describe('Hidden Subscription & Hysteria2 (hy2) Technical Audit (TDD)', () => {
@@ -503,5 +505,66 @@ describe('Hidden Subscription & Hysteria2 (hy2) Technical Audit (TDD)', () => {
     const uriText = Buffer.from(await resUri.text(), 'base64').toString('utf8');
     expect(uriText).toContain(`hy-pinned.example.com:60000?sni=apple.com&insecure=0&pinSHA256=${pinnedHex}`);
     expect(uriText).toContain('hy-unpinned.example.com:443?sni=bing.com&insecure=1');
+  });
+
+  it('TC-S12: Info nodes (Sing-box, YAML, Base64, locked/dead) include TLS so Hiddify never marks them Not Secure', async () => {
+    const sb = JSON.parse(buildSingboxFull([], infoNames, 'liangxin', 'v15'));
+    const infoOutbounds = sb.outbounds.filter(o => o.server === '127.0.0.1');
+    expect(infoOutbounds.length).toBe(infoNames.length);
+    for (const io of infoOutbounds) {
+      expect(io.tls).toEqual({ enabled: true, server_name: 'vpntrinhhg.pages.dev' });
+    }
+
+    const yaml = buildYaml([], infoNames, 'liangxin');
+    expect(yaml).toContain('"tls":true');
+    expect(yaml).toContain('"servername":"vpntrinhhg.pages.dev"');
+
+    const { newB64 } = processB64('vless://11111111-1111-1111-1111-111111111111@vless.example.com:443?type=tcp&security=reality&pbk=pk1&sid=01#Node1', infoNames, 'vless://00000000-0000-0000-0000-000000000000@127.0.0.1:1?type=tcp&security=tls&sni=vpntrinhhg.pages.dev#', 'liangxin', 'v15');
+    const b64Lines = Buffer.from(newB64, 'base64').toString('utf8').split('\n');
+    expect(b64Lines[0]).toContain('security=tls&sni=vpntrinhhg.pages.dev#');
+
+    const kvStore = new Map([
+      ['GLOBAL_ROUTER', JSON.stringify({
+        locktok: { origTok: 'o1', origUrl: 'https://sub1.7777699.xyz/api/v1/owo?OwO=o1', provider: 'lx', protocol: 'v1', expDate: '30/12/2026', isLocked: true },
+      })],
+      ['GLOBAL_SUBS', '{}'],
+    ]);
+    const mockKV = { get: async k => kvStore.get(k) ?? null, put: async () => {}, delete: async () => {} };
+    const env = { VPN_KV3: mockKV };
+    const resLockedSb = await workerMod.default.fetch(
+      new Request('https://worker.example.com/v1/VPNTrinhHg?OwO=locktok', {
+        headers: { 'User-Agent': 'HiddifyNext/5.9.15 (android) like ClashMeta v2ray sing-box' },
+      }),
+      env,
+      { waitUntil: () => {} }
+    );
+    const lockedSb = JSON.parse(await resLockedSb.text());
+    for (const io of lockedSb.outbounds.filter(o => o.server === '127.0.0.1')) {
+      expect(io.tls).toEqual({ enabled: true, server_name: 'vpntrinhhg.pages.dev' });
+    }
+  });
+
+  it('TC-S13: HK and TW node names strictly use 🇭🇰 and 🇹🇼 flags across all cleaners without 🇨🇳', () => {
+    const hkCases = ['🇨🇳香港 01|CMCU', '🇨🇳 香港专线02', '中国香港 BGP 03', '香港 04', '🇨🇳Hong Kong 05'];
+    for (const raw of hkCases) {
+      for (const fn of [cleanLiangxinNode, cleanDjjcNode, cleanUniversalNode]) {
+        const out = fn(raw);
+        expect(out).not.toContain('🇨🇳');
+        expect(out).not.toContain('中国');
+        expect(out).toContain('🇭🇰');
+      }
+    }
+    const twCases = ['🇨🇳台湾 01|CTCU', '🇨🇳 台灣专线02', '中国台湾 03', '台湾 04', '台北 05', '🇨🇳Taiwan 06'];
+    for (const raw of twCases) {
+      for (const fn of [cleanLiangxinNode, cleanDjjcNode, cleanUniversalNode]) {
+        const out = fn(raw);
+        expect(out).not.toContain('🇨🇳');
+        expect(out).not.toContain('中国');
+        expect(out).toContain('🇹🇼');
+      }
+    }
+    expect(cleanKittyNode('🇨🇳Hong Kong 01')).toBe('🇭🇰 VIP 香港 01 - VPNTrinhHg');
+    expect(cleanKittyNode('🇨🇳Taiwan 02')).toBe('🇹🇼 VIP 台湾 02 - VPNTrinhHg');
+    expect(normalizeRegionFlags('🇨🇳回国 01')).toBe('🇨🇳回国 01');
   });
 });

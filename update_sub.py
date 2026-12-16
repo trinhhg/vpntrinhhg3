@@ -17,7 +17,7 @@ INFO_NODES = [
     "📞 Zalo hỗ trợ: 0917678211",
 ]
 INFO_SKIP_KW = ["剩余流量", "距离下次重置", "套餐到期", "官网", "kitty.fo"]
-INFO_VLESS_PREFIX = "vless://00000000-0000-0000-0000-000000000000@127.0.0.1:1?type=tcp#"
+INFO_VLESS_PREFIX = "vless://00000000-0000-0000-0000-000000000000@127.0.0.1:1?type=tcp&security=tls&sni=vpntrinhhg.pages.dev#"
 ISP_DROP_KEYWORDS = ["CUCM", "CMCU", "CTCUCM", "CTCU"]
 
 KITTY_COUNTRY_MAP = [
@@ -947,7 +947,8 @@ def build_singbox_full(proxy_list: list, mode: str) -> str:
             "server":          "127.0.0.1",
             "server_port":     1,
             "uuid":            "00000000-0000-0000-0000-000000000000",
-            "packet_encoding": "xudp"
+            "packet_encoding": "xudp",
+            "tls":             {"enabled": True, "server_name": "vpntrinhhg.pages.dev"},
         })
 
     # 5. Real proxies
@@ -1414,7 +1415,7 @@ def build_yaml(proxy_list: list, mode: str) -> str:
             "name": name, "type": "vless",
             "server": "127.0.0.1", "port": 1,
             "uuid": "00000000-0000-0000-0000-000000000000",
-            "udp": False, "tls": False, "skip-cert-verify": True,
+            "udp": False, "tls": True, "servername": "vpntrinhhg.pages.dev", "skip-cert-verify": False,
         })
 
     all_proxies = info_proxies + proxy_list
@@ -1485,12 +1486,32 @@ def build_yaml(proxy_list: list, mode: str) -> str:
     return result
 
 
+def normalize_region_flags(name: str) -> str:
+    s = str(name or "")
+    if not s:
+        return s
+    s = re.sub(r"(?:中国|中國)\s*(?=香港|[台臺][湾灣]|台北|臺北|高雄|新北|hong\s*kong|taiwan)", "", s, flags=re.IGNORECASE)
+    is_hk = bool(re.search(r"香港|hong\s*kong|\bhk\b", s, re.IGNORECASE))
+    is_tw = bool(re.search(r"[台臺][湾灣]|台北|臺北|新北|高雄|taiwan|\btw\b", s, re.IGNORECASE))
+    if is_hk:
+        s = re.sub(r"🇨🇳\s*", "🇭🇰", s)
+        s = re.sub(r"(🇭🇰\s*){2,}", "🇭🇰", s)
+        if not re.search(r"[\U0001F1E6-\U0001F1FF]{2}", s):
+            s = "🇭🇰 " + s.lstrip()
+    elif is_tw:
+        s = re.sub(r"🇨🇳\s*", "🇹🇼", s)
+        s = re.sub(r"(🇹🇼\s*){2,}", "🇹🇼", s)
+        if not re.search(r"[\U0001F1E6-\U0001F1FF]{2}", s):
+            s = "🇹🇼 " + s.lstrip()
+    return re.sub(r"\s{2,}", " ", s).strip()
+
+
 # ── HAI BỘ QUY TẮC CHUẨN HÓA TÊN NODE RIÊNG BIỆT (LIANGXIN & DJJC) ───────────
 # v2.6 — 2026-11-06 21:10 (UTC+7) — Đồng bộ clean_liangxin_node với worker.js và sửa lỗi _pad_dj_num ("0" + num)
 def clean_liangxin_node(raw_name: str) -> str:
     """
     Quy tắc độc lập Liangxin (khớp 100% cleanLiangxinNode trên worker.js):
-    1. Đổi cờ: 🇨🇳台湾 -> 🇹🇼台湾
+    1. Đổi cờ HK/TW triệt để (🇭🇰香港, 🇹🇼台湾, không dính 🇨🇳/中国)
     2. Lọc bỏ ISP: CUCM, CTCU, CMCU, CTCUCM
     3. Giữ nguyên số thứ tự 2 chữ số gốc (01..08) và hệ số nhân (0.5x, 0.1x...)
     4. Hậu tố: - VPNTrinhHg
@@ -1498,13 +1519,13 @@ def clean_liangxin_node(raw_name: str) -> str:
     if not raw_name: return "Liangxin - VPNTrinhHg"
     try:
         s = re.sub(r"\s*-\s*VPNTrinhHg$", "", raw_name.strip()).strip()
-        s = s.replace("🇨🇳台湾", "🇹🇼台湾")
+        s = normalize_region_flags(s)
         parts = [p.strip() for p in s.split("|") if p.strip()]
         clean_parts = [p for p in parts if p.upper() not in ISP_DROP_KEYWORDS]
         s = "|".join(clean_parts) if clean_parts else s
-        return f"{s} - VPNTrinhHg"
+        return f"{normalize_region_flags(s)} - VPNTrinhHg"
     except Exception:
-        fallback = raw_name.strip()
+        fallback = normalize_region_flags(raw_name.strip())
         return fallback if "VPNTrinhHg" in fallback else f"{fallback} - VPNTrinhHg"
 
 
@@ -1517,9 +1538,9 @@ def clean_djjc_node(raw_name: str) -> str:
             num = m.group(1)
             return "0" + num
         s = re.sub(r"(?<![\d.])(\d{1,2})(?:\s*号)?(?![\d.xX])", _pad_dj_num, s)
-        return f"{s} - VPNTrinhHg"
+        return f"{normalize_region_flags(s)} - VPNTrinhHg"
     except Exception:
-        fallback = raw_name.strip()
+        fallback = normalize_region_flags(raw_name.strip())
         return fallback if "VPNTrinhHg" in fallback else f"{fallback} - VPNTrinhHg"
 
 def clean_kitty_node(raw_name: str) -> str:
@@ -1532,18 +1553,18 @@ def clean_kitty_node(raw_name: str) -> str:
             if m:
                 num = m.group(2)
                 flag_match = re.search(r"[\U0001F1E6-\U0001F1FF]{2}", s)
-                flag = flag_match.group(0) if flag_match else default_flag
+                flag = flag_match.group(0) if (flag_match and flag_match.group(0) != "🇨🇳") else default_flag
                 return f"{flag} VIP {cn} {num} - VPNTrinhHg"
-        fallback = raw_name.strip()
+        fallback = normalize_region_flags(raw_name.strip())
         return fallback if "VPNTrinhHg" in fallback else f"{fallback} - VPNTrinhHg"
     except Exception:
-        fallback = raw_name.strip()
+        fallback = normalize_region_flags(raw_name.strip())
         return fallback if "VPNTrinhHg" in fallback else f"{fallback} - VPNTrinhHg"
 def clean_universal_node(raw_name: str) -> str:
     """Quy tắc chuẩn hóa tự động: Lọc sạch tên rác, giữ nguyên tên node gốc và tự động nối đuôi - VPNTrinhHg"""
     if not raw_name: return "VPN - VPNTrinhHg"
     s = re.sub(r"\s*-\s*VPNTrinhHg$", "", raw_name.strip()).strip()
-    return f"{s} - VPNTrinhHg"
+    return f"{normalize_region_flags(s)} - VPNTrinhHg"
 # Danh sách từ khóa node rác/quảng cáo cần loại bỏ sạch (tránh từ đơn âm "群", "频道" làm rơi node "集群", "群马")
 ADS_AND_INFO_KEYWORDS = [
     "剩余流量", "已用流量", "套餐总量", "距离下次重置", "套餐到期", "认准官网", "官网地址", "官网", "kitty.fo",
@@ -1752,7 +1773,8 @@ def process_b64(raw_b64: str, provider_name: str, hy2_pin_cache: dict | None = N
                     {
                         "type": "vless", "tag": f"{name} § {i}",
                         "server": "127.0.0.1", "server_port": 1,
-                        "uuid": "00000000-0000-0000-0000-000000000000", "packet_encoding": "xudp"
+                        "uuid": "00000000-0000-0000-0000-000000000000", "packet_encoding": "xudp",
+                        "tls": {"enabled": True, "server_name": "vpntrinhhg.pages.dev"},
                     }
                     for i, name in enumerate(INFO_NODES)
                 ]

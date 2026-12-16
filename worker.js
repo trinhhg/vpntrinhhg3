@@ -2558,7 +2558,7 @@ export default {
         const isSingbox = /hiddify|sing-box|singbox|nekobox|nekoray|singbox-legacy|karing/i.test(ua);
         const isClash = !isSingbox && /clash|meta|stash|surfboard|flclash|mihomo|clashmeta/i.test(ua);
         const sbPinMode = detectSingboxPinMode(ua, url);
-        const VP = "vless://00000000-0000-0000-0000-000000000000@127.0.0.1:1?type=tcp#";
+        const VP = "vless://00000000-0000-0000-0000-000000000000@127.0.0.1:1?type=tcp&security=tls&sni=vpntrinhhg.pages.dev#";
         if (!tktData || !tktData.url || Date.now() > Number(tktData.exp || 0)) {
           const expSecCfg = (tktData && tktData.sec) || 30;
           const EXP_QR_NODES = ["⛔ Mã QR đã tự hủy", `⏳ Hết hạn sau ${expSecCfg}s`, "🔄 Hãy bấm Lấy QR mới", "📞 Zalo: 0917678211"];
@@ -2608,7 +2608,7 @@ export default {
         rh.set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
         rh.set("Access-Control-Expose-Headers", "profile-title,profile-update-interval,subscription-userinfo,Content-Disposition");
 
-        const VP = "vless://00000000-0000-0000-0000-000000000000@127.0.0.1:1?type=tcp#";
+        const VP = "vless://00000000-0000-0000-0000-000000000000@127.0.0.1:1?type=tcp&security=tls&sni=vpntrinhhg.pages.dev#";
 
         // C. Node ảo khi ĐƠN BỊ KHÓA hoặc HẾT HẠN (Admin khóa tay hoặc Cron quét 00h00)
         const LOCKED_NODES = ["⛔ Gói cước đã hết hạn", "🌐 Gia hạn tại: vpntrinhhg.pages.dev", "📞 Zalo hỗ trợ: 0917678211"];
@@ -3501,7 +3501,7 @@ export default {
         const today0 = day0(now);
         const activeUserOrders = st.orders.filter(x => x && normStatus(x.status) === "success" && String(x.email || "").toLowerCase() === emLower && x.expDate && (isLifetime(x.expDate) || (parseDmy(x.expDate) > 0 && parseDmy(x.expDate) >= today0)));
 
-        const isLegitRenew = !!(b.renewOf && renewSrc && normStatus(renewSrc.status) === "success" && String(renewSrc.email || "").toLowerCase() === emLower && activeUserOrders.length === 1 && normId(activeUserOrders[0].id) === normId(renewSrc.id) && renewSrc.expDate && !isLifetime(renewSrc.expDate));
+        const isLegitRenew = !!(b.renewOf && renewSrc && normStatus(renewSrc.status) === "success" && String(renewSrc.email || "").toLowerCase() === emLower && renewSrc.expDate && !isLifetime(renewSrc.expDate));
 
         if (!isLegitRenew) {
           renewSrc = null;
@@ -6735,7 +6735,7 @@ function yamlQuote(value) {
 
 function makeSimpleYaml(names) {
   const proxies = names.map(name => {
-    return `    - ${JSON.stringify({ name, type: "vless", server: "127.0.0.1", port: 1, uuid: "00000000-0000-0000-0000-000000000000", udp: false })}`;
+    return `    - ${JSON.stringify({ name, type: "vless", server: "127.0.0.1", port: 1, uuid: "00000000-0000-0000-0000-000000000000", udp: false, tls: true, servername: "vpntrinhhg.pages.dev", "skip-cert-verify": false })}`;
   });
   return ["mixed-port: 7890", "allow-lan: false", "bind-address: '*'", "mode: rule", "log-level: info", "proxies:", ...proxies, "proxy-groups:", `    - { name: "VPN Trinh Hg", type: select, proxies: [${names.map(yamlQuote).join(", ")}] }`, "rules:", '    - "MATCH,VPN Trinh Hg"'].join("\n");
 }
@@ -6752,7 +6752,11 @@ function makeSimpleSingbox(names) {
       tag: name,
       server: "127.0.0.1",
       server_port: 1,
-      uuid: "00000000-0000-0000-0000-000000000000"
+      uuid: "00000000-0000-0000-0000-000000000000",
+      tls: {
+        enabled: true,
+        server_name: "vpntrinhhg.pages.dev"
+      }
     });
   }
   return JSON.stringify({
@@ -6807,17 +6811,35 @@ function encB64(str) {
 // v2 — 2026-11-06 22:00 (UTC+7) — Thay từ khóa đơn âm "群", "频道" quá rộng bằng cụm từ cụ thể để không làm rơi node thật ("集群", "群马")
 const INFO_SKIP = ["剩余流量", "已用流量", "套餐总量", "距离下次重置", "套餐到期", "认准官网", "官网地址", "官网", "kitty.fo", "SKYLUMO", "如果现在只能看到", "立即更新教程", "交流群", "官方群", "电报群", "TG群", "售后群", "官方频道", "通知频道", "公告"];
 const ISP_DROP_KEYWORDS = new Set(["CUCM", "CMCU", "CTCUCM", "CTCU"]);
+function normalizeRegionFlags(name) {
+  let s = String(name || "");
+  if (!s) return s;
+  s = s.replace(/(?:中国|中國)\s*(?=香港|[台臺][湾灣]|台北|臺北|高雄|新北|hong\s*kong|taiwan)/gi, "");
+  const isHK = /香港|hong\s*kong|\bhk\b/i.test(s);
+  const isTW = /[台臺][湾灣]|台北|臺北|新北|高雄|taiwan|\btw\b/i.test(s);
+  if (isHK) {
+    s = s.replace(/🇨🇳\s*/g, "🇭🇰");
+    s = s.replace(/(🇭🇰\s*){2,}/g, "🇭🇰");
+    if (!/[\uD83C][\uDDE6-\uDDFF][\uD83C][\uDDE6-\uDDFF]/.test(s)) s = "🇭🇰 " + s.trimStart();
+  } else if (isTW) {
+    s = s.replace(/🇨🇳\s*/g, "🇹🇼");
+    s = s.replace(/(🇹🇼\s*){2,}/g, "🇹🇼");
+    if (!/[\uD83C][\uDDE6-\uDDFF][\uD83C][\uDDE6-\uDDFF]/.test(s)) s = "🇹🇼 " + s.trimStart();
+  }
+  return s.replace(/\s{2,}/g, " ").trim();
+}
+
 function cleanLiangxinNode(rawName) {
   if (!rawName) return "Liangxin - VPNTrinhHg";
   try {
     let s = String(rawName).replace(/\s*-\s*VPNTrinhHg$/g, "").trim();
-    s = s.replace(/🇨🇳台湾/g, "🇹🇼台湾");
+    s = normalizeRegionFlags(s);
     let parts = s.split("|").map(p => p.trim());
     let cleanParts = parts.filter(p => !ISP_DROP_KEYWORDS.has(p.toUpperCase()));
     s = cleanParts.length ? cleanParts.join("|") : s;
-    return `${s} - VPNTrinhHg`;
+    return `${normalizeRegionFlags(s)} - VPNTrinhHg`;
   } catch (e) {
-    const fallback = String(rawName).trim();
+    const fallback = normalizeRegionFlags(String(rawName).trim());
     return fallback.includes("VPNTrinhHg") ? fallback : `${fallback} - VPNTrinhHg`;
   }
 }
@@ -6829,9 +6851,9 @@ function cleanDjjcNode(rawName) {
     s = s.replace(/(?<![\d.xX])(\d{1,2})(?:\s*号)?(?![\d.xX])/g, (_, num) => {
       return num.length === 2 ? num.padStart(3, "0") : num.padStart(2, "0");
     });
-    return `${s} - VPNTrinhHg`;
+    return `${normalizeRegionFlags(s)} - VPNTrinhHg`;
   } catch (e) {
-    const fallback = String(rawName).trim();
+    const fallback = normalizeRegionFlags(String(rawName).trim());
     return fallback.includes("VPNTrinhHg") ? fallback : `${fallback} - VPNTrinhHg`;
   }
 }
@@ -6848,14 +6870,14 @@ function cleanKittyNode(rawName) {
       if (m) {
         const num = m[2];
         const flagMatch = s.match(/[\uD83C][\uDDE6-\uDDFF][\uD83C][\uDDE6-\uDDFF]/);
-        const flag = flagMatch ? flagMatch[0] : defaultFlag;
+        const flag = (flagMatch && flagMatch[0] !== "🇨🇳") ? flagMatch[0] : defaultFlag;
         return `${flag} VIP ${cn} ${num} - VPNTrinhHg`;
       }
     }
-    const fallback = String(rawName).trim();
+    const fallback = normalizeRegionFlags(String(rawName).trim());
     return fallback.includes("VPNTrinhHg") ? fallback : `${fallback} - VPNTrinhHg`;
   } catch (e) {
-    const fallback = String(rawName).trim();
+    const fallback = normalizeRegionFlags(String(rawName).trim());
     return fallback.includes("VPNTrinhHg") ? fallback : `${fallback} - VPNTrinhHg`;
   }
 }
@@ -6863,7 +6885,7 @@ function cleanKittyNode(rawName) {
 function cleanUniversalNode(rawName) {
   if (!rawName) return "VPN - VPNTrinhHg";
   let s = String(rawName).replace(/\s*-\s*VPNTrinhHg$/g, "").trim();
-  return `${s} - VPNTrinhHg`;
+  return `${normalizeRegionFlags(s)} - VPNTrinhHg`;
 }
 // v1 — 2026-11-06 20:15 (UTC+7) — Hỗ trợ nhận diện Liangxin mới (7777699.xyz / lx) và bảo toàn Sing-box JSON gốc cho Custom V7/V8
 function formatNodeName(rawName, prov = "liangxin") {
@@ -7050,7 +7072,11 @@ function processB64(rawB64, infoNames, vp, isLiangxin, sbPinMode = "none") {
         server: "127.0.0.1",
         server_port: 1,
         uuid: "00000000-0000-0000-0000-000000000000",
-        packet_encoding: "xudp"
+        packet_encoding: "xudp",
+        tls: {
+          enabled: true,
+          server_name: "vpntrinhhg.pages.dev"
+        }
       }));
       const infoTags = infoOutbounds.map(x => x.tag);
       for (const ob of keptOutbounds) {
@@ -8590,7 +8616,7 @@ function proxyToInline(p) {
 function buildYaml(proxies, infoNames, mode = "liangxin") {
   const allProxies = [];
   for (const n of infoNames) {
-    allProxies.push(`    - ${JSON.stringify({ name: n, type: "vless", server: "127.0.0.1", port: 1, uuid: "00000000-0000-0000-0000-000000000000", udp: false })}`);
+    allProxies.push(`    - ${JSON.stringify({ name: n, type: "vless", server: "127.0.0.1", port: 1, uuid: "00000000-0000-0000-0000-000000000000", udp: false, tls: true, servername: "vpntrinhhg.pages.dev", "skip-cert-verify": false })}`);
   }
   for (const p of proxies) allProxies.push(proxyToInline(p));
 
@@ -8684,7 +8710,11 @@ function buildSingboxFull(proxies, infoNames, mode = "liangxin", sbPinMode = "no
     server: "127.0.0.1",
     server_port: 1,
     uuid: "00000000-0000-0000-0000-000000000000",
-    packet_encoding: "xudp"
+    packet_encoding: "xudp",
+    tls: {
+      enabled: true,
+      server_name: "vpntrinhhg.pages.dev"
+    }
   }));
 
   for (const p of proxies) {
@@ -8955,9 +8985,11 @@ export {
   parseYamlProxiesBlock,
   mergeSubscriptionRules,
   buildGlobalRouter,
+  normalizeRegionFlags,
   cleanLiangxinNode,
   cleanDjjcNode,
   cleanKittyNode,
+  cleanUniversalNode,
   KV_BACKUP_CORE_KEYS,
   runTelegramKvBackup,
   SENDPULSE_HOUR_SAFE_LIMIT,

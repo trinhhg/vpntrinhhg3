@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import * as workerMod from '../worker.js';
 
 /**
  * tests/payment-fulfillment.test.js
@@ -1256,6 +1257,141 @@ describe('Phần F: 10 Ca Kiểm Thử Tra Cứu Lịch Sử Email Kho TEST & Re
       const me = { n, field: 'info' + n };
       const ord = { id: 'DH_' + n, info1: 'l1', info2: 'l2', info3: 'l3' };
       expect(ord[me.field]).toBe('l' + n);
+    }
+  });
+});
+
+describe('Worker /api/public/order Portal Renew (Expired & Multi-Active Regression)', () => {
+  it('cho phép gia hạn đích danh đơn đã hết hạn (activeUserOrders=0) và đơn cụ thể khi khách có >= 2 đơn đang hoạt động', async () => {
+    const email = 'qa_renew_multi@example.com';
+    const existingRows = [
+      {
+        id: 'DHEXPIRED001',
+        email,
+        pkgId: 't1',
+        pkgName: 'Gói 1 tháng',
+        pkgData: '100GB',
+        status: 'success',
+        expDate: '01/01/2025',
+        info3: 'https://vpntrinhhg3.pages.dev/v1/VPNTrinhHg?OwO=expTok1',
+        createdTs: 1700000000000,
+      },
+      {
+        id: 'DHACTIVE0001',
+        email,
+        pkgId: 't1',
+        pkgName: 'Gói 1 tháng',
+        pkgData: '100GB',
+        status: 'success',
+        expDate: '30/12/2027',
+        info3: 'https://vpntrinhhg3.pages.dev/v1/VPNTrinhHg?OwO=actTok1',
+        createdTs: 1750000000000,
+      },
+      {
+        id: 'DHACTIVE0002',
+        email,
+        pkgId: 't2',
+        pkgName: 'Gói 1 tháng',
+        pkgData: '500GB',
+        status: 'success',
+        expDate: '31/12/2027',
+        info3: 'https://vpntrinhhg3.pages.dev/v1/VPNTrinhHg?OwO=actTok2',
+        createdTs: 1760000000000,
+      },
+    ];
+    const kvStore = new Map([
+      ['ALL_CMS', JSON.stringify({ settings: {} })],
+      ['ALL_LINKS', '[]'],
+      ['LINK_POOL', '[]'],
+    ]);
+    const mockKV = {
+      get: async k => kvStore.get(k) ?? null,
+      put: async (k, v) => { kvStore.set(k, v); },
+      delete: async k => { kvStore.delete(k); },
+    };
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (u, init) => {
+      const s = String(u);
+      if (s.includes('/rest/v1/ALL_ORDERS')) {
+        if (!init || !init.method || init.method === 'GET') {
+          return new Response(JSON.stringify(existingRows), { status: 200 });
+        }
+        const body = JSON.parse(init.body || '{}');
+        existingRows.push(body);
+        return new Response(JSON.stringify([body]), { status: 201 });
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    };
+
+    try {
+      const env = {
+        VPN_KV3: mockKV,
+        SUPABASE_URL: 'https://sb.example.supabase.co',
+        SUPABASE_KEY: 'sb-key',
+        WEB_INDEX: '3',
+      };
+      const ctx = { waitUntil: () => {} };
+
+      // 1. Renew specific active order #1 when customer has 2 active orders
+      const resMulti = await workerMod.default.fetch(
+        new Request('https://vpntrinhhg3.pages.dev/api/public/order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: 'DHRENEWMULT1',
+            email,
+            pkgId: 't1',
+            qty: 1,
+            method: 'Ngân hàng VN',
+            renewOf: 'DHACTIVE0001',
+          }),
+        }),
+        env,
+        ctx
+      );
+      expect(resMulti.status).toBe(200);
+      const savedMulti = existingRows.find(r => r.id === 'DHRENEWMULT1');
+      expect(savedMulti.orderType).toBe('renew');
+      expect(JSON.parse(savedMulti.lockInfo)._wf.renewOf).toBe('DHACTIVE0001');
+      expect(JSON.parse(savedMulti.lockInfo)._wf.subLinkDecision).toBe('KEEP_EXISTING');
+      expect(JSON.parse(savedMulti.lockInfo)._wf.targetLink).toBe('https://vpntrinhhg3.pages.dev/v1/VPNTrinhHg?OwO=actTok1');
+
+      // 2. Renew expired order from Portal when no active orders exist
+      const expOnlyRows = [existingRows[0]];
+      globalThis.fetch = async (u, init) => {
+        const s = String(u);
+        if (s.includes('/rest/v1/ALL_ORDERS')) {
+          if (!init || !init.method || init.method === 'GET') return new Response(JSON.stringify(expOnlyRows), { status: 200 });
+          const body = JSON.parse(init.body || '{}');
+          expOnlyRows.push(body);
+          return new Response(JSON.stringify([body]), { status: 201 });
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      };
+      const resExp = await workerMod.default.fetch(
+        new Request('https://vpntrinhhg3.pages.dev/api/public/order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: 'DHRENEWEXP01',
+            email,
+            pkgId: 't1',
+            qty: 1,
+            method: 'Ngân hàng VN',
+            renewOf: 'DHEXPIRED001',
+          }),
+        }),
+        env,
+        ctx
+      );
+      expect(resExp.status).toBe(200);
+      const savedExp = expOnlyRows.find(r => r.id === 'DHRENEWEXP01');
+      expect(savedExp.orderType).toBe('renew');
+      expect(JSON.parse(savedExp.lockInfo)._wf.renewOf).toBe('DHEXPIRED001');
+      expect(JSON.parse(savedExp.lockInfo)._wf.subLinkDecision).toBe('KEEP_EXISTING');
+      expect(JSON.parse(savedExp.lockInfo)._wf.targetLink).toBe('https://vpntrinhhg3.pages.dev/v1/VPNTrinhHg?OwO=expTok1');
+    } finally {
+      globalThis.fetch = origFetch;
     }
   });
 });

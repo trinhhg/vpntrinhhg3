@@ -120,6 +120,38 @@ class TestUpdateSubHy2(unittest.TestCase):
         self.assertIn("skip-cert-verify: false", yaml_out)
         self.assertIn("vless.example.com", sb_out)
 
+    def test_info_nodes_have_tls_and_hk_tw_flags_never_use_cn(self):
+        import json as _json
+
+        sb = _json.loads(update_sub.build_singbox_full([], "liangxin"))
+        info_obs = [o for o in sb["outbounds"] if o.get("server") == "127.0.0.1"]
+        self.assertGreaterEqual(len(info_obs), 2)
+        for io in info_obs:
+            self.assertEqual(io.get("tls"), {"enabled": True, "server_name": "vpntrinhhg.pages.dev"})
+
+        self.assertIn("security=tls&sni=vpntrinhhg.pages.dev#", update_sub.INFO_VLESS_PREFIX)
+        yaml_str = update_sub.build_yaml([], "liangxin")
+        self.assertIn("tls: true", yaml_str)
+        self.assertIn("servername: vpntrinhhg.pages.dev", yaml_str)
+
+        for raw in ["🇨🇳香港 01|CMCU", "🇨🇳 香港专线02", "中国香港 BGP 03", "香港 04", "🇨🇳Hong Kong 05"]:
+            for fn in (update_sub.clean_liangxin_node, update_sub.clean_djjc_node, update_sub.clean_universal_node):
+                out = fn(raw)
+                self.assertNotIn("🇨🇳", out)
+                self.assertNotIn("中国", out)
+                self.assertIn("🇭🇰", out)
+
+        for raw in ["🇨🇳台湾 01|CTCU", "🇨🇳 台灣专线02", "中国台湾 03", "台湾 04", "台北 05", "🇨🇳Taiwan 06"]:
+            for fn in (update_sub.clean_liangxin_node, update_sub.clean_djjc_node, update_sub.clean_universal_node):
+                out = fn(raw)
+                self.assertNotIn("🇨🇳", out)
+                self.assertNotIn("中国", out)
+                self.assertIn("🇹🇼", out)
+
+        self.assertEqual(update_sub.clean_kitty_node("🇨🇳Hong Kong 01"), "🇭🇰 VIP 香港 01 - VPNTrinhHg")
+        self.assertEqual(update_sub.clean_kitty_node("🇨🇳Taiwan 02"), "🇹🇼 VIP 台湾 02 - VPNTrinhHg")
+        self.assertEqual(update_sub.normalize_region_flags("🇨🇳回国 01"), "🇨🇳回国 01")
+
 
 if __name__ == "__main__":
     unittest.main()

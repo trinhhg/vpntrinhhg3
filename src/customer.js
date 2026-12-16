@@ -172,6 +172,7 @@ let isUpgradeMode = false, isRenewMode = false, upgradeConfirmed = false, baseOr
 let lastScrollY = 0, pollT = null, tickT = null, skew = 0, lastSig = '';
 let pendingChildOrder = null, childPollT = null;
 let emailLookupState = 'idle', emailLookupSeq = 0, currentSubDecision = '', existingCustomerLinks = [], detectedRenewOf = '', lastCheckedEmail = '';
+let curActivePolicySection = 'terms';
 // $ imported from ./shared.js
 // esc imported from ./shared.js
 
@@ -5359,6 +5360,7 @@ function scrollToPolicySection(id) {
 
 function showPolicyPage(targetSection, skipPush = false) {
   const sec = ['terms', 'disclaimer', 'refund'].includes(targetSection) ? targetSection : 'terms';
+  curActivePolicySection = sec;
   const sub = targetSection ? `/${sec}` : '';
   if (!skipPush && typeof router !== 'undefined') {
     router.navigate(`${appRoutes.policy}${sub}`);
@@ -5679,11 +5681,27 @@ function setupAppRoutes(onlyCustom = false) {
       applyRouteScroll(`${basePath}/${tp || 'terms'}`, isPop);
     });
   };
+  const bindOrderBaseRoute = (basePath) => {
+    if (!basePath || boundCustomRouteKeys.has('order:' + basePath)) return;
+    boundCustomRouteKeys.add('order:' + basePath);
+    router.on(basePath, () => {
+      const isPop = consumePopstateNav();
+      const targetOid = (oCache && oCache.id) || currentUrlOrderId || '';
+      if (targetOid) {
+        router.navigate(`/portal/order/${encodeURIComponent(normOrderIdClean(targetOid))}`);
+        return;
+      }
+      showLandingPage();
+      openPortalAuthModal();
+      applyRouteScroll(basePath, isPop);
+    });
+  };
 
   if (onlyCustom) {
     bindPackagesRoute(appRoutes.packages);
     bindGuideRoutes(appRoutes.guide);
     bindPolicyRoutes(appRoutes.policy);
+    bindOrderBaseRoute(appRoutes.order);
     return;
   }
   if (appRoutesBound) return;
@@ -5836,6 +5854,9 @@ function setupAppRoutes(onlyCustom = false) {
   bindPolicyRoutes(appRoutes.policy);
   if (appRoutes.policy !== DEFAULT_ROUTES.policy) bindPolicyRoutes(DEFAULT_ROUTES.policy);
   if (!appRoutes.policy.startsWith('/policy')) bindPolicyRoutes('/policy');
+  bindOrderBaseRoute('/portal');
+  bindOrderBaseRoute(appRoutes.order);
+  if (appRoutes.order !== DEFAULT_ROUTES.order) bindOrderBaseRoute(DEFAULT_ROUTES.order);
 
   router.notFound(() => {
     document.documentElement.classList.remove('portal-boot-route');
