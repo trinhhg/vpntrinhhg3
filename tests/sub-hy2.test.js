@@ -3,6 +3,9 @@ import * as workerMod from '../worker.js';
 
 const {
   parseURI,
+  normalizeHexFingerprint,
+  hexToBase64,
+  detectSingboxPinMode,
   processB64,
   buildYaml,
   buildSingboxFull,
@@ -79,10 +82,11 @@ describe('Hidden Subscription & Hysteria2 (hy2) Technical Audit (TDD)', () => {
     expect(yamlStr).toContain('🇸🇬');
     expect(yamlStr).toContain('2b6c9b75b2ef903fbe66ee91d1801941dea0ddb5429505ae3bce65e2fb17ad45');
     expect(yamlStr).toContain('"ports":"60000-65530"');
-    expect(yamlStr).toContain('"skip-cert-verify":true');
+    expect(yamlStr).toContain('"skip-cert-verify":false');
 
     const decoded = Buffer.from(newB64, 'base64').toString('utf8');
     expect(decoded).not.toContain('%5CU0001F1F8');
+    expect(decoded).toContain('insecure=0');
     expect(decoded).toContain('pinSHA256=2b6c9b75b2ef903fbe66ee91d1801941dea0ddb5429505ae3bce65e2fb17ad45');
     expect(decoded).toContain('sni=iosapps.itunes.apple.com');
     expect(decoded).toContain('mport=60000-65530');
@@ -94,8 +98,17 @@ describe('Hidden Subscription & Hysteria2 (hy2) Technical Audit (TDD)', () => {
     const sb = JSON.parse(singboxStr);
     const hy2Out = sb.outbounds.find(o => o.type === 'hysteria2');
     expect(hy2Out.tls.insecure).toBe(true);
+    expect(hy2Out.tls.certificate_sha256).toBeUndefined();
     expect(hy2Out.tls.server_name).toBe('iosapps.itunes.apple.com');
     expect(hy2Out.server_ports).toEqual(['60000:65530']);
+
+    const resV15 = processB64(sampleYaml, infoNames, VP, 'liangxin', 'v15');
+    const sbV15 = JSON.parse(resV15.singboxStr);
+    const hy2OutV15 = sbV15.outbounds.find(o => o.type === 'hysteria2');
+    expect(hy2OutV15.tls.insecure).toBe(false);
+    expect(hy2OutV15.tls.certificate_sha256).toEqual([
+      Buffer.from('2b6c9b75b2ef903fbe66ee91d1801941dea0ddb5429505ae3bce65e2fb17ad45', 'hex').toString('base64'),
+    ]);
   });
 
   it('TC-S03: Multi-line block Clash YAML (Kitty) parses completely without returning error', () => {
@@ -366,5 +379,129 @@ describe('Hidden Subscription & Hysteria2 (hy2) Technical Audit (TDD)', () => {
     } finally {
       globalThis.fetch = origFetch;
     }
+  });
+
+  it('TC-S10: normalizeHexFingerprint, hexToBase64, and detectSingboxPinMode gate pinning safely by client capability', () => {
+    const sampleHex = '2B:6C:9B:75:B2:EF:90:3F:BE:66:EE:91:D1:80:19:41:DE:A0:DD:B5:42:95:05:AE:3B:CE:65:E2:FB:17:AD:45';
+    const expectedNorm = '2b6c9b75b2ef903fbe66ee91d1801941dea0ddb5429505ae3bce65e2fb17ad45';
+    expect(normalizeHexFingerprint(sampleHex)).toBe(expectedNorm);
+    expect(normalizeHexFingerprint('abcdef123456')).toBe('');
+    expect(normalizeHexFingerprint('zzzz')).toBe('');
+    expect(hexToBase64(sampleHex)).toBe(Buffer.from(expectedNorm, 'hex').toString('base64'));
+    expect(hexToBase64('abcdef123456')).toBe('');
+
+    expect(detectSingboxPinMode('HiddifyNext/5.9.15 (android) like ClashMeta v2ray sing-box')).toBe('v15');
+    expect(detectSingboxPinMode('Hiddify/5.0.0')).toBe('v15');
+    expect(detectSingboxPinMode('sing-box/1.15.0')).toBe('v15');
+    expect(detectSingboxPinMode('Karing/1.1.0', new URL('https://worker.example.com/v1?sb_pin=1'))).toBe('v15');
+
+    expect(detectSingboxPinMode('Karing/1.1.0')).toBe('none');
+    expect(detectSingboxPinMode('NekoBox/1.0.0')).toBe('none');
+    expect(detectSingboxPinMode('sing-box/1.12.0')).toBe('none');
+    expect(detectSingboxPinMode('HiddifyNext/2.5.7 (windows)')).toBe('none');
+  });
+
+  it('TC-S11: Worker /v1 single and /v4 combo emit certificate_sha256 for Hiddify v5+ while protecting Karing/old clients and keeping YAML/URI pins', async () => {
+    const pinnedHex = '2b6c9b75b2ef903fbe66ee91d1801941dea0ddb5429505ae3bce65e2fb17ad45';
+    const expectedB64 = Buffer.from(pinnedHex, 'hex').toString('base64');
+
+    const b64Leg1 = Buffer.from([
+      `hysteria2://pw1@hy-pinned.example.com:60000?sni=apple.com&insecure=1&pinSHA256=${pinnedHex}#SG01_Pinned`,
+      'vless://11111111-1111-1111-1111-111111111111@vless.example.com:443?type=tcp&security=reality&pbk=pubk123&sid=01ab&sni=hoyoverse.com&fp=chrome#HK01_Reality',
+    ].join('\n'), 'utf8').toString('base64');
+    const b64Leg2 = Buffer.from([
+      'hysteria2://pw2@hy-unpinned.example.com:443?sni=bing.com&insecure=1#JP02_Unpinned',
+    ].join('\n'), 'utf8').toString('base64');
+
+    const kvStore = new Map([
+      ['GLOBAL_ROUTER', JSON.stringify({
+        singleTok1: {
+          origTok: 'origLeg1',
+          origUrl: 'https://sub1.7777699.xyz/api/v1/owo?OwO=origLeg1',
+          provider: 'lx',
+          protocol: 'v1',
+          expDate: '30/12/2026',
+        },
+        comboTok1: {
+          isCombo: true,
+          tokens: ['origLeg1', 'origLeg2'],
+          origUrls: [
+            'https://sub1.7777699.xyz/api/v1/owo?OwO=origLeg1',
+            'https://sub.djjc.top/api/v1/client/subscribe?token=origLeg2',
+          ],
+          providers: ['lx', 'dj'],
+          expDate: '30/12/2026',
+        },
+      })],
+      ['GLOBAL_SUBS', JSON.stringify({
+        origLeg1: { body_b64: b64Leg1 },
+        origLeg2: { body_b64: b64Leg2 },
+      })],
+    ]);
+    const mockKV = {
+      get: async (k) => kvStore.get(k) ?? null,
+      put: async (k, v) => { kvStore.set(k, v); },
+      delete: async (k) => { kvStore.delete(k); },
+    };
+    const env = { VPN_KV3: mockKV, ADMIN_PASSWORD: 'adm', WEB_API_SECRET2: 'sec2' };
+    const ctx = { waitUntil: () => {} };
+
+    // 1. Hiddify v5+ on /v4 combo
+    const resHiddify = await workerMod.default.fetch(
+      new Request('https://worker.example.com/v4/VPNTrinhHg?lidj=comboTok1', {
+        headers: { 'User-Agent': 'HiddifyNext/5.9.15 (android) like ClashMeta v2ray sing-box' },
+      }),
+      env,
+      ctx
+    );
+    expect(resHiddify.headers.get('subscription-userinfo')).toMatch(/^expire=\d+$/);
+    const sbHiddify = JSON.parse(await resHiddify.text());
+    const pinnedOut = sbHiddify.outbounds.find(o => o.server === 'hy-pinned.example.com');
+    const unpinnedOut = sbHiddify.outbounds.find(o => o.server === 'hy-unpinned.example.com');
+    const realityOut = sbHiddify.outbounds.find(o => o.server === 'vless.example.com');
+    expect(pinnedOut.tls.insecure).toBe(false);
+    expect(pinnedOut.tls.certificate_sha256).toEqual([expectedB64]);
+    expect(unpinnedOut.tls.insecure).toBe(true);
+    expect(unpinnedOut.tls.certificate_sha256).toBeUndefined();
+    expect(realityOut.tls.reality.public_key).toBe('pubk123');
+
+    // 2. Karing & legacy HiddifyNext/2.x must NOT receive certificate_sha256
+    for (const legacyUa of ['Mozilla/5.0 Karing/1.1.0', 'HiddifyNext/2.5.7 (windows) like ClashMeta v2ray sing-box']) {
+      const resLegacy = await workerMod.default.fetch(
+        new Request('https://worker.example.com/v1/VPNTrinhHg?OwO=singleTok1', {
+          headers: { 'User-Agent': legacyUa },
+        }),
+        env,
+        ctx
+      );
+      const sbLegacy = JSON.parse(await resLegacy.text());
+      const hyLegacy = sbLegacy.outbounds.find(o => o.type === 'hysteria2');
+      expect(hyLegacy.tls.insecure).toBe(true);
+      expect(hyLegacy.tls.certificate_sha256).toBeUndefined();
+    }
+
+    // 3. FlClash YAML
+    const resClash = await workerMod.default.fetch(
+      new Request('https://worker.example.com/v4/VPNTrinhHg?lidj=comboTok1', {
+        headers: { 'User-Agent': 'FlClash/v0.9.5' },
+      }),
+      env,
+      ctx
+    );
+    const clashYaml = await resClash.text();
+    expect(clashYaml).toContain(`"skip-cert-verify":false,"fingerprint":"${pinnedHex}"`);
+    expect(clashYaml).toContain('"server":"hy-unpinned.example.com","port":443,"password":"pw2","udp":true,"sni":"bing.com","skip-cert-verify":true');
+
+    // 4. Shadowrocket Base64 URI
+    const resUri = await workerMod.default.fetch(
+      new Request('https://worker.example.com/v4/VPNTrinhHg?lidj=comboTok1', {
+        headers: { 'User-Agent': 'Shadowrocket/2100' },
+      }),
+      env,
+      ctx
+    );
+    const uriText = Buffer.from(await resUri.text(), 'base64').toString('utf8');
+    expect(uriText).toContain(`hy-pinned.example.com:60000?sni=apple.com&insecure=0&pinSHA256=${pinnedHex}`);
+    expect(uriText).toContain('hy-unpinned.example.com:443?sni=bing.com&insecure=1');
   });
 });

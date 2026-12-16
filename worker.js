@@ -2557,6 +2557,7 @@ export default {
         const isBrowser = !isVpnClient && /mozilla|chrome|safari|firefox|edge|opera|msie|trident/i.test(ua);
         const isSingbox = /hiddify|sing-box|singbox|nekobox|nekoray|singbox-legacy|karing/i.test(ua);
         const isClash = !isSingbox && /clash|meta|stash|surfboard|flclash|mihomo|clashmeta/i.test(ua);
+        const sbPinMode = detectSingboxPinMode(ua, url);
         const VP = "vless://00000000-0000-0000-0000-000000000000@127.0.0.1:1?type=tcp#";
         if (!tktData || !tktData.url || Date.now() > Number(tktData.exp || 0)) {
           const expSecCfg = (tktData && tktData.sec) || 30;
@@ -2600,6 +2601,7 @@ export default {
         const SUB_UPDATE_INTERVAL_HOURS = "1";
         const isSingbox = /hiddify|sing-box|singbox|nekobox|nekoray|singbox-legacy|karing/i.test(ua);
         const isClash = !isSingbox && /clash|meta|stash|surfboard|flclash|mihomo|clashmeta/i.test(ua);
+        const sbPinMode = detectSingboxPinMode(ua, url);
         const rh = new Headers({ ...CORS });
         rh.set("profile-title", "VPNTrinhHg");
         rh.set("profile-update-interval", SUB_UPDATE_INTERVAL_HOURS);
@@ -2745,7 +2747,7 @@ export default {
               if (!fetched.ok) return getDead();
               const rawText = fetched.rawText;
               const provName = modeFromProv(targetProv, targetUrl);
-              const { newB64, yamlStr, singboxStr, error: procErr } = processB64(rawText, ACTIVE_INFO_NAMES, VP, provName);
+              const { newB64, yamlStr, singboxStr, error: procErr } = processB64(rawText, ACTIVE_INFO_NAMES, VP, provName, sbPinMode);
               if (procErr || (!newB64 && !yamlStr && !singboxStr)) return getDead();
               return isSingbox ? respond(singboxStr, "singbox", expireSec) : isClash ? respond(yamlStr, "yaml", expireSec) : respond(newB64, "b64", expireSec);
             }
@@ -2770,12 +2772,13 @@ export default {
 
             if (!combinedNodeLines.length) return getDead();
 
+            const normalizedComboLines = normalizeHy2UriLines(combinedNodeLines);
             const infoLines = ACTIVE_INFO_NAMES.map(n => VP + encodeURIComponent(n));
-            const allLines = [...infoLines, ...combinedNodeLines];
+            const allLines = [...infoLines, ...normalizedComboLines];
             const comboB64 = encB64(allLines.join("\n"));
 
             const proxies = [];
-            for (const line of combinedNodeLines) {
+            for (const line of normalizedComboLines) {
               const p = parseURI(line);
               if (p && p.server && p.name) proxies.push(p);
             }
@@ -2787,7 +2790,7 @@ export default {
             else if (pairSet.has("kt") && pairSet.has("dj")) comboMode = "combo_kidj";
 
             if (isSingbox) {
-              const sbStr = buildSingboxFull(proxies, ACTIVE_INFO_NAMES, comboMode);
+              const sbStr = buildSingboxFull(proxies, ACTIVE_INFO_NAMES, comboMode, sbPinMode);
               return respond(sbStr, "singbox", expireSec);
             }
             if (isClash) {
@@ -2805,28 +2808,31 @@ export default {
 
           const serveSingleCached = (entry) => {
             if (!entry) return null;
+            const rawNodes = extractNodes(entry);
+            const normalizedRawNodes = normalizeHy2UriLines(rawNodes);
+            const proxies = [];
+            for (const line of normalizedRawNodes) {
+              const p = parseURI(line);
+              if (p && p.server && p.name) proxies.push(p);
+            }
             if (isCustomMode) {
-              if (isSingbox && entry.body_singbox && entry.body_singbox.length > 200) return respond(entry.body_singbox, "singbox", expireSec);
+              if (isSingbox && entry.body_singbox && entry.body_singbox.length > 200) {
+                const sbOut = sbPinMode === "v15" ? patchCustomSingboxStr(entry.body_singbox, proxies, sbPinMode) : entry.body_singbox;
+                return respond(sbOut, "singbox", expireSec);
+              }
               if (isClash && entry.body_yaml && entry.body_yaml.length > 100) return respond(entry.body_yaml, "yaml", expireSec);
             }
-            const rawNodes = extractNodes(entry);
-            if (!rawNodes.length) return null;
+            if (!normalizedRawNodes.length) return null;
             const infoLines = ACTIVE_INFO_NAMES.map(n => VP + encodeURIComponent(n));
-            const allLines = [...infoLines, ...rawNodes];
+            const allLines = [...infoLines, ...normalizedRawNodes];
             const singleB64 = encB64(allLines.join("\n"));
 
             if (!isSingbox && !isClash) {
               return respond(singleB64, "b64", expireSec);
             }
 
-            const proxies = [];
-            for (const line of rawNodes) {
-              const p = parseURI(line);
-              if (p && p.server && p.name) proxies.push(p);
-            }
-
             if (isSingbox) {
-              const sbStr = buildSingboxFull(proxies, ACTIVE_INFO_NAMES, singleMode);
+              const sbStr = buildSingboxFull(proxies, ACTIVE_INFO_NAMES, singleMode, sbPinMode);
               return respond(sbStr, "singbox", expireSec);
             }
             if (isClash) {
@@ -6870,7 +6876,7 @@ function formatNodeName(rawName, prov = "liangxin") {
 }
 
 // v2 — 2026-11-06 22:00 (UTC+7) — Hỗ trợ đầu vào Sing-box JSON, YAML, URI list (Base64 hoặc plain-text), cập nhật tag tham chiếu Sing-box và bắt lỗi định dạng rõ ràng
-function processB64(rawB64, infoNames, vp, isLiangxin) {
+function processB64(rawB64, infoNames, vp, isLiangxin, sbPinMode = "none") {
   const rawTrim = String(rawB64 || "").trim();
   if (!rawTrim) return {
     newB64: "",
@@ -7140,15 +7146,21 @@ function processB64(rawB64, infoNames, vp, isLiangxin) {
       }
 
       const newLine = base + "#" + encodeURIComponent(newName);
-      newB64Lines.push(newLine);
       const proxy = parseURI(newLine);
-      if (proxy && proxy.server && proxy.name) proxies.push(proxy);
+      if (proxy && proxy.server && proxy.name) {
+        proxies.push(proxy);
+        newB64Lines.push((proxy.type === "hysteria2" && normalizeHexFingerprint(proxy.fingerprint)) ? (proxyToUri(proxy) || newLine) : newLine);
+      } else {
+        newB64Lines.push(newLine);
+      }
     }
   }
 
   const newB64 = encB64(newB64Lines.join("\n"));
   const yamlStr = customYamlStr || (proxies.length ? buildYaml(proxies, infoNames, isLiangxin) : "");
-  const singboxStr = customSingboxStr || (proxies.length ? buildSingboxFull(proxies, infoNames, isLiangxin) : "");
+  const singboxStr = customSingboxStr
+    ? (sbPinMode === "v15" ? patchCustomSingboxStr(customSingboxStr, proxies, sbPinMode) : customSingboxStr)
+    : (proxies.length ? buildSingboxFull(proxies, infoNames, isLiangxin, sbPinMode) : "");
 
   return { newB64, yamlStr, singboxStr };
 }
@@ -7357,10 +7369,16 @@ function proxyToUri(p) {
   const frag = encodeURIComponent(p.name || "VPN Node");
   if (p.type === "hysteria2" || p.type === "hy2") {
     const qp = [];
+    const fpHex = normalizeHexFingerprint(p.fingerprint);
     if (p.sni) qp.push(`sni=${encodeURIComponent(p.sni)}`);
-    if (p["skip-cert-verify"] === true) qp.push("insecure=1");
-    else if (p["skip-cert-verify"] === false) qp.push("insecure=0");
-    if (p.fingerprint) qp.push(`pinSHA256=${encodeURIComponent(p.fingerprint)}`);
+    if (fpHex) {
+      qp.push("insecure=0");
+      qp.push(`pinSHA256=${encodeURIComponent(fpHex)}`);
+    } else {
+      if (p["skip-cert-verify"] === true) qp.push("insecure=1");
+      else if (p["skip-cert-verify"] === false) qp.push("insecure=0");
+      if (p.fingerprint) qp.push(`pinSHA256=${encodeURIComponent(p.fingerprint)}`);
+    }
     if (p.alpn) {
       const alpnStr = Array.isArray(p.alpn) ? p.alpn.join(",") : String(p.alpn);
       if (alpnStr) qp.push(`alpn=${encodeURIComponent(alpnStr)}`);
@@ -8536,10 +8554,16 @@ function proxyToInline(p) {
   } else if (p.type === "hysteria2") {
     out.password = p.password;
     out.udp = p.udp !== false;
+    const fpHex = normalizeHexFingerprint(p.fingerprint);
     if (p.sni) out.sni = p.sni;
-    if (p["skip-cert-verify"] === true) out["skip-cert-verify"] = true;
-    else if (p["skip-cert-verify"] === false) out["skip-cert-verify"] = false;
-    if (p.fingerprint) out.fingerprint = p.fingerprint;
+    if (fpHex) {
+      out["skip-cert-verify"] = false;
+      out.fingerprint = fpHex;
+    } else {
+      if (p["skip-cert-verify"] === true) out["skip-cert-verify"] = true;
+      else if (p["skip-cert-verify"] === false) out["skip-cert-verify"] = false;
+      if (p.fingerprint) out.fingerprint = p.fingerprint;
+    }
     if (p.alpn) out.alpn = Array.isArray(p.alpn) ? p.alpn : String(p.alpn).split(",").map(s => s.trim()).filter(Boolean);
     if (p.obfs) out.obfs = p.obfs;
     if (p["obfs-password"]) out["obfs-password"] = p["obfs-password"];
@@ -8600,7 +8624,7 @@ function buildYaml(proxies, infoNames, mode = "liangxin") {
   return lines.join("\n");
 }
 
-function buildSingboxFull(proxies, infoNames, mode = "liangxin") {
+function buildSingboxFull(proxies, infoNames, mode = "liangxin", sbPinMode = "none") {
   const realNames = proxies.map(p => p.name).filter(Boolean);
   const { rules: activeRules } = resolveSubMode(mode);
 
@@ -8664,7 +8688,7 @@ function buildSingboxFull(proxies, infoNames, mode = "liangxin") {
   }));
 
   for (const p of proxies) {
-    const sb = proxyToSingbox(p);
+    const sb = proxyToSingbox(p, sbPinMode);
     if (sb) outbounds.push(sb);
   }
 
@@ -8748,7 +8772,83 @@ function buildSingboxFull(proxies, infoNames, mode = "liangxin") {
   }, null, 2);
 }
 
-function proxyToSingbox(p) {
+function normalizeHexFingerprint(fp) {
+  const clean = String(fp || "").replace(/[\s:]+/g, "").toLowerCase();
+  return /^[0-9a-f]{64}$/.test(clean) ? clean : "";
+}
+
+function hexToBase64(hex) {
+  const norm = normalizeHexFingerprint(hex);
+  if (!norm) return "";
+  let bin = "";
+  for (let i = 0; i < 64; i += 2) {
+    bin += String.fromCharCode(parseInt(norm.slice(i, i + 2), 16));
+  }
+  return btoa(bin);
+}
+
+function detectSingboxPinMode(ua = "", url = null) {
+  try {
+    if (url && url.searchParams && url.searchParams.get("sb_pin") === "1") return "v15";
+  } catch {}
+  const s = String(ua || "");
+  const hm = s.match(/hiddify(?:next)?\/(\d+)/i);
+  if (hm && parseInt(hm[1], 10) >= 5) return "v15";
+  const sm = s.match(/sing-box\/(\d+)\.(\d+)/i);
+  if (sm) {
+    const major = parseInt(sm[1], 10);
+    const minor = parseInt(sm[2], 10);
+    if (major > 1 || (major === 1 && minor >= 15)) return "v15";
+  }
+  return "none";
+}
+
+function normalizeHy2UriLines(lines) {
+  return (lines || []).map((line) => {
+    if (!/^(?:hysteria2|hy2):\/\//i.test(line)) return line;
+    const p = parseURI(line);
+    if (p && normalizeHexFingerprint(p.fingerprint)) {
+      return proxyToUri(p) || line;
+    }
+    return line;
+  });
+}
+
+function patchCustomSingboxStr(rawJson, parsedProxies = [], sbPinMode = "none") {
+  if (sbPinMode !== "v15" || !rawJson) return rawJson;
+  try {
+    const sbObj = JSON.parse(rawJson);
+    if (!sbObj || !Array.isArray(sbObj.outbounds)) return rawJson;
+    const byTag = new Map();
+    const byHostPort = new Map();
+    for (const p of (parsedProxies || [])) {
+      if (!p || p.type !== "hysteria2") continue;
+      const fp = normalizeHexFingerprint(p.fingerprint);
+      if (!fp) continue;
+      if (p.name) byTag.set(p.name, fp);
+      if (p.server) byHostPort.set(`${String(p.server).toLowerCase()}:${Number(p.port) || 443}`, fp);
+    }
+    let changed = false;
+    for (const ob of sbObj.outbounds) {
+      if (!ob || ob.type !== "hysteria2" || !ob.tls) continue;
+      const hpKey = ob.server ? `${String(ob.server).toLowerCase()}:${Number(ob.server_port) || 443}` : "";
+      const fp = normalizeHexFingerprint(ob.tls.fingerprint || ob.tls.utls?.fingerprint)
+        || (ob.tag ? byTag.get(ob.tag) : "")
+        || (hpKey ? byHostPort.get(hpKey) : "");
+      const certB64 = fp ? hexToBase64(fp) : "";
+      if (certB64) {
+        ob.tls.insecure = false;
+        ob.tls.certificate_sha256 = [certB64];
+        changed = true;
+      }
+    }
+    return changed ? JSON.stringify(sbObj, null, 2) : rawJson;
+  } catch {
+    return rawJson;
+  }
+}
+
+function proxyToSingbox(p, sbPinMode = "none") {
   if (!p || !p.type) return null;
   if (p.type === "vless") {
     const out = {
@@ -8797,11 +8897,20 @@ function proxyToSingbox(p) {
     if (hop) {
       out.server_ports = String(hop).split(",").map(s => s.trim().replace("-", ":")).filter(Boolean);
     }
-    out.tls = {
-      enabled: true,
-      server_name: p.sni || "",
-      insecure: Boolean(p["skip-cert-verify"])
-    };
+    const fpHex = normalizeHexFingerprint(p.fingerprint);
+    const certB64 = sbPinMode === "v15" && fpHex ? hexToBase64(fpHex) : "";
+    out.tls = certB64
+      ? {
+          enabled: true,
+          server_name: p.sni || "",
+          insecure: false,
+          certificate_sha256: [certB64]
+        }
+      : {
+          enabled: true,
+          server_name: p.sni || "",
+          insecure: Boolean(p["skip-cert-verify"] || fpHex)
+        };
     if (p.alpn) out.tls.alpn = Array.isArray(p.alpn) ? p.alpn : String(p.alpn).split(",").map(s => s.trim()).filter(Boolean);
     if (p.obfs) out.obfs = { type: p.obfs, password: p["obfs-password"] || "" };
     return out;
@@ -8834,6 +8943,9 @@ export {
   matchesFlashSaleScope,
   fetchUpstreamSub,
   parseURI,
+  normalizeHexFingerprint,
+  hexToBase64,
+  detectSingboxPinMode,
   processB64,
   buildYaml,
   buildSingboxFull,

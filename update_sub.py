@@ -6,7 +6,7 @@ So sánh với config gốc Hiddify: selector, urltest, direct, block, dns-out,
 inbounds (mixed+tun), route rules đầy đủ, experimental cache+clash_api
 """
 
-import os, requests, base64, urllib.parse, re, datetime, yaml, json, sys, time
+import os, requests, base64, urllib.parse, re, datetime, yaml, json, sys, time, asyncio, hashlib, socket, ssl
 
 WORKER_DOMAIN  = "https://vpntrinhhg3worker.lucastanora.workers.dev"
 API_LINKS      = f"{WORKER_DOMAIN}/api/links"
@@ -1104,6 +1104,238 @@ def proxy_to_inline(p: dict) -> str:
         else: parts.append(f"{k}: {_q(v)}")
     return "    - { " + ", ".join(parts) + " }"
 
+def normalize_hex_fp(fp) -> str:
+    clean = re.sub(r"[\s:]+", "", str(fp or "")).lower()
+    return clean if re.fullmatch(r"[0-9a-f]{64}", clean) else ""
+
+
+def _salamander_xor(payload: bytes, password: str, salt: bytes) -> bytes:
+    key = hashlib.blake2b(password.encode("utf-8") + salt, digest_size=32).digest()
+    return bytes(b ^ key[i & 31] for i, b in enumerate(payload))
+
+
+def _salamander_obfs(payload: bytes, password: str, salt: bytes | None = None) -> bytes:
+    s = salt if salt is not None else os.urandom(8)
+    return s + _salamander_xor(payload, password, s)
+
+
+def _salamander_deobfs(packet: bytes, password: str) -> bytes:
+    if len(packet) <= 8:
+        return packet
+    return _salamander_xor(packet[8:], password, packet[:8])
+
+
+class _SalamanderRelay:
+    def __init__(self, remote_host: str, remote_port: int, password: str):
+        self.remote_host = remote_host
+        self.remote_port = remote_port
+        self.password = password
+        self.local_transport = None
+        self.remote_transport = None
+        self.client_addr = None
+        self.local_port = 0
+
+    async def __aenter__(self):
+        loop = asyncio.get_running_loop()
+        infos = await loop.getaddrinfo(self.remote_host, self.remote_port, type=socket.SOCK_DGRAM)
+        family, _, _, _, sockaddr = infos[0]
+        relay = self
+
+        class LocalProto(asyncio.DatagramProtocol):
+            def datagram_received(self, data, addr):
+                relay.client_addr = addr
+                if relay.remote_transport is not None:
+                    relay.remote_transport.sendto(_salamander_obfs(data, relay.password))
+
+        class RemoteProto(asyncio.DatagramProtocol):
+            def datagram_received(self, data, addr):
+                if relay.local_transport is not None and relay.client_addr is not None:
+                    relay.local_transport.sendto(_salamander_deobfs(data, relay.password), relay.client_addr)
+
+        self.remote_transport, _ = await loop.create_datagram_endpoint(
+            RemoteProto, remote_addr=sockaddr, family=family
+        )
+        self.local_transport, _ = await loop.create_datagram_endpoint(
+            LocalProto, local_addr=("127.0.0.1", 0)
+        )
+        self.local_port = self.local_transport.get_extra_info("sockname")[1]
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        if self.local_transport is not None:
+            self.local_transport.close()
+        if self.remote_transport is not None:
+            self.remote_transport.close()
+
+
+_AIOQUIC_WARNED = False
+
+
+def _candidate_hy2_ports(port: int, mport: str = "") -> list[int]:
+    ports = [int(port or 443)]
+    if mport:
+        m = re.search(r"\d+", str(mport))
+        if m:
+            first_hop = int(m.group(0))
+            if 1 <= first_hop <= 65535 and first_hop not in ports:
+                ports.append(first_hop)
+    return ports
+
+
+async def _probe_quic_once(host: str, port: int, sni: str, obfs: str, obfs_password: str, timeout: float) -> str:
+    global _AIOQUIC_WARNED
+    try:
+        from aioquic.asyncio import connect as quic_connect
+        from aioquic.quic.configuration import QuicConfiguration
+        from cryptography.hazmat.primitives.serialization import Encoding
+    except ImportError:
+        if not _AIOQUIC_WARNED:
+            print("  [Hy2] aioquic/cryptography not installed; skipping QUIC probe")
+            _AIOQUIC_WARNED = True
+        return ""
+
+    cfg = QuicConfiguration(
+        is_client=True,
+        alpn_protocols=["h3"],
+        server_name=sni or host,
+        verify_mode=ssl.CERT_NONE,
+    )
+
+    async def _run(target_host: str, target_port: int) -> str:
+        async with quic_connect(target_host, target_port, configuration=cfg) as proto:
+            chain = getattr(getattr(proto._quic, "tls", None), "peer_certificate_chain", None) or []
+            if not chain:
+                return ""
+            der = chain[0].public_bytes(Encoding.DER)
+            return hashlib.sha256(der).hexdigest()
+
+    if obfs == "salamander" and obfs_password:
+        async with _SalamanderRelay(host, port, obfs_password) as relay:
+            return await asyncio.wait_for(_run("127.0.0.1", relay.local_port), timeout=timeout)
+    return await asyncio.wait_for(_run(host, port), timeout=timeout)
+
+
+async def _probe_tcp_tls_once(host: str, port: int, sni: str, timeout: float) -> str:
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    _, writer = await asyncio.wait_for(
+        asyncio.open_connection(host, port, ssl=ctx, server_hostname=sni or host),
+        timeout=timeout,
+    )
+    try:
+        ssl_obj = writer.get_extra_info("ssl_object")
+        der = ssl_obj.getpeercert(binary_form=True) if ssl_obj else None
+        return hashlib.sha256(der).hexdigest() if der else ""
+    finally:
+        writer.close()
+        try:
+            await writer.wait_closed()
+        except Exception:
+            pass
+
+
+async def probe_hy2_cert_sha256_async(
+    host: str,
+    port: int,
+    sni: str = "",
+    obfs: str = "",
+    obfs_password: str = "",
+    mport: str = "",
+    timeout: float = 5.0,
+) -> str:
+    if not host:
+        return ""
+    obfs_low = str(obfs or "").strip().lower()
+    sni_val = str(sni or "").strip()
+    for p in _candidate_hy2_ports(port, mport):
+        for _ in range(2):
+            try:
+                fp = await _probe_quic_once(host, p, sni_val, obfs_low, obfs_password or "", timeout)
+                if normalize_hex_fp(fp):
+                    return normalize_hex_fp(fp)
+            except Exception:
+                pass
+        if obfs_low != "salamander":
+            try:
+                fp = await _probe_tcp_tls_once(host, p, sni_val, timeout)
+                if normalize_hex_fp(fp):
+                    return normalize_hex_fp(fp)
+            except Exception:
+                pass
+    return ""
+
+
+def enrich_missing_hy2_fingerprints(
+    proxy_list: list,
+    cache: dict | None = None,
+    concurrency: int = 12,
+    timeout: float = 5.0,
+) -> int:
+    if not proxy_list:
+        return 0
+    if cache is None:
+        cache = {}
+    missing = {}
+    targets = []
+    for p in proxy_list:
+        if not isinstance(p, dict) or str(p.get("type") or "").lower() not in ("hysteria2", "hy2"):
+            continue
+        host = str(p.get("server") or "").strip()
+        port = int(p.get("port") or 443)
+        sni = str(p.get("sni") or "").strip()
+        obfs = str(p.get("obfs") or "").strip().lower()
+        obfs_pw = str(p.get("obfs-password") or "")
+        key = (host.lower(), port, sni.lower(), obfs, obfs_pw)
+        norm_fp = normalize_hex_fp(p.get("fingerprint"))
+        if norm_fp:
+            p["fingerprint"] = norm_fp
+            p["skip-cert-verify"] = False
+            cache[key] = norm_fp
+            continue
+        if key in cache:
+            if cache[key]:
+                p["fingerprint"] = cache[key]
+                p["skip-cert-verify"] = False
+            continue
+        if key not in missing:
+            missing[key] = (host, port, sni, obfs, obfs_pw, str(p.get("mport") or p.get("ports") or ""))
+        targets.append((key, p))
+
+    if not missing:
+        return 0
+
+    async def _run_batch():
+        sem = asyncio.Semaphore(max(1, int(concurrency)))
+
+        async def _one(k, args):
+            async with sem:
+                return k, await probe_hy2_cert_sha256_async(*args, timeout=timeout)
+
+        return await asyncio.gather(*(_one(k, v) for k, v in missing.items()))
+
+    try:
+        results = asyncio.run(_run_batch())
+    except RuntimeError:
+        loop = asyncio.new_event_loop()
+        try:
+            results = loop.run_until_complete(_run_batch())
+        finally:
+            loop.close()
+
+    for k, fp in results:
+        cache[k] = normalize_hex_fp(fp)
+
+    enriched = 0
+    for k, p in targets:
+        fp = cache.get(k, "")
+        if fp:
+            p["fingerprint"] = fp
+            p["skip-cert-verify"] = False
+            enriched += 1
+    return enriched
+
+
 def proxy_to_uri(p: dict) -> str:
     if not isinstance(p, dict) or not p.get("type") or not p.get("server"):
         return ""
@@ -1112,10 +1344,15 @@ def proxy_to_uri(p: dict) -> str:
     frag = urllib.parse.quote(str(p.get("name") or "VPN Node"), safe="")
     if ptype in ("hysteria2", "hy2"):
         qp = []
+        fp_hex = normalize_hex_fp(p.get("fingerprint"))
         if p.get("sni"): qp.append(f"sni={urllib.parse.quote(str(p['sni']), safe='')}")
-        if p.get("skip-cert-verify") is True: qp.append("insecure=1")
-        elif p.get("skip-cert-verify") is False: qp.append("insecure=0")
-        if p.get("fingerprint"): qp.append(f"pinSHA256={urllib.parse.quote(str(p['fingerprint']), safe='')}")
+        if fp_hex:
+            qp.append("insecure=0")
+            qp.append(f"pinSHA256={urllib.parse.quote(fp_hex, safe='')}")
+        else:
+            if p.get("skip-cert-verify") is True: qp.append("insecure=1")
+            elif p.get("skip-cert-verify") is False: qp.append("insecure=0")
+            if p.get("fingerprint"): qp.append(f"pinSHA256={urllib.parse.quote(str(p['fingerprint']), safe='')}")
         if p.get("alpn"):
             alpn_s = ",".join(str(x) for x in p["alpn"]) if isinstance(p["alpn"], list) else str(p["alpn"])
             if alpn_s: qp.append(f"alpn={urllib.parse.quote(alpn_s, safe='')}")
@@ -1316,7 +1553,7 @@ def is_spam_node(name: str) -> bool:
     if not name: return True
     return any(kw in name for kw in ADS_AND_INFO_KEYWORDS)
 # ── Process b64 (Tự động nhận diện nguồn: Liangxin / DJJC / Kitty / Custom V7-V8) ──
-def process_b64(raw_b64: str, provider_name: str):
+def process_b64(raw_b64: str, provider_name: str, hy2_pin_cache: dict | None = None):
     raw_trim = (raw_b64 or "").strip()
     if not raw_trim:
         print("  [!] Dữ liệu nguồn rỗng"); return "", "", ""
@@ -1333,6 +1570,7 @@ def process_b64(raw_b64: str, provider_name: str):
         except Exception as e:
             print(f"  [!] b64 decode error: {e}"); return "", "", ""
     proxy_list = []
+    hy2_line_refs = []
     seen_names = {}
     new_b64_lines = [INFO_VLESS_PREFIX + urllib.parse.quote(n, safe="") for n in INFO_NODES]
     raw_custom_singbox = ""
@@ -1399,6 +1637,7 @@ def process_b64(raw_b64: str, provider_name: str):
                     proxy_list.append(px)
                     uri = proxy_to_uri(px)
                     if uri:
+                        hy2_line_refs.append((len(new_b64_lines), px))
                         new_b64_lines.append(uri)
 
                 elif p_type == "vless":
@@ -1572,6 +1811,8 @@ def process_b64(raw_b64: str, provider_name: str):
                 proxy_list.append(px_copy)
                 uri_line = proxy_to_uri(px_copy)
                 if uri_line:
+                    if str(px_copy.get("type") or "").lower() in ("hysteria2", "hy2"):
+                        hy2_line_refs.append((len(new_b64_lines), px_copy))
                     new_b64_lines.append(uri_line)
         except Exception as e:
             print(f"  [!] Lỗi parse YAML: {e}")
@@ -1604,9 +1845,22 @@ def process_b64(raw_b64: str, provider_name: str):
 
             uri_base = line.split("#")[0]
             new_line = uri_base + "#" + urllib.parse.quote(new_name or "", safe="")
-            new_b64_lines.append(new_line)
             proxy = uri_to_proxy(new_line)
-            if proxy: proxy_list.append(proxy)
+            if proxy:
+                proxy_list.append(proxy)
+                if proxy.get("type") in ("hysteria2", "hy2"):
+                    hy2_line_refs.append((len(new_b64_lines), proxy))
+                    if normalize_hex_fp(proxy.get("fingerprint")):
+                        new_line = proxy_to_uri(proxy) or new_line
+            new_b64_lines.append(new_line)
+    hy2_enriched = enrich_missing_hy2_fingerprints(proxy_list, cache=hy2_pin_cache)
+    if hy2_enriched:
+        print(f"  [Hy2] Enriched {hy2_enriched} Hysteria2 node(s) with TLS SHA-256 pin")
+    for idx, px_ref in hy2_line_refs:
+        if normalize_hex_fp(px_ref.get("fingerprint")):
+            updated_uri = proxy_to_uri(px_ref)
+            if updated_uri:
+                new_b64_lines[idx] = updated_uri
     new_b64 = base64.b64encode("\n".join(new_b64_lines).encode("utf-8")).decode("ascii")
     print(f"  Parsed {len(proxy_list)} real proxies")
     p_low = provider_name.lower()
@@ -1741,6 +1995,7 @@ def update_all():
 
     print(f"Link gốc cần fetch: {len(seen_orig)}")
     global_subs_payload = {}
+    hy2_pin_cache = {}
 
     for orig_token, orig_url in seen_orig.items():
         u_low = orig_url.lower()
@@ -1776,7 +2031,7 @@ def update_all():
             if len(raw_b64) < 500 or "ERROR" in raw_b64:
                 print("  [!] Bỏ qua - dữ liệu quá ngắn hoặc lỗi"); time.sleep(3); continue
             traffic = parse_traffic(user_info)
-            final_b64, final_yaml, final_singbox = process_b64(raw_b64, provider)
+            final_b64, final_yaml, final_singbox = process_b64(raw_b64, provider, hy2_pin_cache=hy2_pin_cache)
             try:
                 base64.b64decode(final_b64 + "=" * ((-len(final_b64)) % 4))
                 print(f"  [OK] b64 ({len(final_b64)} chars)")
