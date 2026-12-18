@@ -4245,24 +4245,18 @@ function renderTopNoticeAdminPreview() {
   const isIsland = style === "floating" || placement === "bottom";
 
   const barHtml = `
-    <div class="${isIsland ? "mx-2 my-1.5 rounded-xl border shadow-md" : "w-full border-b"} px-3 py-2 flex items-center justify-between gap-2 ${barCls}">
-      <div class="flex items-center gap-2 min-w-0 flex-1">
-        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider shrink-0 ${badgeCls}">
-          <i class="${iconCls}"></i><span>${esc(labelTxt)}</span>
+    <div class="${isIsland ? "mx-2 my-1.5 rounded-xl border shadow-md" : "w-full border-b"} px-3 py-2 flex items-center ${isMob ? "justify-between" : "justify-center relative"} gap-2.5 ${barCls}">
+      <div class="flex items-center ${isMob ? "flex-1 min-w-0" : "justify-center max-w-[85%]"} gap-2">
+        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider shrink-0 ${badgeCls}">
+          <span class="w-1.5 h-1.5 rounded-full bg-current opacity-85"></span>
+          <span>${esc(labelTxt)}</span>
         </span>
-        <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-1.5 min-w-0">
-            <span class="text-xs font-bold truncate">${esc(title || text)}</span>
-            ${timerStr ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/20 text-[10px] font-mono font-black shrink-0">${timerStr}</span>` : ""}
-            ${hasDetail ? `<span class="text-[11px] font-extrabold underline decoration-dotted underline-offset-2 shrink-0 opacity-90">Chi tiết</span>` : ""}
-          </div>
-          ${hasDetail && !isMob ? `<div class="mt-0.5 text-[11px] opacity-85 line-clamp-2">${esc(text)}</div>` : ""}
-        </div>
+        <span class="text-[12px] font-semibold leading-snug ${isMob ? "truncate" : "text-center line-clamp-1"}">${esc(title || text)}</span>
+        ${timerStr ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-black/20 text-[10px] font-mono font-bold tabular-nums shrink-0">${timerStr}</span>` : ""}
+        ${hasDetail ? `<span class="text-[11px] font-semibold underline underline-offset-4 decoration-current/45 shrink-0">Chi tiết</span>` : ""}
+        ${hasCta ? `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 ${ctaCls}">${esc(btnText)} <i class="fas fa-arrow-right text-[9px]"></i></span>` : ""}
       </div>
-      <div class="flex items-center gap-1.5 shrink-0">
-        ${hasCta ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap ${ctaCls}">${esc(btnText)} <i class="fas fa-arrow-right text-[9px]"></i></span>` : ""}
-        ${closeable ? `<span class="w-6 h-6 rounded-full inline-flex items-center justify-center opacity-80"><i class="fas fa-xmark text-xs"></i></span>` : ""}
-      </div>
+      ${closeable ? `<span class="${isMob ? "" : "absolute right-2.5"} w-6 h-6 rounded-full inline-flex items-center justify-center opacity-75 shrink-0"><i class="fas fa-xmark text-xs"></i></span>` : ""}
     </div>`;
 
   const navHtml = `
@@ -7171,10 +7165,15 @@ const {
   renderFtSupportBtns,
   moveFtColToPosition, moveFtLinkToPosition, loadFooterConfigUI, saveFooterConfig,
   ftWpConvertFromLegacy, ftWpApplyPreset, ftWpToggleMode, ftWpUpdateTheme,
+  ftWpSelect, ftWpSetGlobalThemeField,
   ftWpSetPreviewTheme, ftWpSetPreviewDevice, ftWpAddRow, ftWpDelRow, ftWpMoveRow, ftWpToggleRowVis,
-  ftWpAddCol, ftWpDelCol, ftWpSetColSpan, ftWpAddWidget, ftWpDelWidget, ftWpDupWidget,
-  ftWpToggleWidget, ftWpUpdateWidgetField, ftWpMenuAddLink, ftWpMenuDelLink, ftWpMenuUpdateLink,
-  renderFtWpStudio
+  ftWpToggleRowDivider, ftWpSetRowLabel,
+  ftWpAddCol, ftWpDelCol, ftWpSetColSpan, ftWpSetColMobile,
+  ftWpAddWidget, ftWpAddBlockToSelected, ftWpDelWidget, ftWpDupWidget, ftWpMoveWidget,
+  ftWpToggleWidget, ftWpToggleWidgetVis, ftWpUpdateWidgetField,
+  ftWpMenuAddLink, ftWpMenuDelLink, ftWpMenuUpdateLink,
+  ftWpMenuAddSubLink, ftWpMenuDelSubLink, ftWpMenuUpdateSubLink,
+  renderFtWpStudio, renderFtWpInspector
 } = faqFooterMod;
 const addFaqRow = addNewFaq;
 const saveFaqAdmin = saveFaqs;
@@ -7190,10 +7189,15 @@ Object.assign(window, {
   ftAddBackup, ftDelBackup, ftMoveBackup, ftAddSupportBtn, ftDelSupportBtn, ftMoveSupportBtn,
   renderFtSupportBtns,
   ftWpConvertFromLegacy, ftWpApplyPreset, ftWpToggleMode, ftWpUpdateTheme,
+  ftWpSelect, ftWpSetGlobalThemeField,
   ftWpSetPreviewTheme, ftWpSetPreviewDevice, ftWpAddRow, ftWpDelRow, ftWpMoveRow, ftWpToggleRowVis,
-  ftWpAddCol, ftWpDelCol, ftWpSetColSpan, ftWpAddWidget, ftWpDelWidget, ftWpDupWidget,
-  ftWpToggleWidget, ftWpUpdateWidgetField, ftWpMenuAddLink, ftWpMenuDelLink, ftWpMenuUpdateLink,
-  renderFtWpStudio,
+  ftWpToggleRowDivider, ftWpSetRowLabel,
+  ftWpAddCol, ftWpDelCol, ftWpSetColSpan, ftWpSetColMobile,
+  ftWpAddWidget, ftWpAddBlockToSelected, ftWpDelWidget, ftWpDupWidget, ftWpMoveWidget,
+  ftWpToggleWidget, ftWpToggleWidgetVis, ftWpUpdateWidgetField,
+  ftWpMenuAddLink, ftWpMenuDelLink, ftWpMenuUpdateLink,
+  ftWpMenuAddSubLink, ftWpMenuDelSubLink, ftWpMenuUpdateSubLink,
+  renderFtWpStudio, renderFtWpInspector,
   saveFooterConfig, renderExceptionsTab, manualMatchTx, rejectTxItem, switchTxTab, switchDeadSubTab
 });
 

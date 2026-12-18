@@ -111,13 +111,56 @@ export function createFaqFooterModule(deps) {
 
   let ftWpBuilder = {
     enabled: false,
-    theme: { style: "default", paddingY: "normal", showTopBorder: true },
+    theme: { style: "default", paddingY: "normal", showTopBorder: true, bgColor: "", textColor: "", fontSize: "sm" },
     rows: [],
     bottomBar: { layout: "split", showSupportBtns: true, showCopyright: true }
   };
   let ftWpPreviewTheme = "light";
   let ftWpPreviewDevice = "desktop";
+  let ftWpSelected = { kind: "global", ri: 0, ci: 0, wi: 0 };
   let sortableFtWpWidgetInstances = [];
+
+  const ensureSafeHex = (v) => {
+    const s = String(v || "").trim();
+    return /^#[0-9a-fA-F]{3,8}$/.test(s) ? s : "";
+  };
+  const isDarkHex = (hex) => {
+    const s = ensureSafeHex(hex).slice(1);
+    if (s.length !== 3 && s.length !== 6) return false;
+    const f = s.length === 3 ? s.replace(/(.)/g, "$1$1") : s;
+    const r = parseInt(f.slice(0, 2), 16), g = parseInt(f.slice(2, 4), 16), b = parseInt(f.slice(4, 6), 16);
+    return (0.299 * r + 0.587 * g + 0.114 * b) < 135;
+  };
+
+  function normalizeFtWpSelected() {
+    const rows = Array.isArray(ftWpBuilder.rows) ? ftWpBuilder.rows : [];
+    if (ftWpSelected.kind === "global" || !rows.length) {
+      ftWpSelected = { kind: "global", ri: 0, ci: 0, wi: 0 };
+      return;
+    }
+    const ri = Math.min(Math.max(0, Number(ftWpSelected.ri) || 0), rows.length - 1);
+    if (ftWpSelected.kind === "row") {
+      ftWpSelected = { kind: "row", ri, ci: 0, wi: 0 };
+      return;
+    }
+    const cols = Array.isArray(rows[ri]?.columns) ? rows[ri].columns : [];
+    if (!cols.length) {
+      ftWpSelected = { kind: "row", ri, ci: 0, wi: 0 };
+      return;
+    }
+    const ci = Math.min(Math.max(0, Number(ftWpSelected.ci) || 0), cols.length - 1);
+    if (ftWpSelected.kind === "col") {
+      ftWpSelected = { kind: "col", ri, ci, wi: 0 };
+      return;
+    }
+    const widgets = Array.isArray(cols[ci]?.widgets) ? cols[ci].widgets : [];
+    if (!widgets.length) {
+      ftWpSelected = { kind: "col", ri, ci, wi: 0 };
+      return;
+    }
+    const wi = Math.min(Math.max(0, Number(ftWpSelected.wi) || 0), widgets.length - 1);
+    ftWpSelected = { kind: "widget", ri, ci, wi };
+  }
 
   const uid = (p) => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 
@@ -554,20 +597,44 @@ export function createFaqFooterModule(deps) {
     if ($("ftRefundText")) $("ftRefundText").value = ft.refund || "";
 
     const prev = cmsDb.footer && typeof cmsDb.footer === "object" ? cmsDb.footer : {};
-    ftWpBuilder = {
-      enabled: $("ftWpEnabled") ? !!$("ftWpEnabled").checked : !!ftWpBuilder.enabled,
-      theme: {
-        style: $("ftWpThemeStyle") ? $("ftWpThemeStyle").value : (ftWpBuilder.theme?.style || "default"),
-        paddingY: $("ftWpPaddingY") ? $("ftWpPaddingY").value : (ftWpBuilder.theme?.paddingY || "normal"),
-        showTopBorder: true
-      },
-      rows: ftClone(Array.isArray(ftWpBuilder.rows) ? ftWpBuilder.rows : []),
-      bottomBar: {
-        layout: $("ftWpBottomLayout") ? $("ftWpBottomLayout").value : (ftWpBuilder.bottomBar?.layout || "split"),
-        showSupportBtns: $("ftWpShowBottomSupport") ? !!$("ftWpShowBottomSupport").checked : true,
-        showCopyright: $("ftWpShowBottomCopyright") ? !!$("ftWpShowBottomCopyright").checked : true
-      }
-    };
+    const savedWp = prev.wpBuilder && typeof prev.wpBuilder === "object" ? prev.wpBuilder : null;
+    if (savedWp) {
+      ftWpBuilder = {
+        enabled: !!savedWp.enabled,
+        theme: {
+          style: savedWp.theme?.style || "default",
+          paddingY: savedWp.theme?.paddingY || "normal",
+          showTopBorder: savedWp.theme?.showTopBorder !== false,
+          bgColor: savedWp.theme?.bgColor || "",
+          textColor: savedWp.theme?.textColor || "",
+          fontSize: savedWp.theme?.fontSize || "sm"
+        },
+        rows: ftClone(Array.isArray(savedWp.rows) ? savedWp.rows : []),
+        bottomBar: {
+          layout: savedWp.bottomBar?.layout || "split",
+          showSupportBtns: savedWp.bottomBar?.showSupportBtns !== false,
+          showCopyright: savedWp.bottomBar?.showCopyright !== false
+        }
+      };
+    } else {
+      ftWpBuilder = {
+        enabled: $("ftWpEnabled") ? !!$("ftWpEnabled").checked : !!ftWpBuilder.enabled,
+        theme: {
+          style: $("ftWpThemeStyle") ? $("ftWpThemeStyle").value : (ftWpBuilder.theme?.style || "default"),
+          paddingY: $("ftWpPaddingY") ? $("ftWpPaddingY").value : (ftWpBuilder.theme?.paddingY || "normal"),
+          showTopBorder: true,
+          bgColor: ftWpBuilder.theme?.bgColor || "",
+          textColor: ftWpBuilder.theme?.textColor || "",
+          fontSize: ftWpBuilder.theme?.fontSize || "sm"
+        },
+        rows: ftClone(Array.isArray(ftWpBuilder.rows) ? ftWpBuilder.rows : []),
+        bottomBar: {
+          layout: $("ftWpBottomLayout") ? $("ftWpBottomLayout").value : (ftWpBuilder.bottomBar?.layout || "split"),
+          showSupportBtns: $("ftWpShowBottomSupport") ? !!$("ftWpShowBottomSupport").checked : true,
+          showCopyright: $("ftWpShowBottomCopyright") ? !!$("ftWpShowBottomCopyright").checked : true
+        }
+      };
+    }
 
     ftCols = ftColsFromDb(ft);
     syncExpose();
@@ -665,58 +732,94 @@ export function createFaqFooterModule(deps) {
 
   function ftWpUpdateTheme() {
     ftWpBuilder.theme = {
-      style: $("ftWpThemeStyle")?.value || "default",
-      paddingY: $("ftWpPaddingY")?.value || "normal",
-      showTopBorder: true
+      ...(ftWpBuilder.theme || {}),
+      style: $("ftWpThemeStyle")?.value || ftWpBuilder.theme?.style || "default",
+      paddingY: $("ftWpPaddingY")?.value || ftWpBuilder.theme?.paddingY || "normal",
+      showTopBorder: ftWpBuilder.theme?.showTopBorder !== false
     };
     ftWpBuilder.bottomBar = {
-      layout: $("ftWpBottomLayout")?.value || "split",
-      showSupportBtns: $("ftWpShowBottomSupport") ? !!$("ftWpShowBottomSupport").checked : true,
-      showCopyright: $("ftWpShowBottomCopyright") ? !!$("ftWpShowBottomCopyright").checked : true
+      layout: $("ftWpBottomLayout")?.value || ftWpBuilder.bottomBar?.layout || "split",
+      showSupportBtns: $("ftWpShowBottomSupport") ? !!$("ftWpShowBottomSupport").checked : (ftWpBuilder.bottomBar?.showSupportBtns !== false),
+      showCopyright: $("ftWpShowBottomCopyright") ? !!$("ftWpShowBottomCopyright").checked : (ftWpBuilder.bottomBar?.showCopyright !== false)
     };
     ftWpRenderPreview();
+  }
+
+  function ftWpSelect(kind, ri = 0, ci = 0, wi = 0) {
+    ftWpSelected = { kind: kind || "global", ri: Number(ri) || 0, ci: Number(ci) || 0, wi: Number(wi) || 0 };
+    normalizeFtWpSelected();
+    renderFtWpBuilderCanvas();
+    ftWpRenderPreview();
+    renderFtWpInspector();
+  }
+
+  function ftWpSetGlobalThemeField(field, val, reRenderInspector = true) {
+    ftWpBuilder.theme = ftWpBuilder.theme || { style: "default", paddingY: "normal", showTopBorder: true };
+    ftWpBuilder.bottomBar = ftWpBuilder.bottomBar || { layout: "split", showSupportBtns: true, showCopyright: true };
+    if (field === "style" || field === "paddingY" || field === "fontSize" || field === "bgColor" || field === "textColor" || field === "showTopBorder") {
+      ftWpBuilder.theme[field] = val;
+    } else if (field === "bottomLayout") {
+      ftWpBuilder.bottomBar.layout = val;
+    } else if (field === "showSupportBtns" || field === "showCopyright") {
+      ftWpBuilder.bottomBar[field] = !!val;
+    }
+    if ($("ftWpThemeStyle")) $("ftWpThemeStyle").value = ftWpBuilder.theme.style || "default";
+    if ($("ftWpPaddingY")) $("ftWpPaddingY").value = ftWpBuilder.theme.paddingY || "normal";
+    if ($("ftWpBottomLayout")) $("ftWpBottomLayout").value = ftWpBuilder.bottomBar.layout || "split";
+    if ($("ftWpShowBottomSupport")) $("ftWpShowBottomSupport").checked = ftWpBuilder.bottomBar.showSupportBtns !== false;
+    if ($("ftWpShowBottomCopyright")) $("ftWpShowBottomCopyright").checked = ftWpBuilder.bottomBar.showCopyright !== false;
+    ftWpRenderPreview();
+    if (reRenderInspector && (field === "bgColor" || field === "textColor" || field === "style" || field === "paddingY" || field === "fontSize")) {
+      renderFtWpInspector();
+    }
   }
 
   function ftWpSetPreviewTheme(t) {
     ftWpPreviewTheme = t === "dark" ? "dark" : "light";
     if ($("btnFtPvLight") && $("btnFtPvDark")) {
-      $("btnFtPvLight").className = ftWpPreviewTheme === "light" ? "px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-700 transition" : "px-2.5 py-1 rounded-md text-slate-500 transition";
-      $("btnFtPvDark").className = ftWpPreviewTheme === "dark" ? "px-2.5 py-1 rounded-md bg-slate-900 text-white transition" : "px-2.5 py-1 rounded-md text-slate-500 transition";
+      $("btnFtPvLight").className = ftWpPreviewTheme === "light" ? "px-2 py-1 rounded-md bg-indigo-50 text-indigo-700 transition" : "px-2 py-1 rounded-md text-slate-500 hover:text-slate-800 transition";
+      $("btnFtPvDark").className = ftWpPreviewTheme === "dark" ? "px-2 py-1 rounded-md bg-slate-900 text-white transition" : "px-2 py-1 rounded-md text-slate-500 hover:text-slate-800 transition";
     }
     ftWpRenderPreview();
   }
 
   function ftWpSetPreviewDevice(d) {
-    ftWpPreviewDevice = d === "mobile" ? "mobile" : "desktop";
-    if ($("btnFtPvDesktop") && $("btnFtPvMobile")) {
-      $("btnFtPvDesktop").className = ftWpPreviewDevice === "desktop" ? "px-2 py-1 rounded-md bg-indigo-50 text-indigo-700 transition" : "px-2 py-1 rounded-md text-slate-500 transition";
-      $("btnFtPvMobile").className = ftWpPreviewDevice === "mobile" ? "px-2 py-1 rounded-md bg-indigo-50 text-indigo-700 transition" : "px-2 py-1 rounded-md text-slate-500 transition";
-    }
+    ftWpPreviewDevice = d === "mobile" ? "mobile" : (d === "tablet" ? "tablet" : "desktop");
+    const activeCls = "px-2 py-1 rounded-md bg-indigo-50 text-indigo-700 transition";
+    const idleCls = "px-2 py-1 rounded-md text-slate-500 hover:text-slate-800 transition";
+    if ($("btnFtPvDesktop")) $("btnFtPvDesktop").className = ftWpPreviewDevice === "desktop" ? activeCls : idleCls;
+    if ($("btnFtPvTablet")) $("btnFtPvTablet").className = ftWpPreviewDevice === "tablet" ? activeCls : idleCls;
+    if ($("btnFtPvMobile")) $("btnFtPvMobile").className = ftWpPreviewDevice === "mobile" ? activeCls : idleCls;
     ftWpRenderPreview();
   }
 
   function ftWpAddRow() {
     ftWpBuilder.rows = ftWpBuilder.rows || [];
+    const ri = ftWpBuilder.rows.length;
     ftWpBuilder.rows.push({
       id: uid("row"),
-      label: `Hàng #${ftWpBuilder.rows.length + 1}`,
+      label: `Hàng #${ri + 1}`,
       visible: true,
+      divider: false,
       columns: [
-        { id: uid("c"), span: 6, widgets: [] },
-        { id: uid("c"), span: 6, widgets: [] }
+        { id: uid("c"), span: 6, mobileSpan: "full", hideMobile: false, widgets: [] },
+        { id: uid("c"), span: 6, mobileSpan: "full", hideMobile: false, widgets: [] }
       ]
     });
+    ftWpSelected = { kind: "row", ri, ci: 0, wi: 0 };
     renderFtWpStudio();
   }
   function ftWpDelRow(ri) {
     if (!confirm("Xóa cả Hàng này và mọi Cột/Widget bên trong?")) return;
     ftWpBuilder.rows.splice(ri, 1);
+    normalizeFtWpSelected();
     renderFtWpStudio();
   }
   function ftWpMoveRow(ri, delta) {
     const j = ri + delta;
     if (j < 0 || j >= ftWpBuilder.rows.length) return;
     [ftWpBuilder.rows[ri], ftWpBuilder.rows[j]] = [ftWpBuilder.rows[j], ftWpBuilder.rows[ri]];
+    if (ftWpSelected.ri === ri) ftWpSelected.ri = j;
     renderFtWpStudio();
   }
   function ftWpToggleRowVis(ri) {
@@ -724,12 +827,25 @@ export function createFaqFooterModule(deps) {
     ftWpBuilder.rows[ri].visible = ftWpBuilder.rows[ri].visible === false;
     renderFtWpStudio();
   }
+  function ftWpToggleRowDivider(ri) {
+    if (!ftWpBuilder.rows[ri]) return;
+    ftWpBuilder.rows[ri].divider = !ftWpBuilder.rows[ri].divider;
+    renderFtWpStudio();
+  }
+  function ftWpSetRowLabel(ri, val) {
+    if (!ftWpBuilder.rows[ri]) return;
+    ftWpBuilder.rows[ri].label = val;
+    renderFtWpBuilderCanvas();
+    ftWpRenderPreview();
+  }
   function ftWpAddCol(ri) {
     const row = ftWpBuilder.rows[ri];
     if (!row) return;
     row.columns = row.columns || [];
     if (row.columns.length >= 6) return toast("Mỗi hàng tối đa 6 cột để giữ bố cục cân đối", "warn");
-    row.columns.push({ id: uid("c"), span: 3, widgets: [] });
+    const ci = row.columns.length;
+    row.columns.push({ id: uid("c"), span: 3, mobileSpan: "full", hideMobile: false, widgets: [] });
+    ftWpSelected = { kind: "col", ri, ci, wi: 0 };
     renderFtWpStudio();
   }
   function ftWpDelCol(ri, ci) {
@@ -737,6 +853,7 @@ export function createFaqFooterModule(deps) {
     if (!row || !row.columns[ci]) return;
     if (row.columns[ci].widgets?.length && !confirm("Xóa cột này cùng các widget bên trong?")) return;
     row.columns.splice(ci, 1);
+    normalizeFtWpSelected();
     renderFtWpStudio();
   }
   function ftWpSetColSpan(ri, ci, spanVal) {
@@ -745,17 +862,44 @@ export function createFaqFooterModule(deps) {
     col.span = Math.min(12, Math.max(1, parseInt(spanVal, 10) || 3));
     renderFtWpStudio();
   }
+  function ftWpSetColMobile(ri, ci, field, val) {
+    const col = ftWpBuilder.rows[ri]?.columns?.[ci];
+    if (!col) return;
+    if (field === "mobileSpan") col.mobileSpan = val === "half" ? "half" : "full";
+    if (field === "hideMobile") col.hideMobile = !!val;
+    renderFtWpBuilderCanvas();
+    ftWpRenderPreview();
+    renderFtWpInspector();
+  }
   function ftWpAddWidget(ri, ci, type) {
     const col = ftWpBuilder.rows[ri]?.columns?.[ci];
     if (!col) return;
     col.widgets = col.widgets || [];
+    const wi = col.widgets.length;
     col.widgets.push(makeDefaultWpWidget(type || "menu"));
+    ftWpSelected = { kind: "widget", ri, ci, wi };
     renderFtWpStudio();
+  }
+  function ftWpAddBlockToSelected(type) {
+    ftWpBuilder.rows = ftWpBuilder.rows || [];
+    if (!ftWpBuilder.rows.length) {
+      ftWpBuilder.rows.push({
+        id: uid("row"), label: "Hàng #1", visible: true, divider: false,
+        columns: [{ id: uid("c"), span: 12, mobileSpan: "full", hideMobile: false, widgets: [] }]
+      });
+    }
+    const ri = Math.min(Math.max(0, Number(ftWpSelected.ri) || 0), ftWpBuilder.rows.length - 1);
+    const row = ftWpBuilder.rows[ri];
+    row.columns = row.columns || [];
+    if (!row.columns.length) row.columns.push({ id: uid("c"), span: 12, mobileSpan: "full", hideMobile: false, widgets: [] });
+    const ci = Math.min(Math.max(0, Number(ftWpSelected.ci) || 0), row.columns.length - 1);
+    ftWpAddWidget(ri, ci, type);
   }
   function ftWpDelWidget(ri, ci, wi) {
     const col = ftWpBuilder.rows[ri]?.columns?.[ci];
     if (!col || !col.widgets) return;
     col.widgets.splice(wi, 1);
+    normalizeFtWpSelected();
     renderFtWpStudio();
   }
   function ftWpDupWidget(ri, ci, wi) {
@@ -764,6 +908,16 @@ export function createFaqFooterModule(deps) {
     const copy = ftClone(w);
     copy.id = uid("w");
     ftWpBuilder.rows[ri].columns[ci].widgets.splice(wi + 1, 0, copy);
+    ftWpSelected = { kind: "widget", ri, ci, wi: wi + 1 };
+    renderFtWpStudio();
+  }
+  function ftWpMoveWidget(ri, ci, wi, delta) {
+    const widgets = ftWpBuilder.rows[ri]?.columns?.[ci]?.widgets;
+    if (!Array.isArray(widgets)) return;
+    const j = wi + delta;
+    if (j < 0 || j >= widgets.length) return;
+    [widgets[wi], widgets[j]] = [widgets[j], widgets[wi]];
+    ftWpSelected = { kind: "widget", ri, ci, wi: j };
     renderFtWpStudio();
   }
   function ftWpToggleWidget(ri, ci, wi) {
@@ -772,18 +926,25 @@ export function createFaqFooterModule(deps) {
     w.collapsed = !w.collapsed;
     renderFtWpBuilderCanvas();
   }
+  function ftWpToggleWidgetVis(ri, ci, wi) {
+    const w = ftWpBuilder.rows[ri]?.columns?.[ci]?.widgets?.[wi];
+    if (!w) return;
+    w.hidden = !w.hidden;
+    renderFtWpStudio();
+  }
   function ftWpUpdateWidgetField(ri, ci, wi, field, val) {
     const w = ftWpBuilder.rows[ri]?.columns?.[ci]?.widgets?.[wi];
     if (!w) return;
     w.data = w.data || {};
     w.data[field] = val;
     ftWpRenderPreview();
+    renderFtWpBuilderCanvas();
   }
   function ftWpMenuAddLink(ri, ci, wi) {
     const w = ftWpBuilder.rows[ri]?.columns?.[ci]?.widgets?.[wi];
     if (!w) return;
     w.data.links = w.data.links || [];
-    w.data.links.push({ title: "Liên kết mới", url: "/portal/guide", newTab: false });
+    w.data.links.push({ title: "Liên kết mới", url: "/portal/guide", newTab: false, subLinks: [] });
     renderFtWpStudio();
   }
   function ftWpMenuDelLink(ri, ci, wi, li) {
@@ -798,14 +959,43 @@ export function createFaqFooterModule(deps) {
     l[field] = val;
     ftWpRenderPreview();
   }
+  function ftWpMenuAddSubLink(ri, ci, wi, li) {
+    const l = ftWpBuilder.rows[ri]?.columns?.[ci]?.widgets?.[wi]?.data?.links?.[li];
+    if (!l) return;
+    l.subLinks = Array.isArray(l.subLinks) ? l.subLinks : [];
+    l.subLinks.push({ title: "Mục con mới", url: "/portal/guide", newTab: false });
+    renderFtWpStudio();
+  }
+  function ftWpMenuDelSubLink(ri, ci, wi, li, si) {
+    const subs = ftWpBuilder.rows[ri]?.columns?.[ci]?.widgets?.[wi]?.data?.links?.[li]?.subLinks;
+    if (!Array.isArray(subs)) return;
+    subs.splice(si, 1);
+    renderFtWpStudio();
+  }
+  function ftWpMenuUpdateSubLink(ri, ci, wi, li, si, field, val) {
+    const s = ftWpBuilder.rows[ri]?.columns?.[ci]?.widgets?.[wi]?.data?.links?.[li]?.subLinks?.[si];
+    if (!s) return;
+    s[field] = val;
+    ftWpRenderPreview();
+  }
 
   function renderWidgetEditorBody(w, ri, ci, wi) {
     const d = w.data || {};
     const onFld = (fld, isChk = false) => `ftWpUpdateWidgetField(${ri},${ci},${wi},'${fld}',${isChk ? "this.checked" : "this.value"})`;
     if (w.type === "brand") {
       return `
-        <input type="text" value="${esc(d.name || "")}" oninput="${onFld("name")}" placeholder="Tên thương hiệu" class="w-full p-1.5 border border-slate-200 rounded-lg text-xs font-bold bg-white">
-        <textarea rows="2" oninput="${onFld("desc")}" placeholder="Mô tả thương hiệu..." class="w-full p-1.5 border border-slate-200 rounded-lg text-[11px] bg-white">${esc(d.desc || "")}</textarea>
+        <div>
+          <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Tên thương hiệu:</label>
+          <input type="text" value="${esc(d.name || "")}" oninput="${onFld("name")}" placeholder="VPN Trinh Hg" class="w-full p-1.5 border border-slate-200 rounded-lg text-xs font-bold bg-white">
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold text-slate-500 mb-0.5">URL Logo (tuỳ chọn):</label>
+          <input type="text" value="${esc(d.logoUrl || "")}" oninput="${onFld("logoUrl")}" placeholder="/assets/logo.png hoặc https://..." class="w-full p-1.5 border border-slate-200 rounded-lg text-[11px] font-mono text-indigo-700 bg-white">
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Mô tả:</label>
+          <textarea rows="2" oninput="${onFld("desc")}" placeholder="Mô tả thương hiệu..." class="w-full p-1.5 border border-slate-200 rounded-lg text-[11px] bg-white">${esc(d.desc || "")}</textarea>
+        </div>
         <div class="grid grid-cols-2 gap-1.5">
           <input type="text" value="${esc(d.statusText || "")}" oninput="${onFld("statusText")}" placeholder="Trạng thái 24/7..." class="p-1.5 border border-slate-200 rounded-lg text-[11px] bg-white">
           <select onchange="${onFld("statusColor")}" class="p-1.5 border border-slate-200 rounded-lg text-[11px] font-bold bg-white">
@@ -817,19 +1007,38 @@ export function createFaqFooterModule(deps) {
     if (w.type === "menu") {
       const links = Array.isArray(d.links) ? d.links : [];
       return `
-        <input type="text" value="${esc(d.title || "")}" oninput="${onFld("title")}" placeholder="Tiêu đề cột menu" class="w-full p-1.5 border border-slate-200 rounded-lg text-xs font-extrabold uppercase bg-white">
-        <div class="space-y-1.5">${links.map((l, li) => `
-          <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5 space-y-1">
+        <div>
+          <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Tiêu đề cột menu:</label>
+          <input type="text" value="${esc(d.title || "")}" oninput="${onFld("title")}" placeholder="Tiêu đề cột menu" class="w-full p-1.5 border border-slate-200 rounded-lg text-xs font-extrabold uppercase bg-white">
+        </div>
+        <div class="space-y-2">${links.map((l, li) => {
+          const subs = Array.isArray(l.subLinks) ? l.subLinks : [];
+          return `
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-2 space-y-1.5">
             <div class="flex items-center gap-1">
               <input type="text" value="${esc(l.title || "")}" oninput="ftWpMenuUpdateLink(${ri},${ci},${wi},${li},'title',this.value)" placeholder="Tên link" class="flex-1 min-w-0 p-1 border border-slate-200 rounded text-[11px] font-bold bg-white">
-              <button type="button" onclick="ftWpMenuDelLink(${ri},${ci},${wi},${li})" class="text-rose-500 hover:text-rose-700 px-1.5 text-xs"><i class="fas fa-times"></i></button>
+              <button type="button" onclick="ftWpMenuAddSubLink(${ri},${ci},${wi},${li})" title="Thêm mục con (menu đa cấp)" class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold hover:bg-indigo-100 shrink-0">+ Con</button>
+              <button type="button" onclick="ftWpMenuDelLink(${ri},${ci},${wi},${li})" class="text-rose-500 hover:text-rose-700 px-1.5 text-xs shrink-0"><i class="fas fa-times"></i></button>
             </div>
             <div class="flex items-center gap-1">
               <input list="ftUrlPresets" type="text" value="${esc(l.url || "")}" oninput="ftWpMenuUpdateLink(${ri},${ci},${wi},${li},'url',this.value)" placeholder="/portal/guide" class="flex-1 min-w-0 p-1 border border-slate-200 rounded text-[10px] font-mono text-indigo-700 bg-white">
               <label class="inline-flex items-center gap-1 text-[10px] text-slate-500 shrink-0"><input type="checkbox" ${l.newTab ? "checked" : ""} onchange="ftWpMenuUpdateLink(${ri},${ci},${wi},${li},'newTab',this.checked)" class="accent-indigo-600">Tab</label>
             </div>
-          </div>`).join("")}</div>
-        <button type="button" onclick="ftWpMenuAddLink(${ri},${ci},${wi})" class="w-full py-1 border border-dashed border-indigo-300 text-indigo-600 rounded-lg text-[11px] font-bold hover:bg-indigo-50">+ Thêm link</button>`;
+            ${subs.length ? `<div class="pl-2.5 ml-1 border-l-2 border-indigo-200 space-y-1 pt-0.5">${subs.map((sl, si) => `
+              <div class="bg-white border border-slate-200/80 rounded-lg p-1.5 space-y-1">
+                <div class="flex items-center gap-1">
+                  <span class="text-[10px] text-slate-400">↳</span>
+                  <input type="text" value="${esc(sl.title || "")}" oninput="ftWpMenuUpdateSubLink(${ri},${ci},${wi},${li},${si},'title',this.value)" placeholder="Mục con" class="flex-1 min-w-0 p-1 border border-slate-200 rounded text-[10px] font-semibold bg-slate-50">
+                  <button type="button" onclick="ftWpMenuDelSubLink(${ri},${ci},${wi},${li},${si})" class="text-rose-500 px-1 text-[10px]"><i class="fas fa-times"></i></button>
+                </div>
+                <div class="flex items-center gap-1">
+                  <input list="ftUrlPresets" type="text" value="${esc(sl.url || "")}" oninput="ftWpMenuUpdateSubLink(${ri},${ci},${wi},${li},${si},'url',this.value)" placeholder="/portal/guide" class="flex-1 min-w-0 p-1 border border-slate-200 rounded text-[10px] font-mono text-indigo-700 bg-slate-50">
+                  <label class="inline-flex items-center gap-1 text-[10px] text-slate-500 shrink-0"><input type="checkbox" ${sl.newTab ? "checked" : ""} onchange="ftWpMenuUpdateSubLink(${ri},${ci},${wi},${li},${si},'newTab',this.checked)" class="accent-indigo-600">Tab</label>
+                </div>
+              </div>`).join("")}</div>` : ""}
+          </div>`;
+        }).join("")}</div>
+        <button type="button" onclick="ftWpMenuAddLink(${ri},${ci},${wi})" class="w-full py-1.5 border border-dashed border-indigo-300 text-indigo-600 rounded-lg text-[11px] font-bold hover:bg-indigo-50">+ Thêm link chính</button>`;
     }
     if (w.type === "text_html") {
       return `
@@ -841,7 +1050,8 @@ export function createFaqFooterModule(deps) {
             <option value="right" ${d.align === "right" ? "selected" : ""}>Căn phải</option>
           </select>
         </div>
-        <textarea rows="3" oninput="${onFld("html")}" placeholder="Văn bản hoặc HTML an toàn (<b>, <br>, <a href=...>)" class="w-full p-1.5 border border-slate-200 rounded-lg text-[11px] font-mono bg-white">${esc(d.html || "")}</textarea>`;
+        <textarea rows="4" oninput="${onFld("html")}" placeholder="Văn bản hoặc HTML an toàn (<p>, <b>, <a href=...>, <ul>)" class="w-full p-1.5 border border-slate-200 rounded-lg text-[11px] font-mono bg-white">${esc(d.html || "")}</textarea>
+        <div class="text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2 py-1"><i class="fas fa-shield-halved mr-1"></i>Chỉ giữ HTML an toàn (&lt;p&gt;, &lt;b&gt;, &lt;a&gt;, &lt;ul&gt;); mọi &lt;script&gt;/JS bị lọc bởi DOMPurify.</div>`;
     }
     if (w.type === "image_qr") {
       return `
@@ -891,75 +1101,59 @@ export function createFaqFooterModule(deps) {
     if (!canvas) return;
     sortableFtWpWidgetInstances.forEach(s => { try { s.destroy(); } catch {} });
     sortableFtWpWidgetInstances = [];
+    normalizeFtWpSelected();
 
     const rows = Array.isArray(ftWpBuilder.rows) ? ftWpBuilder.rows : [];
-    const widgetOpts = Object.entries(WP_WIDGET_META).map(([k, m]) => `<option value="${k}">+ ${m.label}</option>`).join("");
-
     canvas.innerHTML = rows.map((row, ri) => {
       const cols = Array.isArray(row.columns) ? row.columns : [];
       const totalSpan = cols.reduce((sum, c) => sum + (Number(c?.span) || 0), 0);
       const rowVis = row.visible !== false;
+      const isRowSel = ftWpSelected.kind === "row" && ftWpSelected.ri === ri;
       return `
-      <div class="border ${rowVis ? "border-indigo-200/80 bg-indigo-50/20" : "border-slate-200 bg-slate-100/70 opacity-75"} rounded-2xl p-3 space-y-2.5">
-        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
-          <div class="flex items-center gap-2 min-w-0">
-            <span class="px-2 py-0.5 rounded-lg bg-indigo-600 text-white text-[10px] font-black uppercase">Hàng ${ri + 1}</span>
-            <input type="text" value="${esc(row.label || "")}" oninput="ftWpBuilder.rows[${ri}].label=this.value" class="p-1 px-2 border border-slate-200 rounded-lg text-xs font-bold bg-white w-36 sm:w-44">
-            <span class="text-[11px] font-mono font-bold ${totalSpan === 12 ? "text-emerald-600" : (totalSpan > 12 ? "text-rose-600" : "text-amber-600")}">${totalSpan}/12 cột</span>
+      <div class="border ${isRowSel ? "border-indigo-500 ring-2 ring-indigo-200 bg-white" : (rowVis ? "border-slate-200 bg-white" : "border-slate-200 bg-slate-100/70 opacity-70")} rounded-xl p-2 space-y-1.5 transition">
+        <div onclick="ftWpSelect('row',${ri})" class="flex items-center justify-between gap-1.5 cursor-pointer select-none">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[9px] font-black shrink-0">H${ri + 1}</span>
+            <span class="text-[11px] font-bold text-slate-800 truncate">${esc(row.label || `Hàng #${ri + 1}`)}</span>
+            <span class="text-[10px] font-mono font-bold ${totalSpan === 12 ? "text-emerald-600" : (totalSpan > 12 ? "text-rose-600" : "text-amber-600")} shrink-0">${totalSpan}/12</span>
           </div>
-          <div class="flex items-center gap-1">
-            <button type="button" onclick="ftWpAddCol(${ri})" class="px-2.5 py-1 rounded-lg bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-50 text-[11px] font-bold"><i class="fas fa-columns mr-1"></i>+ Cột</button>
-            <button type="button" onclick="ftWpToggleRowVis(${ri})" class="px-2 py-1 rounded-lg text-[11px] font-bold border ${rowVis ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-slate-200 text-slate-600 border-slate-300"}">${rowVis ? "Hiện" : "Ẩn"}</button>
-            <button type="button" onclick="ftWpMoveRow(${ri},-1)" ${ri === 0 ? "disabled" : ""} class="w-7 h-7 rounded-lg bg-white border border-slate-200 text-slate-600 disabled:opacity-30"><i class="fas fa-arrow-up text-[10px]"></i></button>
-            <button type="button" onclick="ftWpMoveRow(${ri},1)" ${ri === rows.length - 1 ? "disabled" : ""} class="w-7 h-7 rounded-lg bg-white border border-slate-200 text-slate-600 disabled:opacity-30"><i class="fas fa-arrow-down text-[10px]"></i></button>
-            <button type="button" onclick="ftWpDelRow(${ri})" class="w-7 h-7 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white transition"><i class="fas fa-trash text-[10px]"></i></button>
+          <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
+            <button type="button" onclick="ftWpAddCol(${ri})" title="Thêm cột" class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-[10px] font-bold">+Cột</button>
+            <button type="button" onclick="ftWpToggleRowVis(${ri})" title="Ẩn / Hiện hàng" class="w-5 h-5 rounded text-[10px] ${rowVis ? "text-emerald-600 hover:bg-emerald-50" : "text-slate-400 hover:bg-slate-200"}"><i class="fas fa-eye${rowVis ? "" : "-slash"}"></i></button>
           </div>
         </div>
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-start">
+        <div class="space-y-1.5 pl-1.5 border-l-2 border-indigo-100">
           ${cols.map((col, ci) => {
             const span = Math.min(12, Math.max(1, Number(col?.span) || 3));
-            const adminSpanCls = span >= 6 ? "lg:col-span-6" : (span >= 4 ? "lg:col-span-4" : "lg:col-span-3");
+            const isColSel = ftWpSelected.kind === "col" && ftWpSelected.ri === ri && ftWpSelected.ci === ci;
             const widgets = Array.isArray(col.widgets) ? col.widgets : [];
             return `
-            <div class="${adminSpanCls} bg-white border border-slate-200 rounded-xl p-2.5 space-y-2 min-w-0">
-              <div class="flex items-center justify-between gap-1 pb-1.5 border-b border-slate-100">
-                <div class="flex items-center gap-1.5">
-                  <span class="text-[11px] font-extrabold text-slate-700">Cột ${ci + 1}</span>
-                  <select onchange="ftWpSetColSpan(${ri},${ci},this.value)" title="Độ rộng Desktop (trên 12)" class="p-0.5 px-1.5 border border-slate-200 rounded-md text-[10px] font-mono font-bold bg-slate-50 text-indigo-700">
-                    ${[2, 3, 4, 5, 6, 8, 12].map(n => `<option value="${n}" ${span === n ? "selected" : ""}>${n}/12</option>`).join("")}
-                  </select>
-                </div>
-                <button type="button" onclick="ftWpDelCol(${ri},${ci})" class="text-rose-400 hover:text-rose-600 text-xs px-1" title="Xóa cột"><i class="fas fa-times"></i></button>
+            <div class="rounded-lg border ${isColSel ? "border-indigo-400 bg-indigo-50/40" : "border-slate-200/80 bg-slate-50/60"} p-1.5 space-y-1">
+              <div onclick="ftWpSelect('col',${ri},${ci})" class="flex items-center justify-between gap-1 cursor-pointer select-none">
+                <span class="text-[10px] font-extrabold text-slate-600">Cột ${ci + 1} · <span class="text-indigo-700 font-mono">${span}/12</span>${col.mobileSpan === "half" ? ' <span class="text-sky-600 font-normal">· M½</span>' : ""}${col.hideMobile ? ' <span class="text-rose-500 font-normal">· Ẩn Mob</span>' : ""}</span>
+                <button type="button" onclick="event.stopPropagation();ftWpDelCol(${ri},${ci})" class="text-slate-400 hover:text-rose-600 text-[10px] px-1" title="Xóa cột"><i class="fas fa-times"></i></button>
               </div>
-              <div class="wp-ft-col-dropzone space-y-2 min-h-[42px]" data-ri="${ri}" data-ci="${ci}">
+              <div class="wp-ft-col-dropzone space-y-1 min-h-[26px]" data-ri="${ri}" data-ci="${ci}">
                 ${widgets.map((w, wi) => {
                   const meta = WP_WIDGET_META[w.type] || WP_WIDGET_META.text_html;
+                  const isWSel = ftWpSelected.kind === "widget" && ftWpSelected.ri === ri && ftWpSelected.ci === ci && ftWpSelected.wi === wi;
+                  const titleSnip = w.data?.title || w.data?.name || "";
                   return `
-                  <div class="wp-ft-widget-card border border-slate-200 rounded-xl bg-slate-50/70 p-2 space-y-2">
-                    <div class="flex items-center justify-between gap-1">
-                      <div class="flex items-center gap-1.5 min-w-0">
-                        <span class="wp-ft-grip cursor-grab text-slate-400 hover:text-indigo-600 px-0.5"><i class="fas fa-grip-vertical text-xs"></i></span>
-                        <span class="px-1.5 py-0.5 rounded-md border text-[10px] font-extrabold inline-flex items-center gap-1 truncate ${meta.color}"><i class="${meta.icon} text-[9px]"></i><span>${meta.label}</span></span>
-                      </div>
-                      <div class="flex items-center gap-0.5 shrink-0">
-                        <button type="button" onclick="ftWpToggleWidget(${ri},${ci},${wi})" class="w-6 h-6 rounded hover:bg-slate-200 text-slate-500 text-[10px]" title="Thu gọn / Mở"><i class="fas fa-chevron-${w.collapsed ? "down" : "up"}"></i></button>
-                        <button type="button" onclick="ftWpDupWidget(${ri},${ci},${wi})" class="w-6 h-6 rounded hover:bg-indigo-100 text-indigo-600 text-[10px]" title="Nhân bản"><i class="fas fa-copy"></i></button>
-                        <button type="button" onclick="ftWpDelWidget(${ri},${ci},${wi})" class="w-6 h-6 rounded hover:bg-rose-100 text-rose-500 text-[10px]" title="Xóa widget"><i class="fas fa-trash"></i></button>
-                      </div>
+                  <div onclick="event.stopPropagation();ftWpSelect('widget',${ri},${ci},${wi})" class="wp-ft-widget-card flex items-center justify-between gap-1 px-1.5 py-1 rounded-md border cursor-pointer transition ${isWSel ? "border-indigo-500 bg-white shadow-xs ring-1 ring-indigo-300" : "border-slate-200 bg-white hover:border-indigo-300"} ${w.hidden ? "opacity-50" : ""}">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                      <span class="wp-ft-grip cursor-grab text-slate-400 hover:text-indigo-600" onclick="event.stopPropagation()"><i class="fas fa-grip-vertical text-[10px]"></i></span>
+                      <i class="${meta.icon} text-[10px] text-indigo-600 shrink-0"></i>
+                      <span class="text-[11px] font-bold text-slate-700 truncate">${esc(titleSnip || meta.label)}</span>
                     </div>
-                    ${w.collapsed ? "" : `<div class="space-y-1.5 pt-1 border-t border-slate-200/70">${renderWidgetEditorBody(w, ri, ci, wi)}</div>`}
+                    <button type="button" onclick="event.stopPropagation();ftWpDelWidget(${ri},${ci},${wi})" class="text-slate-400 hover:text-rose-500 text-[10px] px-0.5 shrink-0"><i class="fas fa-trash"></i></button>
                   </div>`;
                 }).join("")}
               </div>
-              <select onchange="if(this.value){ftWpAddWidget(${ri},${ci},this.value);this.value='';}" class="w-full p-1.5 border border-dashed border-indigo-300 rounded-lg text-[11px] font-bold text-indigo-700 bg-indigo-50/40 hover:bg-indigo-50 cursor-pointer outline-none">
-                <option value="">+ Thêm Widget vào cột này...</option>
-                ${widgetOpts}
-              </select>
             </div>`;
-          }).join("") || '<div class="col-span-full text-xs text-slate-400 italic text-center py-3">Chưa có cột nào — bấm "+ Cột".</div>'}
+          }).join("") || '<div class="text-[10px] text-slate-400 italic py-1">Chưa có cột — bấm "+Cột"</div>'}
         </div>
       </div>`;
-    }).join("") || '<div class="text-xs text-slate-400 italic text-center py-4 border border-dashed border-slate-300 rounded-2xl">Chưa có Hàng nào. Chọn "Bố cục mẫu" hoặc bấm "Thêm Hàng (Row)".</div>';
+    }).join("") || '<div class="text-[11px] text-slate-400 italic text-center py-4 border border-dashed border-slate-300 rounded-xl">Chưa có Hàng nào. Bấm "+ Hàng" hoặc chọn Mẫu phía trên.</div>';
 
     if (typeof Sortable !== "undefined") {
       canvas.querySelectorAll(".wp-ft-col-dropzone").forEach(zone => {
@@ -977,7 +1171,10 @@ export function createFaqFooterModule(deps) {
             const toW = ftWpBuilder.rows[toRi]?.columns?.[toCi]?.widgets;
             if (!fromW || !toW) return;
             const [moved] = fromW.splice(evt.oldIndex, 1);
-            if (moved) toW.splice(evt.newIndex, 0, moved);
+            if (moved) {
+              toW.splice(evt.newIndex, 0, moved);
+              ftWpSelected = { kind: "widget", ri: toRi, ci: toCi, wi: evt.newIndex };
+            }
             setTimeout(() => renderFtWpStudio(), 0);
           }
         }));
@@ -985,55 +1182,262 @@ export function createFaqFooterModule(deps) {
     }
   }
 
+  function renderFtWpInspector() {
+    const el = $("ftWpInspector");
+    if (!el) return;
+    normalizeFtWpSelected();
+    const { kind, ri, ci, wi } = ftWpSelected;
+    const t = ftWpBuilder.theme || {};
+    const bb = ftWpBuilder.bottomBar || {};
+    const bgHex = ensureSafeHex(t.bgColor) || "#ffffff";
+    const txtHex = ensureSafeHex(t.textColor) || "#1e293b";
+
+    const backGlobalBtn = kind !== "global"
+      ? `<button type="button" onclick="ftWpSelect('global')" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold transition shrink-0"><i class="fas fa-sliders mr-1"></i>Style chung</button>`
+      : "";
+
+    if (kind === "global") {
+      el.innerHTML = `
+        <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+          <div class="font-extrabold text-slate-800 flex items-center gap-1.5"><i class="fas fa-palette text-indigo-600"></i>Cài đặt chung Footer</div>
+          <span class="text-[10px] font-mono text-slate-400">Global</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">Nền chủ đạo:</label>
+            <select onchange="ftWpSetGlobalThemeField('style', this.value)" class="w-full p-1.5 border border-slate-200 rounded-lg text-[11px] font-bold bg-white">
+              <option value="default" ${(t.style || "default") === "default" ? "selected" : ""}>Theo Web (Sáng/Tối)</option>
+              <option value="tinted" ${t.style === "tinted" ? "selected" : ""}>Phủ nhẹ (Tinted)</option>
+              <option value="dark_always" ${t.style === "dark_always" ? "selected" : ""}>Luôn Nền Tối</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">Khoảng cách dọc:</label>
+            <select onchange="ftWpSetGlobalThemeField('paddingY', this.value)" class="w-full p-1.5 border border-slate-200 rounded-lg text-[11px] font-bold bg-white">
+              <option value="compact" ${t.paddingY === "compact" ? "selected" : ""}>Gọn (Compact)</option>
+              <option value="normal" ${(t.paddingY || "normal") === "normal" ? "selected" : ""}>Tiêu chuẩn</option>
+              <option value="spacious" ${t.paddingY === "spacious" ? "selected" : ""}>Thoáng (Spacious)</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">Màu nền tùy chỉnh:</label>
+            <div class="flex items-center gap-1">
+              <input type="color" value="${esc(bgHex)}" onchange="ftWpSetGlobalThemeField('bgColor', this.value)" class="w-8 h-7 rounded border border-slate-200 cursor-pointer p-0.5 bg-white shrink-0">
+              <input type="text" value="${esc(t.bgColor || "")}" oninput="ftWpSetGlobalThemeField('bgColor', this.value, false)" placeholder="Tự động" class="w-full min-w-0 p-1 border border-slate-200 rounded-lg text-[11px] font-mono bg-white">
+              ${t.bgColor ? `<button type="button" onclick="ftWpSetGlobalThemeField('bgColor','')" class="text-slate-400 hover:text-rose-500 px-1 text-xs" title="Reset"><i class="fas fa-rotate-left"></i></button>` : ""}
+            </div>
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">Màu chữ tùy chỉnh:</label>
+            <div class="flex items-center gap-1">
+              <input type="color" value="${esc(txtHex)}" onchange="ftWpSetGlobalThemeField('textColor', this.value)" class="w-8 h-7 rounded border border-slate-200 cursor-pointer p-0.5 bg-white shrink-0">
+              <input type="text" value="${esc(t.textColor || "")}" oninput="ftWpSetGlobalThemeField('textColor', this.value, false)" placeholder="Tự động" class="w-full min-w-0 p-1 border border-slate-200 rounded-lg text-[11px] font-mono bg-white">
+              ${t.textColor ? `<button type="button" onclick="ftWpSetGlobalThemeField('textColor','')" class="text-slate-400 hover:text-rose-500 px-1 text-xs" title="Reset"><i class="fas fa-rotate-left"></i></button>` : ""}
+            </div>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">Cỡ chữ Footer:</label>
+            <select onchange="ftWpSetGlobalThemeField('fontSize', this.value)" class="w-full p-1.5 border border-slate-200 rounded-lg text-[11px] font-bold bg-white">
+              <option value="xs" ${t.fontSize === "xs" ? "selected" : ""}>Nhỏ (11px)</option>
+              <option value="sm" ${(t.fontSize || "sm") === "sm" ? "selected" : ""}>Chuẩn (12-13px)</option>
+              <option value="md" ${t.fontSize === "md" ? "selected" : ""}>Lớn (14px)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">Thanh đáy Bottom Bar:</label>
+            <select onchange="ftWpSetGlobalThemeField('bottomLayout', this.value)" class="w-full p-1.5 border border-slate-200 rounded-lg text-[11px] font-bold bg-white">
+              <option value="split" ${(bb.layout || "split") === "split" ? "selected" : ""}>Chia 2 bên</option>
+              <option value="centered" ${bb.layout === "centered" ? "selected" : ""}>Căn giữa</option>
+            </select>
+          </div>
+        </div>
+        <div class="space-y-1.5 pt-1 border-t border-slate-100">
+          <label class="flex items-center gap-2 text-[11px] font-bold text-slate-700 cursor-pointer"><input type="checkbox" ${t.showTopBorder !== false ? "checked" : ""} onchange="ftWpSetGlobalThemeField('showTopBorder', this.checked)" class="accent-indigo-600">Hiện đường viền trên Footer</label>
+          <label class="flex items-center gap-2 text-[11px] font-bold text-slate-700 cursor-pointer"><input type="checkbox" ${bb.showSupportBtns !== false ? "checked" : ""} onchange="ftWpSetGlobalThemeField('showSupportBtns', this.checked)" class="accent-indigo-600">Hiện cụm nút Hỗ trợ ở Bottom Bar</label>
+          <label class="flex items-center gap-2 text-[11px] font-bold text-slate-700 cursor-pointer"><input type="checkbox" ${bb.showCopyright !== false ? "checked" : ""} onchange="ftWpSetGlobalThemeField('showCopyright', this.checked)" class="accent-indigo-600">Hiện dòng Copyright ở Bottom Bar</label>
+        </div>
+        <div class="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+          <i class="fas fa-lightbulb text-amber-500 mr-1"></i>Bấm vào bất kỳ <b>Hàng / Cột / Block</b> ở Canvas giữa hoặc Cây bên trái để chỉnh chi tiết.
+        </div>`;
+      return;
+    }
+
+    const row = ftWpBuilder.rows[ri];
+    if (kind === "row") {
+      const cols = Array.isArray(row.columns) ? row.columns : [];
+      el.innerHTML = `
+        <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+          <div class="font-extrabold text-slate-800">Thuộc tính Hàng #${ri + 1}</div>
+          ${backGlobalBtn}
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold text-slate-500 mb-1">Tên nhận diện Hàng:</label>
+          <input type="text" value="${esc(row.label || "")}" oninput="ftWpSetRowLabel(${ri}, this.value)" class="w-full p-1.5 border border-slate-200 rounded-lg text-xs font-bold bg-white">
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" onclick="ftWpToggleRowVis(${ri})" class="px-2.5 py-1.5 rounded-lg border text-[11px] font-bold ${row.visible !== false ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-slate-100 text-slate-600 border-slate-200"}">${row.visible !== false ? "Đang hiện" : "Đang ẩn"}</button>
+          <button type="button" onclick="ftWpToggleRowDivider(${ri})" class="px-2.5 py-1.5 rounded-lg border text-[11px] font-bold ${row.divider ? "bg-indigo-50 text-indigo-700 border-indigo-200" : "bg-white text-slate-600 border-slate-200"}">${row.divider ? "Có đường kẻ trên" : "Không kẻ trên"}</button>
+          <button type="button" onclick="ftWpMoveRow(${ri},-1)" ${ri === 0 ? "disabled" : ""} class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 disabled:opacity-30"><i class="fas fa-arrow-up"></i></button>
+          <button type="button" onclick="ftWpMoveRow(${ri},1)" ${ri === ftWpBuilder.rows.length - 1 ? "disabled" : ""} class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 disabled:opacity-30"><i class="fas fa-arrow-down"></i></button>
+        </div>
+        <div class="space-y-1.5 pt-2 border-t border-slate-100">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-extrabold text-slate-700">Các cột trong hàng (${cols.length}/6)</span>
+            <button type="button" onclick="ftWpAddCol(${ri})" class="px-2 py-1 rounded-lg bg-indigo-600 text-white text-[10px] font-bold">+ Thêm Cột</button>
+          </div>
+          <div class="space-y-1">
+            ${cols.map((c, cIdx) => `
+              <div onclick="ftWpSelect('col',${ri},${cIdx})" class="flex items-center justify-between p-2 rounded-lg border border-slate-200 hover:border-indigo-400 bg-slate-50 cursor-pointer">
+                <span class="font-bold text-slate-700">Cột ${cIdx + 1} (${c.span || 3}/12) · ${(c.widgets || []).length} block</span>
+                <span class="text-indigo-600 font-bold">Chỉnh →</span>
+              </div>`).join("")}
+          </div>
+        </div>
+        <button type="button" onclick="ftWpDelRow(${ri})" class="w-full py-2 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white font-bold text-[11px] transition"><i class="fas fa-trash mr-1"></i>Xóa Hàng này</button>`;
+      return;
+    }
+
+    const col = row.columns[ci];
+    if (kind === "col") {
+      el.innerHTML = `
+        <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+          <div class="font-extrabold text-slate-800">H${ri + 1} › Cột ${ci + 1}</div>
+          <div class="flex items-center gap-1">
+            <button type="button" onclick="ftWpSelect('row',${ri})" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 text-[10px] font-bold">← Hàng</button>
+            ${backGlobalBtn}
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">Độ rộng Desktop:</label>
+            <select onchange="ftWpSetColSpan(${ri},${ci},this.value)" class="w-full p-1.5 border border-slate-200 rounded-lg text-[11px] font-bold bg-white">
+              ${[2, 3, 4, 5, 6, 8, 12].map(n => `<option value="${n}" ${(Number(col.span) || 3) === n ? "selected" : ""}>${n} / 12 cột</option>`).join("")}
+            </select>
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">Bố cục Mobile:</label>
+            <select onchange="ftWpSetColMobile(${ri},${ci},'mobileSpan',this.value)" class="w-full p-1.5 border border-slate-200 rounded-lg text-[11px] font-bold bg-white">
+              <option value="full" ${col.mobileSpan !== "half" ? "selected" : ""}>Tràn 100% (1 cột)</option>
+              <option value="half" ${col.mobileSpan === "half" ? "selected" : ""}>Nửa hàng 50% (2 cột)</option>
+            </select>
+          </div>
+        </div>
+        <label class="flex items-center gap-2 text-[11px] font-bold text-slate-700 cursor-pointer"><input type="checkbox" ${col.hideMobile ? "checked" : ""} onchange="ftWpSetColMobile(${ri},${ci},'hideMobile',this.checked)" class="accent-rose-600">Ẩn cột này trên Mobile (&lt; 1024px)</label>
+        <div class="pt-2 border-t border-slate-100 space-y-1.5">
+          <div class="text-[10px] font-bold text-slate-500 uppercase">Thêm Block nhanh vào Cột ${ci + 1}:</div>
+          <div class="grid grid-cols-2 gap-1.5">
+            ${Object.entries(WP_WIDGET_META).map(([k, m]) => `<button type="button" onclick="ftWpAddWidget(${ri},${ci},'${k}')" class="px-2 py-1.5 rounded-lg border border-slate-200 hover:border-indigo-400 bg-slate-50 hover:bg-indigo-50 text-left text-[10px] font-bold text-slate-700 flex items-center gap-1.5"><i class="${m.icon} text-indigo-600"></i><span class="truncate">${m.label}</span></button>`).join("")}
+          </div>
+        </div>
+        <button type="button" onclick="ftWpDelCol(${ri},${ci})" class="w-full py-2 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white font-bold text-[11px] transition"><i class="fas fa-trash mr-1"></i>Xóa Cột này</button>`;
+      return;
+    }
+
+    const w = col.widgets[wi];
+    const meta = WP_WIDGET_META[w.type] || WP_WIDGET_META.text_html;
+    const wCount = col.widgets.length;
+    el.innerHTML = `
+      <div class="flex items-center justify-between gap-1 pb-2 border-b border-slate-100">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="px-2 py-0.5 rounded-md border text-[10px] font-extrabold inline-flex items-center gap-1 ${meta.color}"><i class="${meta.icon} text-[9px]"></i>${meta.label}</span>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" onclick="ftWpSelect('col',${ri},${ci})" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 text-[10px] font-bold">← Cột</button>
+          ${backGlobalBtn}
+        </div>
+      </div>
+      <div class="flex items-center justify-between gap-1 bg-slate-50 border border-slate-200 rounded-xl p-1.5">
+        <div class="flex items-center gap-1">
+          <button type="button" onclick="ftWpMoveWidget(${ri},${ci},${wi},-1)" ${wi === 0 ? "disabled" : ""} class="w-7 h-7 rounded-lg bg-white border border-slate-200 text-slate-600 disabled:opacity-30" title="Lên"><i class="fas fa-arrow-up text-[10px]"></i></button>
+          <button type="button" onclick="ftWpMoveWidget(${ri},${ci},${wi},1)" ${wi === wCount - 1 ? "disabled" : ""} class="w-7 h-7 rounded-lg bg-white border border-slate-200 text-slate-600 disabled:opacity-30" title="Xuống"><i class="fas fa-arrow-down text-[10px]"></i></button>
+          <button type="button" onclick="ftWpToggleWidgetVis(${ri},${ci},${wi})" class="px-2 h-7 rounded-lg border text-[10px] font-bold ${w.hidden ? "bg-slate-200 text-slate-600 border-slate-300" : "bg-emerald-50 text-emerald-700 border-emerald-200"}">${w.hidden ? "Đang ẩn" : "Hiện"}</button>
+        </div>
+        <div class="flex items-center gap-1">
+          <button type="button" onclick="ftWpDupWidget(${ri},${ci},${wi})" class="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 hover:bg-indigo-100" title="Nhân bản"><i class="fas fa-copy text-[10px]"></i></button>
+          <button type="button" onclick="ftWpDelWidget(${ri},${ci},${wi})" class="w-7 h-7 rounded-lg bg-rose-50 text-rose-500 hover:bg-rose-600 hover:text-white transition" title="Xóa Block"><i class="fas fa-trash text-[10px]"></i></button>
+        </div>
+      </div>
+      <div class="space-y-2">${renderWidgetEditorBody(w, ri, ci, wi)}</div>`;
+  }
+
   function ftWpRenderPreview() {
     const box = $("ftWpPreviewBox");
     if (!box) return;
-    const isDark = ftWpPreviewTheme === "dark" || ftWpBuilder.theme?.style === "dark_always";
-    const isMob = ftWpPreviewDevice === "mobile";
-    const bgCls = ftWpBuilder.theme?.style === "dark_always"
-      ? "bg-slate-950 text-slate-200 border-slate-800"
-      : (isDark
-        ? (ftWpBuilder.theme?.style === "tinted" ? "bg-[#080b16] text-slate-200 border-slate-800" : "bg-black text-slate-200 border-slate-800")
-        : (ftWpBuilder.theme?.style === "tinted" ? "bg-slate-50 text-slate-800 border-slate-200" : "bg-white text-slate-800 border-slate-200"));
-    const padCls = ftWpBuilder.theme?.paddingY === "compact" ? "p-3" : (ftWpBuilder.theme?.paddingY === "spacious" ? "p-6" : "p-4");
-    const rows = (Array.isArray(ftWpBuilder.rows) ? ftWpBuilder.rows : []).filter(r => r && r.visible !== false);
+    normalizeFtWpSelected();
+    const t = ftWpBuilder.theme || {};
+    const dev = ftWpPreviewDevice;
+    const isMob = dev === "mobile";
+    const isTab = dev === "tablet";
+    const bgHex = ensureSafeHex(t.bgColor);
+    const txtHex = ensureSafeHex(t.textColor);
+    const autoDarkBg = !!(bgHex && isDarkHex(bgHex));
+    const isDark = ftWpPreviewTheme === "dark" || t.style === "dark_always" || autoDarkBg;
+    const effTxtHex = txtHex || (autoDarkBg ? "#e2e8f0" : "");
+    const inlineColors = `${bgHex ? `background-color:${bgHex};` : ""}${effTxtHex ? `color:${effTxtHex};` : ""}`;
+    const bgCls = bgHex
+      ? (isDark ? "border-slate-800" : "border-slate-200")
+      : (t.style === "dark_always"
+        ? "bg-slate-950 text-slate-200 border-slate-800"
+        : (isDark
+          ? (t.style === "tinted" ? "bg-[#080b16] text-slate-200 border-slate-800" : "bg-black text-slate-200 border-slate-800")
+          : (t.style === "tinted" ? "bg-slate-50 text-slate-800 border-slate-200" : "bg-white text-slate-800 border-slate-200")));
+    const padCls = t.paddingY === "compact" ? "p-3" : (t.paddingY === "spacious" ? "p-6" : "p-4");
+    const fontScaleCls = t.fontSize === "xs" ? "text-[10px]" : (t.fontSize === "md" ? "text-xs" : "text-[11px]");
+    const wrapW = isMob ? "max-w-[360px] mx-auto" : (isTab ? "max-w-[640px] mx-auto" : "w-full");
+    const rows = Array.isArray(ftWpBuilder.rows) ? ftWpBuilder.rows : [];
     const pur = typeof DOMPurify !== "undefined" ? DOMPurify : (typeof window !== "undefined" ? window.DOMPurify : null);
 
-    const renderPvWidget = (w) => {
+    const renderPvWidget = (w, ri, ci, wi) => {
       const d = w.data || {};
-      const title = d.title ? `<div class="font-extrabold text-[11px] uppercase tracking-wider mb-1 ${isDark ? "text-white" : "text-slate-900"}">${esc(d.title)}</div>` : "";
+      const isSel = ftWpSelected.kind === "widget" && ftWpSelected.ri === ri && ftWpSelected.ci === ci && ftWpSelected.wi === wi;
+      const title = d.title ? `<div class="font-extrabold text-[11px] uppercase tracking-wider mb-1 ${isDark && !txtHex ? "text-white" : ""}">${esc(d.title)}</div>` : "";
+      let inner = "";
       if (w.type === "brand") {
-        return `<div class="space-y-1"><div class="font-extrabold text-sm ${isDark ? "text-indigo-400" : "text-indigo-700"}">${esc(d.name || "VPN Trinh Hg")}</div><div class="text-[10px] opacity-75">${esc(d.desc || "")}</div>${d.showStatusBadge !== false && d.statusText ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 text-[9px] font-bold">● ${esc(d.statusText)}</span>` : ""}</div>`;
+        inner = `<div class="space-y-1">${d.logoUrl ? `<img src="${esc(d.logoUrl)}" alt="" class="h-6 w-auto rounded object-contain mb-1">` : ""}<div class="font-extrabold text-sm ${isDark && !txtHex ? "text-indigo-400" : "text-indigo-600"}">${esc(d.name || "VPN Trinh Hg")}</div><div class="text-[10px] opacity-80">${esc(d.desc || "")}</div>${d.showStatusBadge !== false && d.statusText ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 text-[9px] font-bold">● ${esc(d.statusText)}</span>` : ""}</div>`;
+      } else if (w.type === "menu") {
+        inner = `<div>${title}<ul class="space-y-0.5 opacity-85">${(d.links || []).map(l => `<li>› ${esc(l.title)}${Array.isArray(l.subLinks) && l.subLinks.length ? `<ul class="pl-3 mt-0.5 space-y-0.5 opacity-80 border-l border-current/20">${l.subLinks.map(sl => `<li>· ${esc(sl.title)}</li>`).join("")}</ul>` : ""}</li>`).join("")}</ul></div>`;
+      } else if (w.type === "text_html") {
+        const clean = pur?.sanitize
+          ? pur.sanitize(String(d.html || ""), { ALLOWED_TAGS: ["p", "br", "strong", "b", "em", "i", "u", "a", "span", "ul", "ol", "li"], ALLOWED_ATTR: ["href", "target", "rel", "class"] })
+          : esc(String(d.html || ""));
+        inner = `<div>${title}<div class="opacity-85 ${d.align === "center" ? "text-center" : (d.align === "right" ? "text-right" : "")}">${clean}</div></div>`;
+      } else if (w.type === "image_qr") {
+        inner = `<div>${title}<div class="inline-flex flex-col items-center p-1.5 rounded-lg border ${isDark ? "border-white/15 bg-white/5" : "border-slate-200 bg-slate-50"}"><i class="fas fa-qrcode text-lg opacity-70"></i><span class="text-[9px] mt-0.5 opacity-75">${esc(d.caption || d.imageUrl || "Ảnh/QR")}</span></div></div>`;
+      } else if (w.type === "cta_box") {
+        inner = `<div class="rounded-xl p-2.5 border ${isDark ? "bg-indigo-950/60 border-indigo-700/40" : "bg-indigo-50 border-indigo-200 text-slate-800"} space-y-1"><div class="font-extrabold text-[11px]">${esc(d.title || "CTA")}</div><div class="text-[10px] opacity-80">${esc(d.desc || "")}</div>${d.btnText ? `<span class="inline-block px-2 py-0.5 rounded-lg bg-indigo-600 text-white text-[10px] font-bold">${esc(d.btnText)} →</span>` : ""}</div>`;
+      } else if (w.type === "support_btns") {
+        inner = `<div>${title}<div class="flex flex-wrap gap-1">${(ftSupportBtns || []).slice(0, 4).map(b => `<span class="px-2 py-0.5 rounded-lg text-[9px] font-bold ${isDark ? "bg-white/10" : "bg-indigo-50 text-indigo-700"}">${esc(b.label)}</span>`).join("")}</div></div>`;
+      } else {
+        inner = `<div>${title}<ul class="space-y-0.5 opacity-85">${(ftBackups || []).map(b => `<li>› ${esc(b.name || b.url)}</li>`).join("") || "<li>(Chưa thêm web dự phòng)</li>"}</ul></div>`;
       }
-      if (w.type === "menu") {
-        return `<div>${title}<ul class="space-y-0.5 text-[10px] opacity-80">${(d.links || []).map(l => `<li>› ${esc(l.title)}</li>`).join("")}</ul></div>`;
-      }
-      if (w.type === "text_html") {
-        const clean = pur?.sanitize ? pur.sanitize(String(d.html || "")) : esc(String(d.html || ""));
-        return `<div>${title}<div class="text-[10px] opacity-80 ${d.align === "center" ? "text-center" : (d.align === "right" ? "text-right" : "")}">${clean}</div></div>`;
-      }
-      if (w.type === "image_qr") {
-        return `<div>${title}<div class="inline-flex flex-col items-center p-1.5 rounded-lg border ${isDark ? "border-white/15 bg-white/5" : "border-slate-200 bg-slate-50"}"><i class="fas fa-qrcode text-lg opacity-70"></i><span class="text-[9px] mt-0.5 opacity-75">${esc(d.caption || d.imageUrl || "Ảnh/QR")}</span></div></div>`;
-      }
-      if (w.type === "cta_box") {
-        return `<div class="rounded-xl p-2.5 border ${isDark ? "bg-indigo-950/60 border-indigo-700/40" : "bg-indigo-50 border-indigo-200"} space-y-1"><div class="font-extrabold text-[11px]">${esc(d.title || "CTA")}</div><div class="text-[10px] opacity-80">${esc(d.desc || "")}</div>${d.btnText ? `<span class="inline-block px-2 py-0.5 rounded-lg bg-indigo-600 text-white text-[10px] font-bold">${esc(d.btnText)} →</span>` : ""}</div>`;
-      }
-      if (w.type === "support_btns") {
-        return `<div>${title}<div class="flex flex-wrap gap-1">${(ftSupportBtns || []).slice(0, 4).map(b => `<span class="px-2 py-0.5 rounded-lg text-[9px] font-bold ${isDark ? "bg-white/10" : "bg-indigo-50 text-indigo-700"}">${esc(b.label)}</span>`).join("")}</div></div>`;
-      }
-      return `<div>${title}<ul class="space-y-0.5 text-[10px] opacity-80">${(ftBackups || []).map(b => `<li>› ${esc(b.name || b.url)}</li>`).join("") || "<li>(Chưa thêm web dự phòng)</li>"}</ul></div>`;
+      return `
+        <div onclick="event.stopPropagation();ftWpSelect('widget',${ri},${ci},${wi})" class="relative group rounded-lg p-1.5 cursor-pointer transition ${isSel ? "ring-2 ring-indigo-500 bg-indigo-500/5" : "hover:ring-1 hover:ring-indigo-300"} ${w.hidden ? "opacity-40" : ""}">
+          ${inner}
+          ${w.hidden ? '<span class="mt-1 inline-block text-[9px] px-1.5 py-0.5 rounded bg-slate-500/20 font-bold">Đang ẩn</span>' : ""}
+        </div>`;
     };
 
     box.innerHTML = `
-      <div class="${isMob ? "max-w-[360px] mx-auto" : "w-full"} rounded-xl border ${bgCls} ${padCls} space-y-4">
-        ${rows.map(row => `
-          <div class="${isMob ? "grid grid-cols-1 gap-3" : "grid grid-cols-12 gap-4 items-start"}">
-            ${(row.columns || []).map(c => {
+      <div onclick="ftWpSelect('global')" style="${inlineColors}" class="${wrapW} rounded-xl border ${bgCls} ${padCls} ${fontScaleCls} space-y-4 transition-all">
+        ${rows.filter(r => r && r.visible !== false).map((row, rVisIdx) => {
+          const ri = rows.indexOf(row);
+          const cols = Array.isArray(row.columns) ? row.columns : [];
+          return `
+          <div class="${row.divider || (rVisIdx > 0 && row.divider) ? `pt-3 border-t ${isDark ? "border-white/10" : "border-slate-200"}` : ""} ${isMob ? "grid grid-cols-2 gap-2.5" : "grid grid-cols-12 gap-3 items-start"}">
+            ${cols.map((c, ci) => {
               const span = Math.min(12, Math.max(1, Number(c?.span) || 3));
-              return `<div ${isMob ? "" : `style="grid-column: span ${span} / span ${span}"`} class="space-y-2.5 min-w-0">${(c.widgets || []).map(renderPvWidget).join("")}</div>`;
+              const colSpanStyle = isMob ? `grid-column: span ${c.mobileSpan === "half" ? 1 : 2} / span ${c.mobileSpan === "half" ? 1 : 2}` : `grid-column: span ${span} / span ${span}`;
+              const isColSel = ftWpSelected.kind === "col" && ftWpSelected.ri === ri && ftWpSelected.ci === ci;
+              const mobHiddenDim = isMob && c.hideMobile ? "opacity-30 border-dashed border-rose-400" : "";
+              return `<div onclick="event.stopPropagation();ftWpSelect('col',${ri},${ci})" style="${colSpanStyle}" class="space-y-1.5 min-w-0 rounded-lg p-1 cursor-pointer border ${isColSel ? "border-indigo-400" : "border-transparent hover:border-slate-300/60"} ${mobHiddenDim}">${(c.widgets || []).map((w, wi) => renderPvWidget(w, ri, ci, wi)).join("") || '<div class="text-[10px] opacity-40 text-center py-2 border border-dashed border-current/25 rounded-lg">Cột trống</div>'}</div>`;
             }).join("")}
-          </div>`).join("") || '<div class="text-center text-xs opacity-50 py-3">Chưa có hàng widget nào</div>'}
-        <div class="pt-2.5 border-t ${isDark ? "border-white/10" : "border-slate-200"} flex ${ftWpBuilder.bottomBar?.layout === "centered" || isMob ? "flex-col text-center" : "justify-between"} items-center gap-2 text-[10px] opacity-75">
+          </div>`;
+        }).join("") || '<div class="text-center text-xs opacity-50 py-6">Chưa có hàng widget nào — bấm "+ Hàng" hoặc chọn Mẫu</div>'}
+        <div class="pt-2.5 border-t ${isDark ? "border-white/10" : "border-slate-200"} flex ${ftWpBuilder.bottomBar?.layout === "centered" || isMob ? "flex-col text-center" : "justify-between"} items-center gap-2 text-[10px] opacity-80">
           ${ftWpBuilder.bottomBar?.showSupportBtns !== false ? `<div class="flex flex-wrap gap-1 justify-center">${(ftSupportBtns || []).map(b => `<span class="px-2 py-0.5 rounded bg-indigo-500/15 font-bold">${esc(b.label)}</span>`).join("")}</div>` : "<span></span>"}
           ${ftWpBuilder.bottomBar?.showCopyright !== false ? `<div>${esc($("ftCopyright")?.value || "© 2026 VPN Trinh Hg")}</div>` : ""}
         </div>
@@ -1054,6 +1458,7 @@ export function createFaqFooterModule(deps) {
     if (enabled) {
       renderFtWpBuilderCanvas();
       ftWpRenderPreview();
+      renderFtWpInspector();
     }
   }
 
@@ -1082,7 +1487,10 @@ export function createFaqFooterModule(deps) {
         theme: {
           style: $("ftWpThemeStyle")?.value || ftWpBuilder.theme?.style || "default",
           paddingY: $("ftWpPaddingY")?.value || ftWpBuilder.theme?.paddingY || "normal",
-          showTopBorder: true
+          showTopBorder: ftWpBuilder.theme?.showTopBorder !== false,
+          bgColor: ensureSafeHex(ftWpBuilder.theme?.bgColor),
+          textColor: ensureSafeHex(ftWpBuilder.theme?.textColor),
+          fontSize: ftWpBuilder.theme?.fontSize || "sm"
         },
         rows: Array.isArray(ftWpBuilder.rows) ? ftWpBuilder.rows : [],
         bottomBar: {
@@ -1175,24 +1583,36 @@ export function createFaqFooterModule(deps) {
     ftWpApplyPreset,
     ftWpToggleMode,
     ftWpUpdateTheme,
+    ftWpSelect,
+    ftWpSetGlobalThemeField,
     ftWpSetPreviewTheme,
     ftWpSetPreviewDevice,
     ftWpAddRow,
     ftWpDelRow,
     ftWpMoveRow,
     ftWpToggleRowVis,
+    ftWpToggleRowDivider,
+    ftWpSetRowLabel,
     ftWpAddCol,
     ftWpDelCol,
     ftWpSetColSpan,
+    ftWpSetColMobile,
     ftWpAddWidget,
+    ftWpAddBlockToSelected,
     ftWpDelWidget,
     ftWpDupWidget,
+    ftWpMoveWidget,
     ftWpToggleWidget,
+    ftWpToggleWidgetVis,
     ftWpUpdateWidgetField,
     ftWpMenuAddLink,
     ftWpMenuDelLink,
     ftWpMenuUpdateLink,
+    ftWpMenuAddSubLink,
+    ftWpMenuDelSubLink,
+    ftWpMenuUpdateSubLink,
     renderFtWpStudio,
+    renderFtWpInspector,
     getAdminFaqsList: () => adminFaqsList,
     setAdminFaqsList: (v) => { adminFaqsList = Array.isArray(v) ? v : []; },
     getFtCols: () => ftCols,

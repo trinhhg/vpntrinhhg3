@@ -1558,12 +1558,34 @@ function wpSafeHref(raw) {
   return '';
 }
 
-function wpRenderMenuLinkHtml(l) {
+function safeHexColor(v) {
+  const s = String(v || '').trim();
+  return /^#[0-9a-f]{3,8}$/i.test(s) ? s : '';
+}
+
+function isDarkHexColor(hex) {
+  const s = safeHexColor(hex).slice(1);
+  if (s.length !== 3 && s.length !== 6) return false;
+  const full = s.length === 3 ? s.replace(/(.)/g, '$1$1') : s;
+  const r = parseInt(full.slice(0, 2), 16), g = parseInt(full.slice(2, 4), 16), b = parseInt(full.slice(4, 6), 16);
+  return (0.299 * r + 0.587 * g + 0.114 * b) < 135;
+}
+
+function wpRenderSingleLink(l, isSub = false) {
   const raw = String(l.url || '');
   const rel = toRelativeAppUrl(raw);
   const ext = /^https?:\/\//i.test(rel) || !!l.newTab;
   const hrefVal = /^https?:\/\//i.test(rel) ? rel : (rel.startsWith('modal:') ? `${appRoutes.policy}/${rel.slice(6) || 'terms'}` : (wpSafeHref(rel) || '/'));
-  return `<li><a href="${esc(hrefVal)}" ${ext ? 'target="_blank" rel="noopener noreferrer"' : ''} data-u="${esc(raw)}" onclick="return footerLinkClick(event,this)" class="hover:text-indigo-600 transition flex items-center gap-1.5 text-left"><span>›</span> ${esc(trCms(l.title || '', lang))}</a></li>`;
+  const iconHtml = isSub ? '<span class="opacity-60">↳</span>' : '<span class="opacity-70">›</span>';
+  return `<a href="${esc(hrefVal)}" ${ext ? 'target="_blank" rel="noopener noreferrer"' : ''} data-u="${esc(raw)}" onclick="return footerLinkClick(event,this)" class="hover:text-indigo-600 dark:hover:text-indigo-400 transition flex items-center gap-1.5 text-left">${iconHtml} <span>${esc(trCms(l.title || '', lang))}</span></a>`;
+}
+
+function wpRenderMenuLinkHtml(l) {
+  const subs = Array.isArray(l.subLinks) ? l.subLinks.filter(s => s && s.title) : [];
+  const subHtml = subs.length
+    ? `<ul class="pl-3.5 mt-1 space-y-1 border-l border-slate-200 dark:border-white/15 text-[11px] opacity-90">${subs.map(s => `<li>${wpRenderSingleLink(s, true)}</li>`).join('')}</ul>`
+    : '';
+  return `<li>${wpRenderSingleLink(l, false)}${subHtml}</li>`;
 }
 
 function wpRenderSupportItemsHtml(items, layout) {
@@ -1602,16 +1624,18 @@ const WP_CTA_BTNS = {
 };
 
 function renderWpFooterWidget(w, ft) {
-  if (!w || !w.type) return '';
+  if (!w || !w.type || w.hidden === true) return '';
   const d = w.data && typeof w.data === 'object' ? w.data : {};
-  const titleHtml = d.title ? `<div class="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider mb-2">${esc(trCms(d.title, lang))}</div>` : '';
+  const titleHtml = d.title ? `<div class="font-extrabold text-[13px] text-slate-800 dark:text-white uppercase tracking-wider mb-2">${esc(trCms(d.title, lang))}</div>` : '';
   if (w.type === 'brand') {
     const theme = FOOTER_BADGE_THEMES[d.statusColor] || FOOTER_BADGE_THEMES.emerald;
+    const logoSrc = wpSafeHref(d.logoUrl);
+    const logoHtml = logoSrc ? `<img src="${esc(logoSrc)}" alt="" loading="lazy" class="w-7 h-7 rounded-lg object-contain bg-white border border-slate-200/80 p-0.5 shrink-0">` : '';
     const badgeHtml = d.showStatusBadge !== false && (d.statusText || '')
       ? `<div class="inline-flex items-center gap-1.5 font-bold px-2.5 py-1 rounded-full border ${theme.wrap}"><span class="w-2 h-2 rounded-full ${theme.dot} animate-pulse"></span><span>${esc(trCms(d.statusText || '', lang))}</span></div>`
       : '';
     return `<div class="space-y-2.5">
-      <div class="font-extrabold text-lg text-indigo-700 dark:text-indigo-400">${esc(trCms(d.name || 'VPN Trinh Hg', lang))}</div>
+      <div class="flex items-center gap-2">${logoHtml}<div class="font-extrabold text-lg text-indigo-700 dark:text-indigo-400">${esc(trCms(d.name || 'VPN Trinh Hg', lang))}</div></div>
       ${d.desc ? `<p class="text-slate-500 dark:text-slate-400 leading-relaxed">${esc(trCms(d.desc, lang))}</p>` : ''}
       ${badgeHtml}
     </div>`;
@@ -1623,7 +1647,10 @@ function renderWpFooterWidget(w, ft) {
   if (w.type === 'text_html') {
     const rawHtml = trCms(String(d.html || ''), lang);
     const safeHtml = typeof DOMPurify !== 'undefined' && DOMPurify.sanitize
-      ? DOMPurify.sanitize(rawHtml, { ADD_ATTR: ['target', 'rel'] })
+      ? DOMPurify.sanitize(rawHtml, {
+          ALLOWED_TAGS: ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 'a', 'span', 'ul', 'ol', 'li'],
+          ALLOWED_ATTR: ['href', 'target', 'rel']
+        })
       : esc(rawHtml);
     const alignCls = d.align === 'center' ? 'text-center' : (d.align === 'right' ? 'text-right' : 'text-left');
     return `<div class="space-y-2 ${alignCls}">${titleHtml}<div class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed font-medium break-words">${safeHtml}</div></div>`;
@@ -1678,15 +1705,31 @@ function renderDynamicFooter(ft) {
 
   if (footerEl) {
     footerEl.classList.toggle('footer-compact', !showFull);
-    footerEl.classList.remove('pt-8', 'pb-4', 'pt-3', 'pb-3', 'pt-5', 'pt-12', 'pb-8', 'bg-white', 'dark:bg-black', 'bg-slate-50', 'dark:bg-[#080b16]', 'bg-slate-950', 'text-slate-200', 'border-t', 'border-slate-200', 'dark:border-white/10');
+    footerEl.classList.remove('wp-ft-custom-text', 'pt-8', 'pb-4', 'pt-3', 'pb-3', 'pt-5', 'pt-12', 'pb-8', 'bg-white', 'dark:bg-black', 'bg-slate-50', 'dark:bg-[#080b16]', 'bg-slate-950', 'text-slate-200', 'border-t', 'border-slate-200', 'dark:border-white/10');
+    footerEl.style.backgroundColor = '';
+    footerEl.style.color = '';
     if (!showFull) {
       footerEl.classList.add('bg-white', 'dark:bg-black', 'border-t', 'border-slate-200', 'dark:border-white/10', 'pt-3', 'pb-3');
     } else if (wpActive) {
       const th = wp.theme || {};
+      const bgHex = safeHexColor(th.bgColor);
+      const txtHex = safeHexColor(th.textColor);
+      const autoDarkBg = !!(bgHex && isDarkHexColor(bgHex));
+      const effectiveTxtHex = txtHex || (autoDarkBg ? '#e2e8f0' : '');
       if (th.showTopBorder !== false) footerEl.classList.add('border-t', 'border-slate-200', 'dark:border-white/10');
-      if (th.style === 'tinted') footerEl.classList.add('bg-slate-50', 'dark:bg-[#080b16]');
-      else if (th.style === 'dark_always') footerEl.classList.add('bg-slate-950', 'text-slate-200');
-      else footerEl.classList.add('bg-white', 'dark:bg-black');
+      if (bgHex) {
+        footerEl.style.backgroundColor = bgHex;
+      } else if (th.style === 'tinted') {
+        footerEl.classList.add('bg-slate-50', 'dark:bg-[#080b16]');
+      } else if (th.style === 'dark_always') {
+        footerEl.classList.add('bg-slate-950', 'text-slate-200');
+      } else {
+        footerEl.classList.add('bg-white', 'dark:bg-black');
+      }
+      if (effectiveTxtHex) {
+        footerEl.style.color = effectiveTxtHex;
+        footerEl.classList.add('wp-ft-custom-text');
+      }
       if (th.paddingY === 'compact') footerEl.classList.add('pt-5', 'pb-3');
       else if (th.paddingY === 'spacious') footerEl.classList.add('pt-12', 'pb-8');
       else footerEl.classList.add('pt-8', 'pb-4');
@@ -1700,18 +1743,22 @@ function renderDynamicFooter(ft) {
 
   if (wpActive && showFull) {
     if (brandCol) brandCol.classList.add('hidden');
+    const sizeCls = wp.theme?.fontSize === 'xs' ? 'text-[11px]' : (wp.theme?.fontSize === 'md' ? 'text-sm' : (wp.theme?.fontSize === 'sm' ? 'text-[13px]' : 'text-xs'));
     if (fullColsWrap) {
-      fullColsWrap.classList.remove('lg:grid-cols-2', 'lg:grid-cols-3', 'lg:grid-cols-4', 'lg:grid-cols-5', 'lg:grid-cols-6');
-      fullColsWrap.classList.add('lg:grid-cols-1');
+      fullColsWrap.classList.remove('lg:grid-cols-2', 'lg:grid-cols-3', 'lg:grid-cols-4', 'lg:grid-cols-5', 'lg:grid-cols-6', 'text-xs', 'text-[11px]', 'text-[13px]', 'text-sm');
+      fullColsWrap.classList.add('lg:grid-cols-1', sizeCls);
     }
     if (wrap) {
       const visibleRows = wp.rows.filter(r => r && r.visible !== false);
-      wrap.innerHTML = `<div class="col-span-full space-y-6">${visibleRows.map(row => {
+      wrap.innerHTML = `<div class="col-span-full space-y-6">${visibleRows.map((row, rIdx) => {
         const cols = Array.isArray(row.columns) ? row.columns : [];
-        return `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-5 md:gap-6 items-start">${cols.map(col => {
+        const divCls = (rIdx > 0 && row.divider) ? 'pt-5 border-t border-slate-200/70 dark:border-white/10' : '';
+        return `<div class="grid grid-cols-2 lg:grid-cols-12 gap-5 md:gap-6 items-start ${divCls}">${cols.map(col => {
           const span = Math.min(12, Math.max(1, Number(col?.span) || 3));
+          const mobCls = (col?.mobileSpan === 'half' || col?.mobSpan === 'half') ? 'wp-ft-mob-half' : 'wp-ft-mob-full';
+          const hideMobCls = col?.hideMobile ? 'hidden lg:block' : '';
           const widgetsHtml = (Array.isArray(col?.widgets) ? col.widgets : []).map(w => renderWpFooterWidget(w, ft)).filter(Boolean).join('<div class="h-4"></div>');
-          return `<div class="wp-ft-span-${span} min-w-0 space-y-4">${widgetsHtml}</div>`;
+          return `<div class="wp-ft-span-${span} ${mobCls} ${hideMobCls} min-w-0 space-y-4">${widgetsHtml}</div>`;
         }).join('')}</div>`;
       }).join('')}</div>`;
     }
@@ -1869,75 +1916,75 @@ function toggleTopNoticeDetail() {
 const TOP_NOTICE_PALETTES = {
   aurora: {
     indigo: {
-      bar: 'bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 dark:from-indigo-950/95 dark:via-violet-950/95 dark:to-slate-900/95 text-white dark:text-indigo-50 border-white/20 dark:border-indigo-500/35 shadow-[0_8px_24px_-14px_rgba(79,70,229,0.5)]',
-      badge: 'bg-white/20 dark:bg-indigo-500/25 text-white dark:text-indigo-200 border border-white/30 dark:border-indigo-400/35 backdrop-blur-sm',
-      timer: 'bg-black/25 text-white border border-white/25',
-      cta: 'bg-white text-indigo-700 hover:bg-indigo-50 dark:bg-indigo-500 dark:hover:bg-indigo-400 dark:text-white shadow-sm',
-      close: 'text-white/80 hover:bg-white/15 dark:text-indigo-200/80 dark:hover:bg-white/10'
+      bar: 'bg-gradient-to-r from-indigo-600 via-indigo-500 to-violet-600 dark:from-[#17193a] dark:via-[#1e1b4b] dark:to-[#13152a] text-white dark:text-indigo-50 border-white/15 dark:border-indigo-400/25 shadow-[0_6px_20px_-14px_rgba(79,70,229,0.55)]',
+      badge: 'bg-white/18 dark:bg-indigo-400/20 text-white dark:text-indigo-100 border border-white/25 dark:border-indigo-300/30',
+      timer: 'bg-slate-950/25 dark:bg-black/35 text-white border border-white/20',
+      cta: 'bg-white text-indigo-700 hover:bg-indigo-50 dark:bg-indigo-500 dark:hover:bg-indigo-400 dark:text-white shadow-xs',
+      close: 'text-white/75 hover:text-white hover:bg-white/15'
     },
     rose: {
-      bar: 'bg-gradient-to-r from-rose-600 via-pink-600 to-fuchsia-600 dark:from-rose-950/95 dark:via-pink-950/95 dark:to-slate-900/95 text-white dark:text-rose-50 border-white/20 dark:border-rose-500/35 shadow-md',
-      badge: 'bg-white/20 text-white border border-white/30 backdrop-blur-sm',
-      timer: 'bg-black/25 text-white border border-white/25',
-      cta: 'bg-white text-rose-700 hover:bg-rose-50 dark:bg-rose-500 dark:text-white shadow-sm',
-      close: 'text-white/80 hover:bg-white/15'
+      bar: 'bg-gradient-to-r from-rose-600 via-rose-500 to-pink-600 dark:from-[#2c101b] dark:via-[#3b1123] dark:to-[#1e1021] text-white dark:text-rose-50 border-white/15 dark:border-rose-400/25 shadow-[0_6px_20px_-14px_rgba(225,29,72,0.5)]',
+      badge: 'bg-white/18 text-white border border-white/25',
+      timer: 'bg-slate-950/25 text-white border border-white/20',
+      cta: 'bg-white text-rose-700 hover:bg-rose-50 dark:bg-rose-500 dark:text-white shadow-xs',
+      close: 'text-white/75 hover:text-white hover:bg-white/15'
     },
     emerald: {
-      bar: 'bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 dark:from-emerald-950/95 dark:via-teal-950/95 dark:to-slate-900/95 text-white border-white/20 dark:border-emerald-500/35 shadow-md',
-      badge: 'bg-white/20 text-white border border-white/30 backdrop-blur-sm',
-      timer: 'bg-black/25 text-white border border-white/25',
-      cta: 'bg-white text-emerald-700 hover:bg-emerald-50 dark:bg-emerald-500 dark:text-white shadow-sm',
-      close: 'text-white/80 hover:bg-white/15'
+      bar: 'bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 dark:from-[#0a2720] dark:via-[#0c312b] dark:to-[#0c1c26] text-white dark:text-emerald-50 border-white/15 dark:border-emerald-400/25 shadow-[0_6px_20px_-14px_rgba(5,150,105,0.45)]',
+      badge: 'bg-white/18 text-white border border-white/25',
+      timer: 'bg-slate-950/25 text-white border border-white/20',
+      cta: 'bg-white text-emerald-700 hover:bg-emerald-50 dark:bg-emerald-500 dark:text-white shadow-xs',
+      close: 'text-white/75 hover:text-white hover:bg-white/15'
     },
     amber: {
-      bar: 'bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 dark:from-amber-950/95 dark:via-orange-950/95 dark:to-slate-900/95 text-white border-white/20 dark:border-amber-500/35 shadow-md',
-      badge: 'bg-white/20 text-white border border-white/30 backdrop-blur-sm',
-      timer: 'bg-black/25 text-white border border-white/25',
-      cta: 'bg-white text-amber-800 hover:bg-amber-50 dark:bg-amber-500 dark:text-slate-950 shadow-sm',
-      close: 'text-white/80 hover:bg-white/15'
+      bar: 'bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 dark:from-[#2e1b08] dark:via-[#3b2209] dark:to-[#1c130b] text-white dark:text-amber-50 border-white/15 dark:border-amber-400/25 shadow-sm',
+      badge: 'bg-white/20 text-white border border-white/25',
+      timer: 'bg-slate-950/25 text-white border border-white/20',
+      cta: 'bg-white text-amber-800 hover:bg-amber-50 dark:bg-amber-500 dark:text-slate-950 shadow-xs',
+      close: 'text-white/80 hover:text-white hover:bg-white/15'
     },
     slate: {
-      bar: 'bg-gradient-to-r from-slate-800 via-slate-900 to-indigo-950 text-white border-white/15 shadow-md',
-      badge: 'bg-white/15 text-slate-100 border border-white/25',
-      timer: 'bg-white/10 text-amber-300 border border-white/20',
-      cta: 'bg-white text-slate-900 hover:bg-slate-100 shadow-sm',
-      close: 'text-slate-300 hover:bg-white/15'
+      bar: 'bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 text-slate-50 border-white/10 shadow-sm',
+      badge: 'bg-white/12 text-slate-100 border border-white/20',
+      timer: 'bg-white/10 text-amber-300 border border-white/15',
+      cta: 'bg-white text-slate-900 hover:bg-slate-100 shadow-xs',
+      close: 'text-slate-300 hover:text-white hover:bg-white/15'
     }
   },
   glass: {
     indigo: {
-      bar: 'bg-white/95 dark:bg-slate-900/95 text-slate-800 dark:text-slate-100 border-indigo-200/80 dark:border-indigo-500/30 backdrop-blur-md shadow-xs',
-      badge: 'bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-400/30',
-      timer: 'bg-indigo-600/10 dark:bg-indigo-400/15 text-indigo-700 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-500/30',
-      cta: 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm',
-      close: 'text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10'
+      bar: 'bg-white/95 dark:bg-[#0d1020]/95 text-slate-800 dark:text-slate-100 border-indigo-200/75 dark:border-indigo-400/25 backdrop-blur-md shadow-xs',
+      badge: 'bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-200 border border-indigo-200/80 dark:border-indigo-400/30',
+      timer: 'bg-indigo-50 dark:bg-indigo-400/15 text-indigo-700 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-400/30',
+      cta: 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs',
+      close: 'text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10'
     },
     rose: {
-      bar: 'bg-white/95 dark:bg-slate-900/95 text-slate-800 dark:text-slate-100 border-rose-200/80 dark:border-rose-500/30 backdrop-blur-md shadow-xs',
-      badge: 'bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-400/30',
+      bar: 'bg-white/95 dark:bg-[#190c14]/95 text-slate-800 dark:text-slate-100 border-rose-200/75 dark:border-rose-400/25 backdrop-blur-md shadow-xs',
+      badge: 'bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-200 border border-rose-200/80 dark:border-rose-400/30',
       timer: 'bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-200 border border-rose-200 dark:border-rose-400/30',
-      cta: 'bg-rose-600 text-white hover:bg-rose-700 shadow-sm',
-      close: 'text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10'
+      cta: 'bg-rose-600 text-white hover:bg-rose-700 shadow-xs',
+      close: 'text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10'
     },
     emerald: {
-      bar: 'bg-white/95 dark:bg-slate-900/95 text-slate-800 dark:text-slate-100 border-emerald-200/80 dark:border-emerald-500/30 backdrop-blur-md shadow-xs',
-      badge: 'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-400/30',
+      bar: 'bg-white/95 dark:bg-[#081915]/95 text-slate-800 dark:text-slate-100 border-emerald-200/75 dark:border-emerald-400/25 backdrop-blur-md shadow-xs',
+      badge: 'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-200 border border-emerald-200/80 dark:border-emerald-400/30',
       timer: 'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-400/30',
-      cta: 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm',
-      close: 'text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10'
+      cta: 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs',
+      close: 'text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10'
     },
     amber: {
-      bar: 'bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/90 dark:to-amber-900/85 text-amber-950 dark:text-amber-100 border-amber-300/80 dark:border-amber-500/35 backdrop-blur-md shadow-xs',
+      bar: 'bg-gradient-to-r from-amber-50/95 to-orange-50/95 dark:from-[#1f1608]/95 dark:to-[#24180a]/95 text-amber-950 dark:text-amber-100 border-amber-300/80 dark:border-amber-500/30 backdrop-blur-md shadow-xs',
       badge: 'bg-amber-500 text-white dark:bg-amber-500/25 dark:text-amber-200 dark:border dark:border-amber-400/35',
-      timer: 'bg-amber-500/15 text-amber-900 dark:text-amber-100 border border-amber-300 dark:border-amber-500/40',
-      cta: 'bg-amber-600 text-white hover:bg-amber-700 dark:bg-amber-500 dark:text-slate-950 shadow-sm',
+      timer: 'bg-amber-500/15 text-amber-900 dark:text-amber-100 border border-amber-300 dark:border-amber-500/35',
+      cta: 'bg-amber-600 text-white hover:bg-amber-700 dark:bg-amber-500 dark:text-slate-950 shadow-xs',
       close: 'text-amber-700/75 hover:bg-amber-200/40 dark:text-amber-300/80 dark:hover:bg-white/10'
     },
     slate: {
-      bar: 'bg-slate-50/95 dark:bg-slate-900/95 text-slate-800 dark:text-slate-100 border-slate-200 dark:border-white/15 backdrop-blur-md shadow-xs',
+      bar: 'bg-slate-50/95 dark:bg-[#0e1017]/95 text-slate-800 dark:text-slate-100 border-slate-200 dark:border-white/15 backdrop-blur-md shadow-xs',
       badge: 'bg-slate-800 dark:bg-white/15 text-white border border-slate-700 dark:border-white/20',
       timer: 'bg-slate-200/80 dark:bg-white/10 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-white/15',
-      cta: 'bg-slate-900 text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900 shadow-sm',
+      cta: 'bg-slate-900 text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900 shadow-xs',
       close: 'text-slate-400 hover:bg-slate-200/60 dark:hover:bg-white/10'
     }
   }
@@ -2020,7 +2067,7 @@ function renderTopNoticeBar(noticeCfg) {
   const closeBtn = $('topNoticeCloseBtn');
 
   const customBadge = trCms(String(cfg.badgeText || '').trim(), lang);
-  if (badgeEl) badgeEl.className = `inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shrink-0 ${pal.badge}`;
+  if (badgeEl) badgeEl.className = `inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-[0.05em] shrink-0 mt-0.5 sm:mt-0 leading-none ${pal.badge}`;
   if (badgeIcon) badgeIcon.className = icon;
   if (badgeLabel) badgeLabel.textContent = customBadge || defaultLabel;
 
@@ -2044,7 +2091,7 @@ function renderTopNoticeBar(noticeCfg) {
   const wantsCountdown = (cfg.showCountdown === true || style === 'countdown') && !isNaN(endT) && endT > Date.now();
   if (countdownEl) {
     if (wantsCountdown) {
-      countdownEl.className = `inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-[10px] sm:text-[11px] font-black tracking-tight shrink-0 ${pal.timer}`;
+      countdownEl.className = `inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-[11px] font-bold tabular-nums tracking-tight shrink-0 leading-none ${pal.timer}`;
       const updateTick = () => {
         const diff = endT - Date.now();
         if (diff <= 0) {
@@ -2067,7 +2114,7 @@ function renderTopNoticeBar(noticeCfg) {
   if (ctaEl) {
     if (hasCta) {
       const rawLink = String(cfg.link || '#packages').trim() || '#packages';
-      ctaEl.className = `group inline-flex items-center gap-1 h-7 px-2.5 sm:px-3 rounded-full text-[11px] font-extrabold whitespace-nowrap transition active:scale-95 ${pal.cta}`;
+      ctaEl.className = `group inline-flex items-center gap-1.5 h-7 px-3 rounded-full text-[11.5px] font-bold tracking-[-0.005em] whitespace-nowrap transition active:scale-95 ${pal.cta}`;
       if (ctaTextEl) ctaTextEl.textContent = trCms(cfg.btnText.trim(), lang);
       ctaEl.href = rawLink;
       ctaEl.onclick = (e) => {
@@ -2089,7 +2136,7 @@ function renderTopNoticeBar(noticeCfg) {
   }
 
   if (closeBtn) {
-    closeBtn.className = `w-6 h-6 sm:w-7 sm:h-7 rounded-full inline-flex items-center justify-center transition shrink-0 ${pal.close}`;
+    closeBtn.className = `sm:absolute sm:right-3 sm:top-1/2 sm:-translate-y-1/2 w-6 h-6 sm:w-7 sm:h-7 rounded-full inline-flex items-center justify-center transition shrink-0 ${pal.close}`;
     closeBtn.classList.toggle('hidden', cfg.closeable === false);
   }
   bar.classList.remove('hidden');
@@ -3674,6 +3721,12 @@ function closeQrModal(fromPop) {
 
 // ==================== QUẢN LÝ CÀI ĐẶT ỨNG DỤNG PWA ====================
 let deferredPwaPrompt = null;
+let swRegPromise = null;
+let pushSubscribedState = false;
+
+try {
+  pushSubscribedState = localStorage.getItem('vpn_push_subscribed') === '1';
+} catch (e) {}
 
 function isPwaInstalled() {
   try {
@@ -3683,16 +3736,178 @@ function isPwaInstalled() {
   return false;
 }
 
+function isIosSafariNonStandalone() {
+  try {
+    const ua = String(navigator.userAgent || '');
+    const isIos = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    return isIos && !isPwaInstalled();
+  } catch (e) {}
+  return false;
+}
+
+function registerCustomerSw() {
+  if (swRegPromise || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return swRegPromise;
+  swRegPromise = navigator.serviceWorker.register('/sw.js').then(async (reg) => {
+    try {
+      if (reg && reg.pushManager) {
+        const sub = await reg.pushManager.getSubscription();
+        pushSubscribedState = !!sub;
+        try {
+          if (sub) localStorage.setItem('vpn_push_subscribed', '1');
+          else localStorage.removeItem('vpn_push_subscribed');
+        } catch (e) {}
+        updatePwaVisibility();
+      }
+    } catch (e) {}
+    return reg;
+  }).catch(() => null);
+  return swRegPromise;
+}
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i);
+  return outputArray;
+}
+
+async function syncPushOrderQuietly(o) {
+  if (!o || !o.id || normSt(o.status) !== 'success') return;
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  try {
+    const reg = await (registerCustomerSw() || navigator.serviceWorker.ready);
+    const sub = reg && reg.pushManager ? await reg.pushManager.getSubscription() : null;
+    if (!sub) return;
+    pushSubscribedState = true;
+    await wpost('/api/public/push/subscribe', {
+      subscription: sub.toJSON(),
+      orderId: o.id,
+      email: o.email || ''
+    }).catch(() => {});
+  } catch (e) {}
+}
+
+async function triggerPushSubscribe() {
+  if (isIosSafariNonStandalone()) {
+    const tip = $('pwaPushIosTip');
+    if (tip) tip.classList.remove('hidden');
+    const m = $('pwaInstallGuideModal');
+    if (m) {
+      m.classList.remove('hidden');
+      lockBodyScroll();
+      pushOverlayState('pwa_guide');
+    }
+    return;
+  }
+  if (typeof window === 'undefined' || !('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+    toast('Trình duyệt hiện tại chưa hỗ trợ thông báo đẩy.', 'warn');
+    return;
+  }
+  try {
+    const reg = await (registerCustomerSw() || navigator.serviceWorker.ready);
+    if (!reg || !reg.pushManager) {
+      toast('Không khởi tạo được Service Worker để bật thông báo.', 'err');
+      return;
+    }
+    const existing = await reg.pushManager.getSubscription();
+    if (existing) {
+      if (oCache && oCache.id) {
+        await wpost('/api/public/push/subscribe', {
+          subscription: existing.toJSON(),
+          orderId: oCache.id,
+          email: oCache.email || ''
+        }).catch(() => {});
+        toast('Đã đồng bộ nhắc hạn cho đơn ' + oCache.id + '!');
+        return;
+      }
+      const turnOff = typeof confirm === 'function' && confirm('Thiết bị này đã bật thông báo nhắc hạn.\n\nBấm OK để tắt nhắc hạn, hoặc Hủy để giữ nguyên.');
+      if (turnOff) {
+        const ep = existing.endpoint;
+        await existing.unsubscribe().catch(() => {});
+        await wpost('/api/public/push/unsubscribe', { endpoint: ep }).catch(() => {});
+        pushSubscribedState = false;
+        try { localStorage.removeItem('vpn_push_subscribed'); } catch (e) {}
+        updatePwaVisibility();
+        toast('Đã tắt thông báo nhắc hạn trên thiết bị này.');
+      }
+      return;
+    }
+
+    const vapidKey = String(cfgCache?.vapidPublicKey || '').trim();
+    if (!vapidKey) {
+      toast('Hệ thống chưa cấu hình VAPID Push Key.', 'warn');
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') {
+      toast('Bạn đã từ chối quyền thông báo. Vui lòng cấp lại quyền trong cài đặt trình duyệt.', 'warn');
+      return;
+    }
+    const sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(vapidKey)
+    });
+    const res = await wpost('/api/public/push/subscribe', {
+      subscription: sub.toJSON(),
+      orderId: (oCache && oCache.id) || '',
+      email: (oCache && oCache.email) || ''
+    });
+    if (!res || res.ok === false) {
+      toast((res && res.error) || 'Không lưu được đăng ký thông báo.', 'err');
+      return;
+    }
+    pushSubscribedState = true;
+    try { localStorage.setItem('vpn_push_subscribed', '1'); } catch (e) {}
+    updatePwaVisibility();
+    toast('Đã bật thông báo nhắc hết hạn tự động trước 3 ngày!');
+  } catch (e) {
+    toast('Không thể bật thông báo: ' + (e && e.message ? e.message : 'Lỗi thiết bị'), 'err');
+  }
+}
+
 function updatePwaVisibility() {
   const installed = isPwaInstalled();
   const inPortal = $('view-portal') && $('view-portal').classList.contains('active');
   const btnMob = $('pwaHeaderBtnMobile');
   const btnDesk = $('pwaHeaderBtnDesktop');
+  const pushMob = $('pushHeaderBtnMobile');
+  const pushDesk = $('pushHeaderBtnDesktop');
   const portalBox = $('pwaPortalInstallBox');
+  const pwaPortalBtn = $('pwaPortalBtn');
+  const pushPortalBtn = $('pushPortalBtn');
+  const canShowPush = typeof window !== 'undefined' && (('PushManager' in window && 'Notification' in window) || isIosSafariNonStandalone());
 
   if (btnMob) btnMob.classList.toggle('hidden', installed || inPortal);
   if (btnDesk) btnDesk.classList.toggle('hidden', installed || inPortal);
-  if (portalBox) portalBox.classList.toggle('hidden', installed || !inPortal);
+
+  if (pushMob) {
+    pushMob.classList.toggle('hidden', !canShowPush);
+    pushMob.innerHTML = pushSubscribedState
+      ? '<i class="fas fa-bell text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i>'
+      : '<i class="fas fa-bell push-bell-anim" aria-hidden="true"></i>';
+  }
+  if (pushDesk) {
+    pushDesk.classList.toggle('hidden', !canShowPush);
+    pushDesk.innerHTML = pushSubscribedState
+      ? '<i class="fas fa-circle-check text-xs text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i><span>Đã bật nhắc hạn</span>'
+      : '<i class="fas fa-bell text-xs push-bell-anim" aria-hidden="true"></i><span>Nhắc hạn</span>';
+  }
+  if (pwaPortalBtn) pwaPortalBtn.classList.toggle('hidden', installed);
+  if (pushPortalBtn) {
+    pushPortalBtn.classList.toggle('hidden', !canShowPush);
+    pushPortalBtn.className = pushSubscribedState
+      ? 'h-8 min-h-[32px] bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold px-2.5 sm:px-3 rounded-lg text-[11px] transition shadow-xs whitespace-nowrap inline-flex items-center justify-center gap-1'
+      : 'h-8 min-h-[32px] bg-amber-500 hover:bg-amber-600 text-white font-extrabold px-2.5 sm:px-3 rounded-lg text-[11px] transition shadow-xs whitespace-nowrap inline-flex items-center justify-center gap-1';
+    pushPortalBtn.innerHTML = pushSubscribedState
+      ? '<i class="fas fa-check text-[10px]" aria-hidden="true"></i><span>Đã bật</span>'
+      : '<i class="fas fa-bell text-[10px] push-bell-anim" aria-hidden="true"></i><span>Nhắc hạn</span>';
+  }
+  if (portalBox) {
+    const hideBox = !inPortal || (installed && (!canShowPush || pushSubscribedState));
+    portalBox.classList.toggle('hidden', hideBox);
+  }
 }
 
 function updatePwaManifest(orderId, isTest) {
@@ -4971,6 +5186,7 @@ function updatePortalInfo(o) {
   $('portalContentSuccess').classList.remove('hidden');
   updatePwaVisibility();
   fillDashboard(o);
+  syncPushOrderQuietly(o);
   const up = o.pendingUpgrade;
   const activePendingOrder = pendingChildOrder && normId(pendingChildOrder.id) !== normId(o.id) ? pendingChildOrder : null;
   if (activePendingOrder) {
@@ -6251,6 +6467,7 @@ async function bootCustomerApp() {
     setPortalLoadingVisible(true);
   }
 
+  registerCustomerSw();
   updatePwaVisibility();
   setupAppRoutes();
   const cfgPromise = loadConfig().then(() => {
@@ -6376,6 +6593,7 @@ const EXPOSED_FNS = {
   copyCurrentOrderId: typeof copyCurrentOrderId !== 'undefined' ? copyCurrentOrderId : undefined,
   retryPortalOrderLoad: typeof retryPortalOrderLoad !== 'undefined' ? retryPortalOrderLoad : undefined,
   triggerPwaInstall: typeof triggerPwaInstall !== 'undefined' ? triggerPwaInstall : undefined,
+  triggerPushSubscribe: typeof triggerPushSubscribe !== 'undefined' ? triggerPushSubscribe : undefined,
   closePwaInstallGuideModal: typeof closePwaInstallGuideModal !== 'undefined' ? closePwaInstallGuideModal : undefined,
   showPolicyPage: typeof showPolicyPage !== 'undefined' ? showPolicyPage : undefined,
   updatePortalInfo: typeof updatePortalInfo !== 'undefined' ? updatePortalInfo : undefined,
@@ -6545,6 +6763,7 @@ export {
   renderDynamicFooter,
   renderTopNoticeBar,
   dismissTopNoticeBar,
+  triggerPushSubscribe,
   extractGuideExcerpt,
   buildRelatedArticlesHtml,
   setTR,

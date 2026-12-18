@@ -126,6 +126,78 @@ describe('Phần 1.1: Admin & Index Footer Toggle', () => {
     expect(footerArea.classList.contains('pt-12')).toBe(true);
     expect(supWrap.classList.contains('hidden')).toBe(true);
   });
+
+  it('Puck Footer Builder hỗ trợ màu nền/chữ hex, fontSize, row.divider, mobileSpan half/hideMobile, brand.logoUrl, menu đa cấp subLinks[] và w.hidden', async () => {
+    const mod = await import('../src/customer.js');
+    mod.renderDynamicFooter({
+      showFullFooter: true,
+      wpBuilder: {
+        enabled: true,
+        theme: { style: 'default', paddingY: 'normal', bgColor: '#111827', textColor: '#f8fafc', fontSize: 'md' },
+        rows: [
+          {
+            id: 'r1',
+            visible: true,
+            divider: true,
+            columns: [
+              {
+                id: 'c1',
+                span: 4,
+                mobileSpan: 'half',
+                widgets: [{
+                  id: 'w1',
+                  type: 'brand',
+                  data: { name: 'Brand Logo', logoUrl: '/assets/logo.png', desc: 'Mo ta' }
+                }]
+              },
+              {
+                id: 'c2',
+                span: 4,
+                mobileSpan: 'half',
+                widgets: [{
+                  id: 'w2',
+                  type: 'menu',
+                  data: {
+                    title: 'Menu Cap 1',
+                    links: [{
+                      title: 'Cha A',
+                      url: '/portal/guide',
+                      subLinks: [{ title: 'Con A1', url: '/portal/guide/ios' }]
+                    }]
+                  }
+                }, {
+                  id: 'w_hid',
+                  type: 'text_html',
+                  hidden: true,
+                  data: { title: 'HiddenBlock', html: '<p>ShouldNotAppear</p>' }
+                }]
+              },
+              {
+                id: 'c3',
+                span: 4,
+                hideMobile: true,
+                widgets: [{ id: 'w3', type: 'text_html', data: { title: 'OnlyDesktop', html: '<script>evil()</script><span onclick="x()">SafeText</span>' } }]
+              }
+            ]
+          }
+        ]
+      }
+    });
+
+    const footerArea = document.getElementById('footerArea');
+    const dyn = document.getElementById('footerDynCols');
+    expect(footerArea.style.backgroundColor).toBeTruthy();
+    expect(footerArea.style.color).toBeTruthy();
+    expect(dyn.querySelectorAll('.wp-ft-mob-half').length).toBe(2);
+    expect(dyn.querySelectorAll('.hidden.lg\\:block').length).toBe(1);
+    expect(dyn.innerHTML).toContain('/assets/logo.png');
+    expect(dyn.textContent).toContain('Cha A');
+    expect(dyn.textContent).toContain('Con A1');
+    expect(dyn.textContent).not.toContain('ShouldNotAppear');
+    expect(dyn.textContent).toContain('SafeText');
+    expect(dyn.innerHTML).not.toContain('<script');
+    expect(dyn.innerHTML).not.toContain('onclick="x()"');
+  });
 });
 
 describe('Phần 1.2: Mục Bài viết liên quan kiểu danh sách 1 cột kèm mô tả ngắn', () => {

@@ -1464,12 +1464,33 @@ html.dark .guide-content hr {
 @media (prefers-reduced-motion: reduce) {
   .top-notice-bar[data-notice-type="promo"]::after,
   .top-notice-bar[data-notice-style="aurora"]::after,
-  .top-notice-bar[data-notice-style="countdown"]::after {
-    animation: none;
+  .top-notice-bar[data-notice-style="countdown"]::after,
+  .push-bell-anim {
+    animation: none !important;
   }
 }
 
+/* ==================== WEB PUSH BELL ANIMATION ==================== */
+@keyframes pushBellRing {
+  0%, 72%, 100% { transform: rotate(0deg); }
+  76% { transform: rotate(14deg); }
+  80% { transform: rotate(-13deg); }
+  84% { transform: rotate(10deg); }
+  88% { transform: rotate(-7deg); }
+  92% { transform: rotate(4deg); }
+}
+
+.push-bell-anim {
+  display: inline-block;
+  transform-origin: top center;
+  animation: pushBellRing 3.8s ease-in-out infinite;
+}
+
 /* ==================== WORDPRESS FOOTER BUILDER 12-COL SPANS ==================== */
+@media (max-width: 1023px) {
+  .wp-ft-mob-full { grid-column: span 2 / span 2; }
+  .wp-ft-mob-half { grid-column: span 1 / span 1; }
+}
 @media (min-width: 1024px) {
   .wp-ft-span-1 { grid-column: span 1 / span 1; }
   .wp-ft-span-2 { grid-column: span 2 / span 2; }
@@ -1483,4 +1504,10 @@ html.dark .guide-content hr {
   .wp-ft-span-10 { grid-column: span 10 / span 10; }
   .wp-ft-span-11 { grid-column: span 11 / span 11; }
   .wp-ft-span-12 { grid-column: span 12 / span 12; }
+}
+.wp-ft-custom-text #footerDynCols .text-slate-800,
+.wp-ft-custom-text #footerDynCols .text-slate-600,
+.wp-ft-custom-text #footerDynCols .text-slate-500,
+.wp-ft-custom-text #footerCopyright {
+  color: inherit !important;
 }

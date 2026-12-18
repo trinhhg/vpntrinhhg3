@@ -126,7 +126,7 @@ describe('Audit & Redesign Fixes Verification', () => {
       expect(adminJs).toContain(sym);
     }
     expect(adminHtml).toContain('setTopNoticePreviewTheme(');
-    expect(adminHtml).toContain('selectTopNoticeType(');
+    expect(adminHtml).toContain('selectTopNoticeStyle(');
     expect(customerCss).toContain(':not(#topNoticeBar button)');
     expect(customerCss).toContain('.top-notice-bar');
     expect(customerCss).toContain('.top-notice-bottom');
@@ -177,5 +177,27 @@ describe('Audit & Redesign Fixes Verification', () => {
     expect(bar.getAttribute('data-notice-style')).toBe('floating');
     expect(bar.classList.contains('top-notice-floating')).toBe(true);
     mod.dismissTopNoticeBar();
+  });
+
+  it('Editorial Top Notice Bar, Puck 3-Pane Footer Builder trong admin.html và Web Push MVP UI hooks', () => {
+    const indexHtml = readSrc('index.html');
+    const adminHtml = readSrc('admin.html');
+    const swJs = readSrc('public/sw.js');
+
+    expect(indexHtml).toContain('sm:justify-center');
+    expect(indexHtml).toContain('id="pushHeaderBtnMobile"');
+    expect(indexHtml).toContain('id="pushHeaderBtnDesktop"');
+    expect(indexHtml).toContain('id="pushPortalBtn"');
+    expect(indexHtml).toContain('id="pwaPushIosTip"');
+
+    expect(adminHtml).toContain('id="ftWpLeftPane"');
+    expect(adminHtml).toContain('id="ftWpCenterPane"');
+    expect(adminHtml).toContain('id="ftWpRightPane"');
+    expect(adminHtml).toContain('id="ftWpInspector"');
+    expect(adminHtml).toContain('id="btnFtPvTablet"');
+    expect(adminHtml).toContain('id="topNoticePlacementPills"');
+
+    expect(swJs).toContain("self.addEventListener('push'");
+    expect(swJs).toContain("self.addEventListener('notificationclick'");
   });
 });
