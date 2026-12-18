@@ -1072,7 +1072,7 @@ export default {
       if (ex) {
         const exNote = ex.payment_note || reqPayNote || null;
         const exExp = ex.expires_at || reqExpiresAt || formatSqlDatetimeOffsetMinutes(ttlMinutes);
-        await env.DB.prepare(`UPDATE orders SET email = COALESCE(email, ?), target_web = COALESCE(target_web, ?), worker_url = COALESCE(?, worker_url), pkg_id = COALESCE(pkg_id, ?), payment_note = COALESCE(payment_note, ?), expires_at = COALESCE(expires_at, ?) WHERE order_id = ?`).bind(email, targetWeb, workerUrl, pkgId, exNote, exExp, orderId).run();
+        await env.DB.prepare(`UPDATE orders SET email = COALESCE(email, ?), target_web = COALESCE(target_web, ?), worker_url = COALESCE(worker_url, ?), pkg_id = COALESCE(pkg_id, ?), payment_note = COALESCE(payment_note, ?), expires_at = COALESCE(expires_at, ?) WHERE order_id = ?`).bind(email, targetWeb, workerUrl, pkgId, exNote, exExp, orderId).run();
         if (ex.status === "pending") {
           const rc = await reconcileOrderAfterCreation(env, orderId, Number(ex.total_vnd), exNote);
           if (rc.matched) {

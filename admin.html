@@ -1617,7 +1617,6 @@
             <div><label class="block text-[10px] font-bold text-slate-600 mb-0.5">HSD</label> <input id="mLEExp" type="text" placeholder="DD/MM/YYYY hoặc Vĩnh viễn" class="w-full p-2.5 text-xs border border-slate-300 rounded-xl outline-none text-center bg-slate-50 font-bold"></div>
             <div><label class="block text-[10px] font-bold text-slate-600 mb-0.5">Số máy (Index)</label><input id="mLIdx" type="number" min="1" class="w-full p-2.5 text-xs border border-slate-300 rounded-xl outline-none text-center bg-slate-50 font-bold"></div>
           </div>
-          <div id="mLEExpSyncHint" class="w-full text-[11px] leading-relaxed bg-indigo-50/80 border border-indigo-200/80 text-indigo-700 rounded-xl px-3 py-2 mb-3 font-medium empty:hidden"></div>
           <div id="mLOrderSyncBox" class="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5 mb-4">
             <div>
               <label for="mLOrderId" class="block text-[10px] font-bold text-slate-600 mb-1">Mã đơn hàng gắn kết (Order ID)</label>
@@ -1632,9 +1631,9 @@
               <input type="checkbox" id="mLManualExp" onchange="onLinkModalSyncChange()" class="w-4 h-4 accent-indigo-600 rounded">
               <span>Sửa tay HSD (không tự đồng bộ theo đơn)</span>
             </label>
-            <label id="mLSyncOrderInfoWrap" for="mLSyncOrderInfo" class="hidden flex items-center gap-2 text-xs font-bold text-indigo-700 cursor-pointer select-none">
-              <input type="checkbox" id="mLSyncOrderInfo" class="w-4 h-4 accent-indigo-600 rounded">
-              <span>Gắn link này vào ô info của đơn mới trên web hiện tại</span>
+            <label id="mLPortalLinkWrap" for="mLPortalLink" class="flex items-center gap-2 text-xs font-bold text-indigo-700 cursor-pointer select-none">
+              <input type="checkbox" id="mLPortalLink" class="w-4 h-4 accent-indigo-600 rounded">
+              <span>Làm link Portal (link dùng để Copy / QR / Nhập app)</span>
             </label>
           </div>
           <div class="flex gap-2 pt-2"><button onclick="saveLnkEdit()" class="flex-1 bg-indigo-600 text-white font-bold py-2.5 rounded-xl text-xs shadow-md active:scale-95 transition">CẬP NHẬT</button><button type="button" onclick="closeAdminModal('mLnk')" class="bg-white border border-slate-200 text-slate-700 font-bold py-2.5 px-5 rounded-xl text-xs shadow-xs active:scale-95 transition">Hủy</button></div>

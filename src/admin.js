@@ -2809,8 +2809,16 @@ function toggleClusterSpecs(idx) {
   }
 }
 
+function isPortalLinkRec(l, ord, field) {
+  if (!l || !l.orderId) return false;
+  if (l.isPortal === true) return true;
+  if (l.isPortal === false) return false;
+  return !!(ord && field && String(ord[field] || "").trim() === String(l.masked || "").trim());
+}
+
 // 3. Render Danh sách Link Sub (Duy nhất 1 giao diện Cây Link - Thiết kế lại Header chuẩn)
 function renderLinks() {
+  const meField = getMe().field;
   const c = $("linksViewContainer");
   if (!linksDb.length && !linkPoolDb.length) {
     c.innerHTML = `<div class="border border-dashed border-slate-300 p-8 rounded-2xl text-center text-slate-400 font-bold bg-white">Hệ thống chưa có Link nào</div>`;
@@ -2899,10 +2907,19 @@ function renderLinks() {
       const tok = getT(l.masked), locked = !!l.isLocked, idx = parseInt(l.linkIndex || 1);
       const bottom = linkBottom(l);
       const nameDisplay = esc(l.email || "Khách");
-
-      const syncTag = l.manualExp === true
-        ? `<span class="inline-flex items-center w-fit text-[10px] font-mono font-bold leading-tight px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 whitespace-nowrap" title="HSD sửa tay (không tự đồng bộ theo đơn)">HSD tay${l.orderId ? " · " + esc(l.orderId) : ""}</span>`
-        : (l.orderId ? `<span class="inline-flex items-center w-fit text-[10px] font-mono font-bold leading-tight px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 whitespace-nowrap cp" onclick="cp(${q(l.orderId)})" title="Đồng bộ theo đơn ${esc(l.orderId)}">${esc(l.orderId)}</span>` : "");
+      const linkedOrdForTag = l.orderId ? ordersDb.find(o => o && normId(o.id) === normId(l.orderId)) : null;
+      const isPortalBadge = isPortalLinkRec(l, linkedOrdForTag, meField);
+      const manualChip = l.manualExp === true
+        ? `<span class="inline-flex items-center w-fit text-[10px] font-mono font-bold leading-tight px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 whitespace-nowrap" title="HSD sửa tay (không tự đồng bộ theo đơn)">HSD tay</span>`
+        : "";
+      const orderTag = l.orderId
+        ? (isPortalBadge
+          ? `<span class="inline-flex items-center w-fit text-[10px] font-mono font-bold leading-tight px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 whitespace-nowrap cp" data-portal-badge="1" onclick="cp(${q(l.orderId)})" title="Link Portal · Đồng bộ theo đơn ${esc(l.orderId)}">${esc(l.orderId)}</span>`
+          : `<span class="inline-flex items-center w-fit text-[10px] font-mono font-bold leading-tight px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200/80 whitespace-nowrap cp" data-portal-badge="0" onclick="cp(${q(l.orderId)})" title="Link phụ gắn đơn ${esc(l.orderId)} (không tick làm link Portal)">${esc(l.orderId)}</span>`)
+        : "";
+      const syncTag = (orderTag || manualChip)
+        ? `<div class="flex flex-wrap items-center gap-1">${orderTag}${manualChip}</div>`
+        : "";
 
       return `
    <div class="prism-link-child py-2.5 px-3 border rounded-xl mb-2 ${locked ? "prism-link-locked bg-red-50/70 border-red-200" : "hover:bg-slate-50 border-slate-100 bg-white"} flex flex-col gap-2 w-full min-w-0">
@@ -3375,8 +3392,8 @@ function onLinkModalSyncChange() {
   const oidEl = $("mLOrderId");
   const manualEl = $("mLManualExp");
   const expEl = $("mLEExp") || $("mLExp");
-  const hintEl = $("mLEExpSyncHint");
-  const syncInfoWrap = $("mLSyncOrderInfoWrap");
+  const portalWrap = $("mLPortalLinkWrap");
+  const portalEl = $("mLPortalLink");
   const curOid = normId(oidEl ? oidEl.value : "");
   const manualChecked = !!(manualEl && manualEl.checked);
   const ord = curOid ? ordersDb.find(o => normId(o.id) === curOid) : null;
@@ -3390,21 +3407,12 @@ function onLinkModalSyncChange() {
       expEl.value = isLife(ord.expDate) ? "Vĩnh viễn" : ord.expDate;
     }
   }
-  if (syncInfoWrap) {
-    const changedToOtherOrder = !!(ord && normId(ord.id) !== normId(curModalLinkPrevOrderId));
-    syncInfoWrap.classList.toggle("hidden", !changedToOtherOrder);
+  if (portalEl) {
+    portalEl.disabled = !curOid;
+    if (!curOid) portalEl.checked = false;
   }
-  if (hintEl) {
-    if (isAutoSynced) {
-      const effectiveExp = ord.expDate ? (isLife(ord.expDate) ? "Vĩnh viễn" : ord.expDate) : "—";
-      hintEl.innerHTML = `<span class="text-indigo-700 font-semibold"><i class="fas fa-link mr-1"></i>Đang đồng bộ theo đơn <b>${esc(ord.id)}</b> (${esc(effectiveExp)}). Tích <b>"Sửa tay HSD"</b> hoặc bấm <b>"Gỡ liên kết"</b> bên dưới để tự chỉnh HSD / gắn đơn khác mà giữ nguyên link cũ.</span>`;
-    } else if (ord && manualChecked) {
-      hintEl.innerHTML = `<span class="text-amber-700 font-semibold"><i class="fas fa-pen-to-square mr-1"></i>Đang gắn mã đơn <b>${esc(ord.id)}</b> với <b>HSD sửa tay</b> — Cron &amp; Router sẽ giữ nguyên HSD bạn nhập.</span>`;
-    } else if (curOid && !ord) {
-      hintEl.innerHTML = `<span class="text-slate-600 font-semibold"><i class="fas fa-circle-info mr-1"></i>Mã đơn <b>${esc(curOid)}</b> chưa có trong kho đơn hiện tại — có thể nhập HSD tự do.</span>`;
-    } else {
-      hintEl.innerHTML = `<span class="text-emerald-700 font-semibold"><i class="fas fa-unlock mr-1"></i>Link độc lập (không gắn đơn) — tự do chỉnh HSD, giữ nguyên 100% token cũ.</span>`;
-    }
+  if (portalWrap) {
+    portalWrap.classList.toggle("opacity-50", !curOid);
   }
 }
 
@@ -3424,7 +3432,7 @@ function applyOrderToLinkModal() {
 function unlinkOrderFromLinkModal() {
   if ($("mLOrderId")) $("mLOrderId").value = "";
   if ($("mLManualExp")) $("mLManualExp").checked = true;
-  if ($("mLSyncOrderInfo")) $("mLSyncOrderInfo").checked = false;
+  if ($("mLPortalLink")) $("mLPortalLink").checked = false;
   onLinkModalSyncChange();
   const expEl = $("mLEExp") || $("mLExp");
   if (expEl) {
@@ -3445,7 +3453,8 @@ function openLnkModal(id) {
   if (expEl) expEl.value = effectiveExp;
   if ($("mLOrderId")) $("mLOrderId").value = l.orderId || "";
   if ($("mLManualExp")) $("mLManualExp").checked = !!l.manualExp;
-  if ($("mLSyncOrderInfo")) $("mLSyncOrderInfo").checked = false;
+  const meField = getMe().field;
+  if ($("mLPortalLink")) $("mLPortalLink").checked = isPortalLinkRec(l, ord, meField);
   $("mLId").value = id;
   $("mLOrig").value = l.orig || "";
   if ($("mLOrig2")) $("mLOrig2").value = l.orig2 || "";
@@ -3525,8 +3534,21 @@ async function saveLnkEdit() {
     provider: finalInfo1 ? finalInfo1.provider : l.provider,
     protocol: finalInfo1 ? finalInfo1.protocol : l.protocol
   });
-  if (newOrderId) l.orderId = newOrderId;
-  else delete l.orderId;
+  const portalChecked = !!(newOrderId && $("mLPortalLink")?.checked);
+  if (newOrderId) {
+    l.orderId = newOrderId;
+    l.isPortal = portalChecked;
+    if (portalChecked) {
+      linksDb.forEach(x => {
+        if (x && x !== l && x.orderId && normId(x.orderId) === normId(newOrderId)) {
+          x.isPortal = false;
+        }
+      });
+    }
+  } else {
+    delete l.orderId;
+    delete l.isPortal;
+  }
   if (useManualExp) l.manualExp = true;
   else delete l.manualExp;
 
@@ -3551,7 +3573,7 @@ async function saveLnkEdit() {
 
   try {
     await saveLinks();
-    if ($("mLSyncOrderInfo")?.checked && linkedOrd && l.masked) {
+    if (portalChecked && linkedOrd && l.masked) {
       const me = getMe();
       const orderPatch = {
         id: linkedOrd.id,
@@ -7174,6 +7196,8 @@ export {
   normalizePkgOrder,
   loadAdminPkgs,
   toggleHideDpPkg,
+  renderLinks,
+  isPortalLinkRec,
   movePkgToPosition,
   moveGuideCatToPosition,
   moveFaqToPosition,

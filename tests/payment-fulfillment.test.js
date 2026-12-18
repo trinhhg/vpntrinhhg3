@@ -1459,4 +1459,99 @@ describe('Worker /api/public/order Portal Renew (Expired & Multi-Active Regressi
       globalThis.fetch = origFetch;
     }
   });
+
+  it('relinkMap ưu tiên tuyệt đối link được tick làm link Portal (isPortal=true), fallback xếp hạng nếu chưa tick, và Cron web kia không đè worker_url hay tự bù link', async () => {
+    const workerMod = await import('../worker.js');
+    const links = [
+      { id: 'L_OLD', orderId: 'DHMAP0000001', email: 'm@test.com', masked: 'https://vpntrinhhg3.pages.dev/v1/VPNTrinhHg?OwO=oldLink001', orig: 'https://sub.test/1', createdTs: 1700000000000, expDate: '31/12/2027' },
+      { id: 'L_PORTAL', orderId: 'DHMAP0000001', email: 'm@test.com', masked: 'https://vpntrinhhg3.pages.dev/v1/VPNTrinhHg?OwO=portalLink2', orig: 'https://sub.test/2', isPortal: true, createdTs: 1700000001000, expDate: '31/12/2027' },
+      { id: 'L_MAN', orderId: 'DHMAP0000002', email: 'm2@test.com', masked: 'https://vpntrinhhg3.pages.dev/v1/VPNTrinhHg?OwO=manLink003', orig: 'https://sub.test/3', manualExp: true, createdTs: 1750000000000, expDate: '31/12/2027' },
+      { id: 'L_NORM_NEW', orderId: 'DHMAP0000002', email: 'm2@test.com', masked: 'https://vpntrinhhg3.pages.dev/v1/VPNTrinhHg?OwO=normNew004', orig: 'https://sub.test/4', createdTs: 1740000000000, expDate: '31/12/2027' },
+    ];
+    const sbRows = [
+      { id: 'DHMAP0000001', email: 'm@test.com', status: 'success', expDate: '31/12/2027', createdTs: 1700000000000, info3: '' },
+      { id: 'DHMAP0000002', email: 'm2@test.com', status: 'success', expDate: '31/12/2027', createdTs: 1700000000000, info3: '' },
+      { id: 'DHPENDW30001', email: 'p@test.com', status: 'pending', method: 'Ngân hàng VN', totalVnd: 60000, workerUrl: 'https://vpntrinhhg3.pages.dev', createdTs: Date.now() - 60000 },
+      { id: 'DHSUCW300002', email: 's@test.com', status: 'success', expDate: '31/12/2027', info3: 'https://vpntrinhhg3.pages.dev/v1/VPNTrinhHg?OwO=ok3', info2: '', createdTs: Date.now() - 60000 },
+    ];
+    const kv3 = new Map([
+      ['TEST_MODE_ACTIVE', '0'],
+      ['ALL_LINKS', JSON.stringify(links)],
+      ['LINK_POOL', '[]'],
+      ['ALL_CMS', JSON.stringify({ settings: {} })],
+    ]);
+    const kv2 = new Map([
+      ['TEST_MODE_ACTIVE', '0'],
+      ['ALL_LINKS', '[]'],
+      ['LINK_POOL', JSON.stringify([{ id: 'P2', url: 'https://sub1.7777699.xyz/api/v1/owo?OwO=p2pool1111111111', max: 10, used: 0, provider: 'lx', protocol: 'v1', verified: true, isCombo: false }])],
+      ['ALL_CMS', JSON.stringify({ settings: {}, fulfillment_config: { mapping: { t1: 'single_lx' } } })],
+    ]);
+    const mkKv = (m) => ({ get: async k => m.get(k) ?? null, put: async (k, v) => m.set(k, v), delete: async k => m.delete(k) });
+    const env3 = { VPN_KV3: mkKv(kv3), WEB_INDEX: '3', ADMIN_PASSWORD: 'adm', SUPABASE_URL: 'https://sb.local', SUPABASE_KEY: 'k' };
+    const env2 = { VPN_KV: mkKv(kv2), WEB_INDEX: '2', ADMIN_PASSWORD: 'adm', PUBLIC_WORKER_URL: 'https://vpntrinhhg2.pages.dev', D1_URL: 'https://d1.local', D1_SECRET: 'sec2', SUPABASE_URL: 'https://sb.local', SUPABASE_KEY: 'k' };
+
+    const d1Posts = [];
+    const sbPatches = [];
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      const s = String(input instanceof Request ? input.url : input);
+      if (s.includes('https://d1.local/api/orders')) {
+        d1Posts.push(JSON.parse(init?.body || '{}'));
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      if (s.includes('https://sb.local/rest/v1/ALL_ORDERS')) {
+        const m = (init?.method || 'GET').toUpperCase();
+        if (m === 'GET') {
+          if (s.includes('id=eq.DHSUCW300002')) return new Response(JSON.stringify([sbRows[3]]), { status: 200 });
+          return new Response(JSON.stringify(sbRows), { status: 200 });
+        }
+        if (m === 'PATCH') {
+          const id = s.split('id=eq.')[1];
+          const b = JSON.parse(init.body || '{}');
+          sbPatches.push({ id, body: b });
+          const row = sbRows.find(r => r.id === id);
+          if (row) Object.assign(row, b);
+          return new Response('[]', { status: 200 });
+        }
+      }
+      return new Response('{}', { status: 200 });
+    };
+    try {
+      const login3 = await (await workerMod.default.fetch(new Request('https://vpntrinhhg3.pages.dev/api/admin/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: 'adm', dev: { id: 'd3', ua: 'test' } }),
+      }), env3, { waitUntil: () => {} })).json();
+
+      const relinkRes = await (await workerMod.default.fetch(new Request('https://vpntrinhhg3.pages.dev/api/admin/relink', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${login3.token}` },
+        body: JSON.stringify({ action: 'remap', mode: 'scan', fields: [1, 2, 3] }),
+      }), env3, { waitUntil: () => {} })).json();
+
+      const item1 = relinkRes.items.find(i => i.id === 'DHMAP0000001');
+      const item2 = relinkRes.items.find(i => i.id === 'DHMAP0000002');
+      expect(item1.to).toBe('https://vpntrinhhg3.pages.dev/v1/VPNTrinhHg?OwO=portalLink2');
+      expect(item2.to).toBe('https://vpntrinhhg3.pages.dev/v1/VPNTrinhHg?OwO=normNew004');
+
+      // Cron Web 2 không tự cấp info2 cho đơn đã thanh toán ở Web 3, và không retry đăng ký đè workerUrl đơn pending của Web 3
+      await workerMod.default.scheduled({}, env2, { waitUntil: (p) => p });
+      expect(d1Posts.some(p => p.orderId === 'DHPENDW30001')).toBe(false);
+      expect(sbRows.find(r => r.id === 'DHSUCW300002').info2).toBe('');
+
+      // Chỉ khi Admin bấm Bù link thủ công (/api/admin/heal) trên Web 2 thì mới cấp duy nhất info2 và không đụng info3
+      const login2 = await (await workerMod.default.fetch(new Request('https://vpntrinhhg2.pages.dev/api/admin/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: 'adm', dev: { id: 'd2', ua: 'test' } }),
+      }), env2, { waitUntil: () => {} })).json();
+      const heal2 = await (await workerMod.default.fetch(new Request('https://vpntrinhhg2.pages.dev/api/admin/heal', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${login2.token}` },
+        body: JSON.stringify({ orderIds: ['DHSUCW300002'] }),
+      }), env2, { waitUntil: () => {} })).json();
+
+      expect(heal2.ok).toBe(true);
+      expect(heal2.field).toBe('info2');
+      expect(heal2.details[0].success).toBe(true);
+      expect(sbRows.find(r => r.id === 'DHSUCW300002').info2).toContain('vpntrinhhg2.pages.dev');
+      expect(sbRows.find(r => r.id === 'DHSUCW300002').info3).toBe('https://vpntrinhhg3.pages.dev/v1/VPNTrinhHg?OwO=ok3');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
 });

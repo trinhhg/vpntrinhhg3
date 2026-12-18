@@ -37,7 +37,9 @@ describe('Admin Upgrade 2026: Link Sub Smart Sync, Kho Thật Export, Prism UI &
     expect(fs.existsSync(path.resolve(process.cwd(), 'payment-webhook/deploy.ps1'))).toBe(false);
     const adminHtml = readSrc('admin.html');
     expect(adminHtml).not.toContain('fa-calendar-lock');
-    expect(adminHtml).toMatch(/id="mLIdx"[\s\S]*?<\/div>\s*<\/div>\s*<div id="mLEExpSyncHint"/);
+    expect(adminHtml).not.toContain('id="mLEExpSyncHint"');
+    expect(adminHtml).toContain('id="mLPortalLink"');
+    expect(adminHtml).toMatch(/id="mLIdx"[\s\S]*?<\/div>\s*<\/div>\s*<div id="mLOrderSyncBox"/);
   });
 
   it('2. Link Sub smart modal: Gỡ liên kết / Sửa tay HSD / Gán mã đơn mới giữ nguyên token và không bị đơn cũ ghi đè', async () => {
@@ -526,7 +528,7 @@ describe('Admin Upgrade 2026: Link Sub Smart Sync, Kho Thật Export, Prism UI &
     expect(adminHtml).not.toContain('id="tx-raw"');
 
     // 3. Link Sub đưa DH (không icon) lên hàng 1 phía trên HSD
-    const syncTagMatch = adminJsSrc.match(/const syncTag = l\.manualExp === true[\s\S]{0,600};/);
+    const syncTagMatch = adminJsSrc.match(/const orderTag = l\.orderId[\s\S]{0,900}const syncTag =[\s\S]{0,200};/);
     expect(syncTagMatch).toBeTruthy();
     expect(syncTagMatch[0]).not.toContain('fa-link');
     const bottomBlock = adminJsSrc.match(/<div class="flex flex-col justify-center gap-0\.5 min-w-0 leading-tight">[\s\S]{0,300}<\/div>/);
@@ -613,5 +615,66 @@ describe('Admin Upgrade 2026: Link Sub Smart Sync, Kho Thật Export, Prism UI &
     expect(customerJsSrc).toContain('nextNote !== prevNote');
     expect(pagesWorkerSrc).toContain('"Cache-Control": "public, max-age=3600"');
     expect(pagesWorkerSrc).toContain('${WORKER_API_ORIGIN}/api/packages');
+  });
+
+  it('12. Link Sub Portal checkbox: gắn nhiều link chung 1 đơn, tick làm link Portal giữ badge tím & đồng bộ info, link phụ đổi badge khác, bỏ tick không lỗi', async () => {
+    setupDomFromFile('admin.html');
+    const orderPosts = [];
+    globalThis.fetch = vi.fn().mockImplementation(async (url, opts) => {
+      if (String(url).includes('/api/admin/order') && opts?.method === 'POST') {
+        const b = JSON.parse(opts.body || '{}');
+        orderPosts.push(b);
+        return { ok: true, json: async () => ({ ok: true, order: { id: b.id, email: 'multi@test.com', expDate: '31/12/2027', status: 'success', info3: b.info3 } }) };
+      }
+      return { ok: true, json: async () => ({ ok: true }) };
+    });
+    const mod = await import('../src/admin.js');
+
+    const linkA = 'https://vpntrinhhg3.pages.dev/v1/VPNTrinhHg?OwO=linkA111';
+    const linkB = 'https://vpntrinhhg3.pages.dev/v1/VPNTrinhHg?OwO=linkB222';
+    window.ordersDb = [
+      { id: 'DHMULTI00001', email: 'multi@test.com', expDate: '31/12/2027', status: 'success', info3: linkA },
+    ];
+    window.linkPoolDb = [
+      { id: 'P1', url: 'https://sub.liangxin.test/api/v1/client/subscribe?token=aa', provider: 'lx', protocol: 'v1' },
+    ];
+    window.linksDb = [
+      { id: 'LNK-A', orig: 'https://sub.liangxin.test/api/v1/client/subscribe?token=aa', provider: 'lx', protocol: 'v1', masked: linkA, email: 'multi@test.com', expDate: '31/12/2027', orderId: 'DHMULTI00001', linkIndex: '1' },
+      { id: 'LNK-B', orig: 'https://sub.liangxin.test/api/v1/client/subscribe?token=aa', provider: 'lx', protocol: 'v1', masked: linkB, email: 'multi@test.com', expDate: '31/12/2027', orderId: 'DHMULTI00001', linkIndex: '2' },
+    ];
+
+    mod.renderLinks();
+    const badgesInit = [...document.querySelectorAll('[data-portal-badge]')].map(el => ({
+      v: el.getAttribute('data-portal-badge'),
+      cls: el.className,
+    }));
+    expect(badgesInit.map(b => b.v)).toEqual(['1', '0']);
+    expect(badgesInit[0].cls).toContain('bg-indigo-50');
+    expect(badgesInit[0].cls).toContain('text-indigo-700');
+    expect(badgesInit[1].cls).toContain('bg-slate-100');
+    expect(badgesInit[1].cls).toContain('text-slate-600');
+
+    mod.openLnkModal('LNK-B');
+    const portalChk = document.getElementById('mLPortalLink');
+    expect(portalChk.checked).toBe(false);
+    portalChk.checked = true;
+    await window.saveLnkEdit();
+
+    expect(window.linksDb.find(x => x.id === 'LNK-B').isPortal).toBe(true);
+    expect(window.linksDb.find(x => x.id === 'LNK-A').isPortal).toBe(false);
+    expect(orderPosts.some(p => p.id === 'DHMULTI00001' && p.info3 === linkB)).toBe(true);
+    const badgesAfterPick = [...document.querySelectorAll('[data-portal-badge]')].map(el => el.getAttribute('data-portal-badge'));
+    expect(badgesAfterPick).toEqual(['0', '1']);
+
+    mod.openLnkModal('LNK-B');
+    expect(document.getElementById('mLPortalLink').checked).toBe(true);
+    document.getElementById('mLPortalLink').checked = false;
+    const prevPostCount = orderPosts.length;
+    await window.saveLnkEdit();
+
+    expect(window.linksDb.find(x => x.id === 'LNK-B').isPortal).toBe(false);
+    expect(orderPosts.length).toBe(prevPostCount);
+    const badgesNone = [...document.querySelectorAll('[data-portal-badge]')].map(el => el.getAttribute('data-portal-badge'));
+    expect(badgesNone).toEqual(['0', '0']);
   });
 });

@@ -1671,7 +1671,7 @@ const d1Register = (env, url, o, kind) => isBankMethod(o.method) ? d1(env, "/api
     totalVnd: o.totalVnd,
     email: o.email,
     targetWeb: o.sourceWeb || "",
-    workerUrl: env.PUBLIC_WORKER_URL || url.origin,
+    workerUrl: o.workerUrl || env.PUBLIC_WORKER_URL || (url && url.origin) || "",
     orderType: kind,
     pkgId: o.pkgId || null,
     paymentNote: o.paymentNote || (o.lockInfo && o.lockInfo._wf && o.lockInfo._wf.paymentNote) || undefined,
@@ -2312,6 +2312,14 @@ function fulfillOrder(st, o, me, log) {
       o.fulfillResult = "keep_active";
     }
 
+    const setPortalPrimary = (targetLink) => {
+      if (!targetLink) return;
+      for (const x of st.links) {
+        if (x && x !== targetLink && x.orderId && normId(x.orderId) === normId(o.id)) x.isPortal = false;
+      }
+      targetLink.isPortal = true;
+    };
+
     Object.assign(link, {
       expDate: life ? "Vĩnh viễn" : o.expDate,
       createdTs: cts,
@@ -2320,6 +2328,7 @@ function fulfillOrder(st, o, me, log) {
       pkg: o.pkgName || "",
       email: o.email || link.email
     });
+    setPortalPrimary(link);
 
     o[f] = link.masked;
     o.fulfilledAt = now;
@@ -2398,9 +2407,13 @@ function fulfillOrder(st, o, me, log) {
     const existingComboIndices = st.links.filter(x => x && x.isCombo).map(x => parseInt(x.linkIndex) || 0);
     const idx = (existingComboIndices.length ? Math.max(...existingComboIndices) : 0) + 1;
 
+    for (const x of st.links) {
+      if (x && x.orderId && normId(x.orderId) === normId(o.id)) x.isPortal = false;
+    }
     st.links.unshift({
       id: "LNK-" + now + "-" + hex(4),
       orderId: o.id,
+      isPortal: true,
       pkg: o.pkgName || "",
       isCombo: true,
       orig: node1.url,
@@ -2454,9 +2467,13 @@ function fulfillOrder(st, o, me, log) {
   const existingNodeIndices = st.links.filter((x) => x && x.orig === node.url).map(x => parseInt(x.linkIndex) || 0);
   const idx = (existingNodeIndices.length ? Math.max(...existingNodeIndices) : 0) + 1;
   node.used = (Number(node.used) || 0) + 1;
+  for (const x of st.links) {
+    if (x && x.orderId && normId(x.orderId) === normId(o.id)) x.isPortal = false;
+  }
   st.links.unshift({
     id: "LNK-" + now + "-" + hex(4),
     orderId: o.id,
+    isPortal: true,
     pkg: o.pkgName || "",
     orig: node.url,
     provider: nMeta.provider,
@@ -5794,7 +5811,20 @@ async function runCron(env, ctx, opt) {
   }
 
   // 5. Thử lại đăng ký D1 cho đơn chuyển khoản còn chờ (24h gần nhất) và yêu cầu nâng gói chờ
-  const pend = st.orders.filter((o) => o && normStatus(o.status) === "pending" && isBankMethod(o.method) && now - (o.createdTs || 0) < 864e5).slice(0, 12);
+  const myWorkerOrigin = String(env.PUBLIC_WORKER_URL || "").trim().replace(/\/+$/, "");
+  let myHost = "";
+  try {
+    if (myWorkerOrigin) myHost = new URL(myWorkerOrigin).hostname.toLowerCase();
+  } catch {}
+  const pend = st.orders.filter((o) => {
+    if (!o || normStatus(o.status) !== "pending" || !isBankMethod(o.method) || now - (o.createdTs || 0) >= 864e5) return false;
+    if (myHost && o.workerUrl) {
+      try {
+        if (new URL(o.workerUrl).hostname.toLowerCase() !== myHost) return false;
+      } catch {}
+    }
+    return true;
+  }).slice(0, 12);
   for (const o of pend) {
     const r = await d1Register(env, { origin: o.workerUrl || env.PUBLIC_WORKER_URL || "" }, o, o.orderType || "new");
     if (r.ok) d1Retry++;
@@ -6015,23 +6045,38 @@ async function relinkScan(env, url, st, o) {
 // Tìm link còn sống khớp nhất cho 1 đơn: ưu tiên URL đang có trong ô info của đơn, rồi orderId trùng, rồi cùng email duy nhất không nhập nhằng.
 function matchLink(links, od, field, allOrders = []) {
   const isLockedRec = (x) => !!(x && (x.isLocked || isLockOrig(x.orig)));
-  const canRecover = (x) => !!(x && /^https?:\/\//i.test(String(x.masked || "").trim()) && (!isLockedRec(x) || (x.origBackup && !isLockOrig(x.origBackup))));
+  const isValidMasked = (x) => !!(x && /^https?:\/\//i.test(String(x.masked || "").trim()));
+  const canRecover = (x) => !!(isValidMasked(x) && (!isLockedRec(x) || (x.origBackup && !isLockOrig(x.origBackup))));
+  const rankLinks = (list) => [...list].sort((a, b) => (Number(!!a.manualExp) - Number(!!b.manualExp)) || (linkTs(b) - linkTs(a)));
   const oid = normId(od.id);
+
+  // 1. Ưu tiên tuyệt đối link được Admin tick "Làm link Portal" (isPortal === true)
+  const oidLinks = links.filter((x) => x && x.orderId && normId(x.orderId) === oid);
+  const portalAlive = oidLinks.find((x) => x.isPortal === true && !isLockedRec(x) && isValidMasked(x));
+  if (portalAlive) return portalAlive;
+  const portalRec = oidLinks.find((x) => x.isPortal === true && canRecover(x));
+  if (portalRec) return portalRec;
+
+  // 2. Nếu ô info của đơn đang giữ 1 link hợp lệ/khôi phục được -> giữ ưu tiên
   const curUrl = field ? String(od[field] || "").trim() : "";
   if (curUrl) {
     const byUrl = links.find((x) => canRecover(x) && String(x.masked || "").trim() === curUrl);
     if (byUrl) return byUrl;
   }
-  const byOidAlive = links.find((x) => !isLockedRec(x) && /^https?:\/\//i.test(String(x && x.masked || "").trim()) && x.orderId && normId(x.orderId) === oid);
-  if (byOidAlive) return byOidAlive;
-  const byOid = links.find((x) => canRecover(x) && x.orderId && normId(x.orderId) === oid);
-  if (byOid) return byOid;
+
+  // 3. Nếu chưa có link nào tick Portal -> xếp hạng các link cùng mã đơn (bỏ qua manualExp nếu có link thường, ưu tiên mới nhất)
+  const aliveByOid = rankLinks(oidLinks.filter((x) => !isLockedRec(x) && isValidMasked(x)));
+  if (aliveByOid.length) return aliveByOid[0];
+  const recByOid = rankLinks(oidLinks.filter((x) => canRecover(x)));
+  if (recByOid.length) return recByOid[0];
 
   const em = String(od.email || "").trim().toLowerCase();
   if (!em) return null;
 
-  // Chỉ ghép theo email khi không nhập nhằng: chỉ có 1 link ứng viên của email đó (chưa gắn cho đơn khác)
-  const candLinks = links.filter((x) => canRecover(x) && String(x.email || "").trim().toLowerCase() === em && (!x.orderId || normId(x.orderId) === oid));
+  // 4. Chỉ ghép theo email khi không nhập nhằng: ưu tiên link có isPortal nếu có, hoặc chỉ có 1 ứng viên duy nhất
+  const candLinks = rankLinks(links.filter((x) => canRecover(x) && String(x.email || "").trim().toLowerCase() === em && (!x.orderId || normId(x.orderId) === oid)));
+  const candPortal = candLinks.find((x) => x.isPortal === true);
+  if (candPortal) return candPortal;
   if (candLinks.length === 1) {
     const sameEmailActiveOrders = arr(allOrders).filter((ord) => ord && normStatus(ord.status) === "success" && String(ord.email || "").trim().toLowerCase() === em);
     if (sameEmailActiveOrders.length <= 1) return candLinks[0];

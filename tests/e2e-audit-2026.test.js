@@ -192,12 +192,12 @@ describe('E2E Audit & Fixes 2026 — Admin Navigation, Sub-tabs, Modals & CMS', 
     expect(adminJs).toContain('grid-cols-3');
   });
 
-  it('Bug #6: Modal #mLnk đưa #mLEExpSyncHint ra ngoài grid 2 cột để hiển thị full chiều ngang', () => {
+  it('Bug #6: Modal #mLnk đã bỏ #mLEExpSyncHint và thay bằng checkbox #mLPortalLink gọn gàng', () => {
     const adminHtml = readSrc('admin.html');
     const mLnkMatch = adminHtml.match(/id="mLnk"[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/);
     expect(mLnkMatch).toBeTruthy();
-    // Hint must sit AFTER the 2-column grid closing tag (outside the HSD narrow column)
-    expect(adminHtml).toMatch(/id="mLIdx"[\s\S]*?<\/div>\s*<\/div>\s*<div id="mLEExpSyncHint"/);
+    expect(adminHtml).not.toContain('id="mLEExpSyncHint"');
+    expect(adminHtml).toContain('id="mLPortalLink"');
   });
 
   it('Bug #7 & #8: Admin CSS .scrollbar-none, đồng hồ Thời gian mobile gọn và #t-cms sticky action + KV save', () => {
