@@ -84,4 +84,98 @@ describe('Audit & Redesign Fixes Verification', () => {
     expect(customerJs).toContain('pendingChildOrder');
     expect(customerJs).toContain('wasInActiveSuccessPortal');
   });
+
+  it('3 nút Link Sub (Rebuild MAP / Sắp xếp / Đồng bộ GH) chia đều 3 cột trên desktop và fit theo chữ trên mobile', () => {
+    const adminHtml = readSrc('admin.html');
+    expect(adminHtml).toContain('class="flex sm:grid sm:grid-cols-3 items-center gap-1.5 sm:gap-2 w-full"');
+    expect(adminHtml).toContain('id="btnRebuildAll" onclick="rebuildAllMAP()" class="flex-auto sm:w-full min-w-0');
+    expect(adminHtml).toContain('id="btnSortLinks" onclick="sortAllLinks()" class="flex-auto sm:w-full min-w-0');
+    expect(adminHtml).toContain('id="btnTriggerGH" onclick="triggerGitHub()" class="flex-auto sm:w-full min-w-0');
+  });
+
+  it('Cài đặt Thời gian #advancedMaintDetails xếp khít thành 2 cột dọc độc lập (không còn khoảng trống ngang)', () => {
+    const adminHtml = readSrc('admin.html');
+    const secStart = adminHtml.indexOf('id="advancedMaintDetails"');
+    expect(secStart).toBeGreaterThan(-1);
+    const secSlice = adminHtml.slice(secStart, secStart + 3200);
+    const stacks = secSlice.match(/<div class="space-y-3 min-w-0">/g) || [];
+    expect(stacks.length).toBe(2);
+    expect(secSlice.indexOf('Giờ tùy chỉnh')).toBeLessThan(secSlice.indexOf('Chuẩn hóa hiển thị gói VPN'));
+    expect(secSlice.indexOf('Chuẩn hóa định dạng thời gian dữ liệu KV')).toBeLessThan(secSlice.indexOf('Dọn key KV cũ (Legacy GC)'));
+  });
+
+  it('Quota Supabase Cơ chế 2 bỏ hẳn khối Egress / Xem Dashboard và chỉ hiển thị số liệu Request thật', () => {
+    const adminJs = readSrc('src/admin.js');
+    expect(adminJs).not.toContain('Xem Dashboard');
+    expect(adminJs).not.toContain('Egress (API v1 không trả)');
+    expect(adminJs).toContain('Tổng API Requests (${winLabel})');
+    expect(adminJs).toContain('REST DB Requests (${winLabel})');
+  });
+
+  it('Expose đầy đủ mọi hàm/biến Admin inline-handler và hỗ trợ Top Notice Studio Sáng/Tối', () => {
+    const adminJs = readSrc('src/admin.js');
+    const adminHtml = readSrc('admin.html');
+    const customerCss = readSrc('src/customer.css');
+    const requiredGlobalRefs = [
+      'mcSetField', 'mcRequestStop', 'mcToggleAllRecs', 'mcToggleRec',
+      'cmsUpdateTabField', 'cmsDelTabById', 'artDelInTab', 'renderFtSupportBtns',
+      'selectTopNoticeType', 'setTopNoticePreviewTheme',
+      'curCms', 'curArt', 'ftBackups', 'ftSupportBtns'
+    ];
+    for (const sym of requiredGlobalRefs) {
+      expect(adminJs).toContain(sym);
+    }
+    expect(adminHtml).toContain('setTopNoticePreviewTheme(');
+    expect(adminHtml).toContain('selectTopNoticeType(');
+    expect(customerCss).toContain(':not(#topNoticeBar button)');
+    expect(customerCss).toContain('.top-notice-bar');
+    expect(customerCss).toContain('.top-notice-bottom');
+    expect(customerCss).toContain('.wp-ft-span-12');
+  });
+
+  it('Announcement Bar đa phong cách (5 style, countdown sống, vị trí bottom, badge tuỳ chỉnh)', async () => {
+    const html = readSrc('index.html');
+    const bodyMatch = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+    document.body.innerHTML = (bodyMatch ? bodyMatch[1] : html).replace(/<script[\s\S]*?<\/script>/gi, '');
+    sessionStorage.clear();
+
+    const mod = await import('../src/customer.js');
+    const future = new Date(Date.now() + 7200 * 1000).toISOString();
+    mod.renderTopNoticeBar({
+      enabled: true,
+      type: 'promo',
+      style: 'countdown',
+      placement: 'bottom',
+      accent: 'rose',
+      badgeText: 'FLASH SALE',
+      title: 'Giảm 20%',
+      showCountdown: true,
+      endTime: future,
+      btnText: 'Mua ngay',
+      link: '#packages',
+      closeable: true
+    });
+
+    const bar = document.getElementById('topNoticeBar');
+    const badge = document.getElementById('topNoticeBadgeLabel');
+    const cd = document.getElementById('topNoticeCountdown');
+    expect(bar.classList.contains('hidden')).toBe(false);
+    expect(bar.getAttribute('data-notice-style')).toBe('countdown');
+    expect(bar.getAttribute('data-notice-placement')).toBe('bottom');
+    expect(bar.classList.contains('top-notice-bottom')).toBe(true);
+    expect(badge.textContent).toBe('FLASH SALE');
+    expect(cd.classList.contains('hidden')).toBe(false);
+    expect(cd.textContent).toMatch(/\d{2}:\d{2}:\d{2}/);
+
+    // Clear interval & dismiss
+    mod.dismissTopNoticeBar();
+    expect(bar.classList.contains('hidden')).toBe(true);
+
+    // Floating + Glass styles
+    sessionStorage.clear();
+    mod.renderTopNoticeBar({ enabled: true, type: 'info', style: 'floating', placement: 'top', title: 'Cập nhật mới' });
+    expect(bar.getAttribute('data-notice-style')).toBe('floating');
+    expect(bar.classList.contains('top-notice-floating')).toBe(true);
+    mod.dismissTopNoticeBar();
+  });
 });

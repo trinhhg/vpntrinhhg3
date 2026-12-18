@@ -4017,69 +4017,270 @@ function getDefaultAdminPkgs() {
   }];
 }
 
+let topNoticePreviewTheme = "light";
+let topNoticePreviewDevice = "desktop";
+
+function setTopNoticePreviewTheme(theme) {
+  topNoticePreviewTheme = theme === "dark" ? "dark" : "light";
+  const bLight = $("btnTnPvLight");
+  const bDark = $("btnTnPvDark");
+  if (bLight && bDark) {
+    if (topNoticePreviewTheme === "dark") {
+      bLight.className = "px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-800 transition";
+      bDark.className = "px-2.5 py-1 rounded-md bg-slate-900 text-white transition";
+    } else {
+      bLight.className = "px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-700 transition";
+      bDark.className = "px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-800 transition";
+    }
+  }
+  renderTopNoticeAdminPreview();
+}
+
+function setTopNoticePreviewDevice(dev) {
+  topNoticePreviewDevice = dev === "mobile" ? "mobile" : "desktop";
+  const bDesk = $("btnTnDevDesktop");
+  const bMob = $("btnTnDevMobile");
+  if (bDesk && bMob) {
+    bDesk.className = topNoticePreviewDevice === "desktop"
+      ? "px-2 py-1 rounded-md bg-indigo-50 text-indigo-700 transition"
+      : "px-2 py-1 rounded-md text-slate-500 hover:text-slate-800 transition";
+    bMob.className = topNoticePreviewDevice === "mobile"
+      ? "px-2 py-1 rounded-md bg-indigo-50 text-indigo-700 transition"
+      : "px-2 py-1 rounded-md text-slate-500 hover:text-slate-800 transition";
+  }
+  renderTopNoticeAdminPreview();
+}
+
+function selectTopNoticeType(type) {
+  const sel = $("topNoticeType");
+  const clean = type === "warning" || type === "info" ? type : "promo";
+  if (sel) sel.value = clean;
+  renderTopNoticeAdminPreview();
+}
+
+function selectTopNoticeStyle(style) {
+  const valid = ["aurora", "countdown", "glass", "floating", "alert"];
+  const clean = valid.includes(style) ? style : "aurora";
+  if ($("topNoticeStyle")) $("topNoticeStyle").value = clean;
+  if (clean === "countdown" && $("topNoticeShowCountdown")) $("topNoticeShowCountdown").checked = true;
+  if (clean === "alert" && $("topNoticeType")) $("topNoticeType").value = "warning";
+  if (clean === "glass" && $("topNoticeType")) $("topNoticeType").value = "info";
+  if ((clean === "aurora" || clean === "countdown") && $("topNoticeType")) $("topNoticeType").value = "promo";
+  renderTopNoticeAdminPreview();
+}
+
+function selectTopNoticePlacement(place) {
+  const clean = place === "bottom" ? "bottom" : "top";
+  if ($("topNoticePlacement")) $("topNoticePlacement").value = clean;
+  renderTopNoticeAdminPreview();
+}
+
+function selectTopNoticeAccent(accent) {
+  const valid = ["auto", "indigo", "rose", "emerald", "amber", "slate"];
+  const clean = valid.includes(accent) ? accent : "auto";
+  if ($("topNoticeAccent")) $("topNoticeAccent").value = clean;
+  renderTopNoticeAdminPreview();
+}
+
+function applyTopNoticePreset(preset) {
+  const fmtLocal = (msAhead) => {
+    const d = new Date(Date.now() + msAhead);
+    const pad = n => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+  const presets = {
+    flash_sale: {
+      enabled: true, type: "promo", style: "countdown", placement: "top", accent: "rose",
+      badgeText: "FLASH SALE", title: "Giảm đến 20% toàn bộ gói VIP · Kết thúc sau",
+      text: "Áp dụng tự động khi đặt đơn qua VietQR hôm nay.", showCountdown: true,
+      endTime: fmtLocal(3 * 864e5), showCta: true, btnText: "Săn ngay", link: "#packages", closeable: true
+    },
+    feature_new: {
+      enabled: true, type: "info", style: "glass", placement: "top", accent: "indigo",
+      badgeText: "NEW", title: "Hỗ trợ nhập 1 chạm Hiddify v5+ không cảnh báo TLS",
+      text: "Toàn bộ node HK/TW và thông tin gói đã được tối ưu bảo mật tự động.", showCountdown: false,
+      endTime: "", showCta: true, btnText: "Xem hướng dẫn", link: "/portal/guide", closeable: true
+    },
+    maintenance: {
+      enabled: true, type: "warning", style: "alert", placement: "top", accent: "amber",
+      badgeText: "LƯU Ý", title: "Bảo trì nâng cấp cụm máy chủ 02:00 – 02:15 đêm nay",
+      text: "Kết nối có thể gián đoạn 1-2 phút trong khung giờ nâng cấp định kỳ.", showCountdown: false,
+      endTime: "", showCta: true, btnText: "Kiểm tra đơn", link: "/portal", closeable: false
+    },
+    floating_promo: {
+      enabled: true, type: "promo", style: "floating", placement: "bottom", accent: "slate",
+      badgeText: "VIP", title: "Tặng +3 ngày cho đơn gia hạn từ 3 tháng",
+      text: "Áp dụng cả trong Portal đơn hàng hiện tại.", showCountdown: false,
+      endTime: "", showCta: true, btnText: "Gia hạn ngay", link: "/portal", closeable: true
+    }
+  };
+  const p = presets[preset];
+  if (!p) return;
+  if ($("topNoticeOn")) $("topNoticeOn").checked = p.enabled;
+  if ($("topNoticeType")) $("topNoticeType").value = p.type;
+  if ($("topNoticeStyle")) $("topNoticeStyle").value = p.style;
+  if ($("topNoticePlacement")) $("topNoticePlacement").value = p.placement;
+  if ($("topNoticeAccent")) $("topNoticeAccent").value = p.accent;
+  if ($("topNoticeBadgeText")) $("topNoticeBadgeText").value = p.badgeText;
+  if ($("topNoticeTitle")) $("topNoticeTitle").value = p.title;
+  if ($("topNoticeText")) $("topNoticeText").value = p.text;
+  if ($("topNoticeShowCountdown")) $("topNoticeShowCountdown").checked = p.showCountdown;
+  if ($("topNoticeEndTime")) $("topNoticeEndTime").value = p.endTime;
+  if ($("topNoticeShowCta")) $("topNoticeShowCta").checked = p.showCta;
+  if ($("topNoticeBtnText")) $("topNoticeBtnText").value = p.btnText;
+  if ($("topNoticeLink")) $("topNoticeLink").value = p.link;
+  if ($("topNoticeCloseable")) $("topNoticeCloseable").checked = p.closeable;
+  renderTopNoticeAdminPreview();
+}
+
+function syncTopNoticeStudioButtons(type, style, placement, accent) {
+  const activeTypeCls = {
+    promo: "bg-indigo-50 border-indigo-400 text-indigo-800 shadow-xs",
+    info: "bg-sky-50 border-sky-400 text-sky-800 shadow-xs",
+    warning: "bg-amber-50 border-amber-400 text-amber-800 shadow-xs"
+  };
+  document.querySelectorAll("#topNoticeThemePills .tn-theme-pill").forEach(btn => {
+    const t = btn.getAttribute("data-tn-theme");
+    btn.className = "tn-theme-pill px-2 py-2 rounded-xl border text-center transition font-bold " +
+      (t === type ? (activeTypeCls[t] || activeTypeCls.promo) : "border-slate-200 bg-white text-slate-600 hover:border-slate-300");
+  });
+  document.querySelectorAll("#topNoticeStylePills .tn-style-pill").forEach(btn => {
+    const s = btn.getAttribute("data-tn-style");
+    btn.className = "tn-style-pill px-2 py-2 rounded-xl border text-center transition font-bold " +
+      (s === style ? "border-indigo-500 bg-indigo-50 text-indigo-800 shadow-xs" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300");
+  });
+  document.querySelectorAll("#topNoticePlacementPills .tn-place-pill").forEach(btn => {
+    const p = btn.getAttribute("data-tn-place");
+    btn.className = "tn-place-pill px-2.5 py-2 rounded-xl border text-center transition font-bold " +
+      (p === placement ? "border-indigo-500 bg-indigo-50 text-indigo-800 shadow-xs" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300");
+  });
+  document.querySelectorAll("#topNoticeAccentDots .tn-accent-dot").forEach(btn => {
+    const a = btn.getAttribute("data-tn-accent");
+    if (a === "auto") {
+      btn.className = "tn-accent-dot px-2 py-1.5 rounded-lg border text-[10px] font-extrabold transition " +
+        (a === accent ? "border-indigo-500 bg-indigo-50 text-indigo-700" : "border-slate-200 bg-white text-slate-600");
+    } else {
+      const bgMap = { indigo: "bg-indigo-600", rose: "bg-rose-600", emerald: "bg-emerald-600", amber: "bg-amber-500", slate: "bg-slate-800" };
+      btn.className = `tn-accent-dot w-7 h-7 rounded-full ${bgMap[a] || "bg-indigo-600"} border-2 border-white transition ` +
+        (a === accent ? "ring-2 ring-indigo-600 scale-110" : "ring-1 ring-slate-200 opacity-80 hover:opacity-100");
+    }
+  });
+}
+
 function renderTopNoticeAdminPreview() {
   const box = $("topNoticePreviewBox");
   if (!box) return;
   const on = $("topNoticeOn") ? $("topNoticeOn").checked : false;
-  const type = $("topNoticeType") ? $("topNoticeType").value : "promo";
+  const rawType = $("topNoticeType") ? $("topNoticeType").value : "promo";
+  const type = rawType === "warning" || rawType === "info" ? rawType : "promo";
+  const validStyles = ["aurora", "countdown", "glass", "floating", "alert"];
+  const rawStyle = $("topNoticeStyle") ? $("topNoticeStyle").value : "";
+  const style = validStyles.includes(rawStyle) ? rawStyle : (type === "warning" ? "alert" : (type === "info" ? "glass" : "aurora"));
+  const placement = $("topNoticePlacement") && $("topNoticePlacement").value === "bottom" ? "bottom" : "top";
+  const validAccents = ["auto", "indigo", "rose", "emerald", "amber", "slate"];
+  const rawAccent = $("topNoticeAccent") ? $("topNoticeAccent").value : "auto";
+  const accent = validAccents.includes(rawAccent) ? rawAccent : "auto";
+  syncTopNoticeStudioButtons(type, style, placement, accent);
+
+  const badgeText = $("topNoticeBadgeText") ? $("topNoticeBadgeText").value.trim() : "";
   const title = $("topNoticeTitle") ? $("topNoticeTitle").value.trim() : "";
   const text = $("topNoticeText") ? $("topNoticeText").value.trim() : "";
   const btnText = $("topNoticeBtnText") ? $("topNoticeBtnText").value.trim() : "";
+  const endTime = $("topNoticeEndTime") ? $("topNoticeEndTime").value : "";
+  const showCountdown = $("topNoticeShowCountdown") ? $("topNoticeShowCountdown").checked : false;
   const closeable = $("topNoticeCloseable") ? $("topNoticeCloseable").checked : true;
   const showCta = $("topNoticeShowCta") ? $("topNoticeShowCta").checked : true;
+  const isDark = topNoticePreviewTheme === "dark";
+  const isMob = topNoticePreviewDevice === "mobile";
+
+  box.className = isDark
+    ? "rounded-xl overflow-hidden border border-slate-800 bg-slate-950 p-2.5 transition-colors"
+    : "rounded-xl overflow-hidden border border-slate-200 bg-slate-100/70 p-2.5 transition-colors";
 
   if (!title && !text) {
-    box.innerHTML = `<div class="text-center py-3 text-xs text-slate-400 italic">Nhập tiêu đề hoặc nội dung ở trên để xem trước thanh thông báo...</div>`;
+    box.innerHTML = `<div class="text-center py-3 text-xs ${isDark ? "text-slate-400" : "text-slate-500"} italic">Nhập tiêu đề hoặc nội dung ở bên dưới (hoặc chọn Mẫu nhanh) để xem trước trực tiếp...</div>`;
     return;
   }
 
-  const palette = {
-    promo: {
-      bar: "bg-gradient-to-r from-indigo-600 via-indigo-500 to-purple-600 text-white border-indigo-400/30",
-      badge: "bg-white/20 text-white border border-white/25",
-      icon: "fas fa-bolt text-[9px]",
-      label: "Ưu đãi",
-      cta: "bg-white text-indigo-700 shadow-xs"
-    },
-    info: {
-      bar: "bg-indigo-50/95 text-indigo-950 border-indigo-200",
-      badge: "bg-indigo-600 text-white",
-      icon: "fas fa-circle-info text-[9px]",
-      label: "Thông báo",
-      cta: "bg-indigo-600 text-white shadow-xs"
-    },
-    warning: {
-      bar: "bg-amber-50/95 text-amber-950 border-amber-200",
-      badge: "bg-amber-500 text-white",
-      icon: "fas fa-triangle-exclamation text-[9px]",
-      label: "Lưu ý",
-      cta: "bg-amber-600 text-white shadow-xs"
-    }
-  }[type === "warning" || type === "info" ? type : "promo"];
+  const effAccent = accent !== "auto"
+    ? accent
+    : (style === "alert" ? "amber" : (style === "countdown" ? "rose" : (style === "floating" ? "slate" : "indigo")));
+  const isGlass = style === "glass" || style === "alert";
+  const gradMap = {
+    indigo: isDark ? "from-indigo-950 via-violet-950 to-slate-900 text-indigo-50 border-indigo-500/35" : "from-indigo-600 via-violet-600 to-fuchsia-600 text-white border-white/20",
+    rose: isDark ? "from-rose-950 via-pink-950 to-slate-900 text-rose-50 border-rose-500/35" : "from-rose-600 via-pink-600 to-fuchsia-600 text-white border-white/20",
+    emerald: isDark ? "from-emerald-950 via-teal-950 to-slate-900 text-emerald-50 border-emerald-500/35" : "from-emerald-600 via-teal-600 to-cyan-600 text-white border-white/20",
+    amber: isDark ? "from-amber-950 via-orange-950 to-slate-900 text-amber-50 border-amber-500/35" : "from-amber-500 via-orange-500 to-rose-500 text-white border-white/20",
+    slate: "from-slate-800 via-slate-900 to-indigo-950 text-white border-white/15"
+  };
+  const glassMap = {
+    indigo: isDark ? "bg-slate-900 text-slate-100 border-indigo-500/30" : "bg-white text-slate-800 border-indigo-200",
+    rose: isDark ? "bg-slate-900 text-slate-100 border-rose-500/30" : "bg-white text-slate-800 border-rose-200",
+    emerald: isDark ? "bg-slate-900 text-slate-100 border-emerald-500/30" : "bg-white text-slate-800 border-emerald-200",
+    amber: isDark ? "bg-amber-950/90 text-amber-100 border-amber-500/35" : "bg-gradient-to-r from-amber-50 to-orange-50 text-amber-950 border-amber-300",
+    slate: isDark ? "bg-slate-900 text-slate-100 border-white/15" : "bg-slate-50 text-slate-800 border-slate-200"
+  };
+  const barCls = isGlass ? glassMap[effAccent] : `bg-gradient-to-r ${gradMap[effAccent]}`;
+  const badgeCls = isGlass
+    ? (isDark ? "bg-white/10 text-white border border-white/20" : (effAccent === "amber" ? "bg-amber-500 text-white" : "bg-indigo-50 text-indigo-700 border border-indigo-200"))
+    : "bg-white/20 text-white border border-white/30";
+  const ctaCls = isGlass
+    ? (effAccent === "amber" ? "bg-amber-600 text-white" : "bg-indigo-600 text-white")
+    : "bg-white text-slate-900 shadow-sm";
+  const iconCls = style === "alert" ? "fas fa-triangle-exclamation text-[9px]" : (style === "countdown" ? "fas fa-stopwatch text-[9px]" : (style === "glass" ? "fas fa-circle-info text-[9px]" : "fas fa-bolt text-[9px]"));
+  const labelTxt = badgeText || (style === "alert" ? "Lưu ý" : (style === "glass" ? "Thông báo" : "Ưu đãi"));
+  const endT = endTime ? new Date(endTime).getTime() : NaN;
+  let timerStr = "";
+  if ((showCountdown || style === "countdown") && !isNaN(endT) && endT > Date.now()) {
+    const sec = Math.floor((endT - Date.now()) / 1000);
+    const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    const pad = n => String(n).padStart(2, "0");
+    timerStr = d > 0 ? `${d}d ${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(h)}:${pad(m)}:${pad(s)}`;
+  } else if (showCountdown || style === "countdown") {
+    timerStr = "02d 14:35:00";
+  }
 
   const hasDetail = !!(title && text && title !== text);
   const hasCta = showCta && btnText !== "";
+  const isIsland = style === "floating" || placement === "bottom";
 
-  box.innerHTML = `
-    <div class="w-full rounded-lg border px-3 py-2 flex items-center justify-between gap-2 ${palette.bar}">
+  const barHtml = `
+    <div class="${isIsland ? "mx-2 my-1.5 rounded-xl border shadow-md" : "w-full border-b"} px-3 py-2 flex items-center justify-between gap-2 ${barCls}">
       <div class="flex items-center gap-2 min-w-0 flex-1">
-        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shrink-0 ${palette.badge}">
-          <i class="${palette.icon}"></i><span>${palette.label}</span>
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider shrink-0 ${badgeCls}">
+          <i class="${iconCls}"></i><span>${esc(labelTxt)}</span>
         </span>
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-1.5 min-w-0">
             <span class="text-xs font-bold truncate">${esc(title || text)}</span>
-            ${hasDetail ? `<span class="text-[11px] font-extrabold underline shrink-0 opacity-90">Chi tiết</span>` : ""}
+            ${timerStr ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/20 text-[10px] font-mono font-black shrink-0">${timerStr}</span>` : ""}
+            ${hasDetail ? `<span class="text-[11px] font-extrabold underline decoration-dotted underline-offset-2 shrink-0 opacity-90">Chi tiết</span>` : ""}
           </div>
-          ${hasDetail ? `<div class="mt-0.5 text-[11px] opacity-90 whitespace-pre-wrap">${esc(text)}</div>` : ""}
+          ${hasDetail && !isMob ? `<div class="mt-0.5 text-[11px] opacity-85 line-clamp-2">${esc(text)}</div>` : ""}
         </div>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
-        ${hasCta ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap ${palette.cta}">${esc(btnText)} <i class="fas fa-arrow-right text-[9px]"></i></span>` : ""}
-        ${closeable ? `<span class="w-6 h-6 rounded-full inline-flex items-center justify-center opacity-75"><i class="fas fa-xmark text-xs"></i></span>` : ""}
+        ${hasCta ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap ${ctaCls}">${esc(btnText)} <i class="fas fa-arrow-right text-[9px]"></i></span>` : ""}
+        ${closeable ? `<span class="w-6 h-6 rounded-full inline-flex items-center justify-center opacity-80"><i class="fas fa-xmark text-xs"></i></span>` : ""}
       </div>
+    </div>`;
+
+  const navHtml = `
+    <div class="px-3.5 py-2 flex items-center justify-between text-[11px] ${isDark ? "text-slate-300" : "text-slate-500"}">
+      <div class="flex items-center gap-2 font-extrabold ${isDark ? "text-white" : "text-slate-900"}">
+        <span class="w-5 h-5 rounded-md bg-indigo-600 text-white inline-flex items-center justify-center text-[9px]"><i class="fas fa-shield-halved"></i></span>
+        <span>VPN Trinh Hg</span>
+      </div>
+      <div class="flex items-center gap-2 opacity-60 text-[10px] font-bold">
+        <span>Gói cước</span><span>·</span><span>Tra cứu</span>${isMob ? "" : "<span>·</span><span>Hỗ trợ</span>"}
+      </div>
+    </div>`;
+
+  box.innerHTML = `
+    <div class="${isMob ? "max-w-[360px] mx-auto" : "w-full"} rounded-xl overflow-hidden border ${isDark ? "border-slate-800 bg-slate-900" : "border-slate-200/90 bg-white"} shadow-xs">
+      ${placement === "bottom" ? `${navHtml}<div class="px-3 py-2 text-[10px] text-center opacity-50 ${isDark ? "text-slate-400" : "text-slate-500"}">... Nội dung trang chủ ...</div>${barHtml}` : `${barHtml}${navHtml}`}
     </div>
-    ${!on ? '<div class="mt-1.5 text-[11px] text-amber-700 font-bold flex items-center gap-1"><i class="fas fa-eye-slash"></i><span>Thông báo đang TẮT — bật công tắc "Hiển thị" và lưu để hiện lên trang chủ.</span></div>' : ""}
+    ${!on ? `<div class="mt-2 text-[11px] ${isDark ? "text-amber-300" : "text-amber-700"} font-bold flex items-center gap-1.5"><i class="fas fa-eye-slash"></i><span>Thông báo đang TẮT — bật công tắc "Hiển thị" và lưu để hiện lên trang chủ.</span></div>` : ""}
   `;
 }
 
@@ -4089,6 +4290,11 @@ function readTopNoticeForm() {
   return {
     enabled: $("topNoticeOn") ? $("topNoticeOn").checked : false,
     type: $("topNoticeType") ? $("topNoticeType").value : "promo",
+    style: $("topNoticeStyle") ? $("topNoticeStyle").value : "aurora",
+    placement: $("topNoticePlacement") && $("topNoticePlacement").value === "bottom" ? "bottom" : "top",
+    accent: $("topNoticeAccent") ? $("topNoticeAccent").value : "auto",
+    badgeText: $("topNoticeBadgeText") ? $("topNoticeBadgeText").value.trim() : "",
+    showCountdown: $("topNoticeShowCountdown") ? $("topNoticeShowCountdown").checked : false,
     title: $("topNoticeTitle") ? $("topNoticeTitle").value.trim() : "",
     showCta: $("topNoticeShowCta") ? $("topNoticeShowCta").checked : true,
     text: $("topNoticeText") ? $("topNoticeText").value.trim() : "",
@@ -4101,8 +4307,16 @@ function readTopNoticeForm() {
 
 function hydrateTopNoticeForm() {
   const d = (cmsDb && cmsDb.settings && cmsDb.settings.headerDrawer) || {};
+  const type = d.type === "warning" || d.type === "info" ? d.type : "promo";
+  const validStyles = ["aurora", "countdown", "glass", "floating", "alert"];
+  const style = validStyles.includes(d.style) ? d.style : (type === "warning" ? "alert" : (type === "info" ? "glass" : "aurora"));
   if ($("topNoticeOn")) $("topNoticeOn").checked = !!d.enabled;
-  if ($("topNoticeType")) $("topNoticeType").value = d.type === "warning" || d.type === "info" ? d.type : "promo";
+  if ($("topNoticeType")) $("topNoticeType").value = type;
+  if ($("topNoticeStyle")) $("topNoticeStyle").value = style;
+  if ($("topNoticePlacement")) $("topNoticePlacement").value = d.placement === "bottom" ? "bottom" : "top";
+  if ($("topNoticeAccent")) $("topNoticeAccent").value = d.accent || "auto";
+  if ($("topNoticeBadgeText")) $("topNoticeBadgeText").value = d.badgeText || "";
+  if ($("topNoticeShowCountdown")) $("topNoticeShowCountdown").checked = !!d.showCountdown;
   if ($("topNoticeTitle")) $("topNoticeTitle").value = d.title || "";
   if ($("topNoticeText")) $("topNoticeText").value = d.text || "";
   if ($("topNoticeBtnText")) $("topNoticeBtnText").value = d.btnText || "";
@@ -5660,25 +5874,29 @@ async function loadQuota() {
       let mgmtSectionHtml = "";
       if (hasMgmt && mgmt) {
         const reqs = mgmt.requests || {};
-        const reqTotal = Number.isFinite(Number(reqs.total)) ? Number(reqs.total).toLocaleString("en-US") : (Number.isFinite(Number(reqs.totalCount)) ? Number(reqs.totalCount).toLocaleString("en-US") : "—");
-        const restTotal = Number.isFinite(Number(reqs.rest)) ? Number(reqs.rest).toLocaleString("en-US") : "—";
-        const egressText = mgmt.egress && mgmt.egress.bandwidth !== undefined
-          ? `${Math.round((mgmt.egress.bandwidth || 0) / 1048576 * 10) / 10} MB`
-          : "Xem Dashboard";
-        const egressSub = mgmt.egress && mgmt.egress.bandwidth !== undefined
-          ? "Băng thông Egress"
-          : "Egress (API v1 không trả)";
-        const reqSub = reqs.rest !== undefined ? `API Requests (${reqs.window || "7d"} · REST: ${restTotal})` : "Số lượt API Requests";
-        mgmtSectionHtml = `
+        const reqTotal = Number.isFinite(Number(reqs.total))
+          ? Number(reqs.total).toLocaleString("en-US")
+          : (Number.isFinite(Number(reqs.totalCount)) ? Number(reqs.totalCount).toLocaleString("en-US") : "—");
+        const hasRest = reqs.rest !== undefined && Number.isFinite(Number(reqs.rest));
+        const restTotal = hasRest ? Number(reqs.rest).toLocaleString("en-US") : "—";
+        const winLabel = esc(reqs.window || "7d");
+        mgmtSectionHtml = hasRest
+          ? `
         <div class="grid grid-cols-2 gap-2 text-center">
           <div class="bg-slate-50 p-2 rounded-xl border border-slate-100">
-            <div class="text-sm font-black text-indigo-600">${esc(egressText)}</div>
-            <div class="text-[10px] text-slate-400 font-bold">${esc(egressSub)}</div>
+            <div class="text-sm font-black text-indigo-600">${esc(reqTotal)}</div>
+            <div class="text-[10px] text-slate-400 font-bold">Tổng API Requests (${winLabel})</div>
           </div>
           <div class="bg-slate-50 p-2 rounded-xl border border-slate-100">
-            <div class="text-sm font-black text-slate-700">${esc(reqTotal)}</div>
-            <div class="text-[10px] text-slate-400 font-bold">${esc(reqSub)}</div>
+            <div class="text-sm font-black text-slate-700">${esc(restTotal)}</div>
+            <div class="text-[10px] text-slate-400 font-bold">REST DB Requests (${winLabel})</div>
           </div>
+        </div>
+      `
+          : `
+        <div class="bg-slate-50 p-2 rounded-xl border border-slate-100 text-center">
+          <div class="text-sm font-black text-indigo-600">${esc(reqTotal)}</div>
+          <div class="text-[10px] text-slate-400 font-bold">Số lượt API Requests (${winLabel})</div>
         </div>
       `;
       } else if (hasMgmt) {
@@ -6939,7 +7157,7 @@ const {
 } = cmsMod;
 
 const faqFooterMod = createFaqFooterModule({
-  $, esc, toast, saveCmsDb, logEvent,
+  $, esc, toast, saveCmsDb, broadcastAdminSync, logEvent,
   getCmsDb: () => cmsDb,
   getCurSettingsTab: () => curSettingsTab,
   switchSettingsTab
@@ -6950,16 +7168,32 @@ const {
   saveFaqs, switchFaqSubTab, switchFaqFooterPane, normRouteInput, loadRoutesConfigUI, saveRoutesConfig,
   ftColsFromDb, renderFtCols, ftAddCol, ftToggleColVis, ftDelCol, ftAddLink, ftDelLink,
   ftAddBackup, ftDelBackup, ftMoveBackup, ftAddSupportBtn, ftDelSupportBtn, ftMoveSupportBtn,
-  moveFtColToPosition, moveFtLinkToPosition, loadFooterConfigUI, saveFooterConfig
+  renderFtSupportBtns,
+  moveFtColToPosition, moveFtLinkToPosition, loadFooterConfigUI, saveFooterConfig,
+  ftWpConvertFromLegacy, ftWpApplyPreset, ftWpToggleMode, ftWpUpdateTheme,
+  ftWpSetPreviewTheme, ftWpSetPreviewDevice, ftWpAddRow, ftWpDelRow, ftWpMoveRow, ftWpToggleRowVis,
+  ftWpAddCol, ftWpDelCol, ftWpSetColSpan, ftWpAddWidget, ftWpDelWidget, ftWpDupWidget,
+  ftWpToggleWidget, ftWpUpdateWidgetField, ftWpMenuAddLink, ftWpMenuDelLink, ftWpMenuUpdateLink,
+  renderFtWpStudio
 } = faqFooterMod;
 const addFaqRow = addNewFaq;
 const saveFaqAdmin = saveFaqs;
 const addFooterColumn = ftAddCol;
 
 Object.assign(window, {
-  mcSelectBlock, addFaqRow, saveFaqAdmin, addNewFaq, saveFaqs, delFaq, moveFaq, toggleFaqVisibility,
+  mcSelectBlock, mcSetField, mcRequestStop, mcToggleAllRecs, mcToggleRec,
+  cmsUpdateTabField, cmsDelTabById, artDelInTab,
+  selectTopNoticeType, setTopNoticePreviewTheme, setTopNoticePreviewDevice,
+  selectTopNoticeStyle, selectTopNoticePlacement, selectTopNoticeAccent, applyTopNoticePreset,
+  addFaqRow, saveFaqAdmin, addNewFaq, saveFaqs, delFaq, moveFaq, toggleFaqVisibility,
   switchFaqFooterPane, addFooterColumn, ftAddCol, ftToggleColVis, ftDelCol, ftAddLink, ftDelLink,
   ftAddBackup, ftDelBackup, ftMoveBackup, ftAddSupportBtn, ftDelSupportBtn, ftMoveSupportBtn,
+  renderFtSupportBtns,
+  ftWpConvertFromLegacy, ftWpApplyPreset, ftWpToggleMode, ftWpUpdateTheme,
+  ftWpSetPreviewTheme, ftWpSetPreviewDevice, ftWpAddRow, ftWpDelRow, ftWpMoveRow, ftWpToggleRowVis,
+  ftWpAddCol, ftWpDelCol, ftWpSetColSpan, ftWpAddWidget, ftWpDelWidget, ftWpDupWidget,
+  ftWpToggleWidget, ftWpUpdateWidgetField, ftWpMenuAddLink, ftWpMenuDelLink, ftWpMenuUpdateLink,
+  renderFtWpStudio,
   saveFooterConfig, renderExceptionsTab, manualMatchTx, rejectTxItem, switchTxTab, switchDeadSubTab
 });
 
@@ -7108,6 +7342,31 @@ if (typeof window !== 'undefined') {
       configurable: true,
       get: () => faqFooterMod.getFtCols(),
       set: v => { faqFooterMod.setFtCols?.(v); }
+    },
+    ftBackups: {
+      configurable: true,
+      get: () => faqFooterMod.getFtBackups(),
+      set: v => { faqFooterMod.setFtBackups?.(v); }
+    },
+    ftSupportBtns: {
+      configurable: true,
+      get: () => faqFooterMod.getFtSupportBtns(),
+      set: v => { faqFooterMod.setFtSupportBtns?.(v); }
+    },
+    ftWpBuilder: {
+      configurable: true,
+      get: () => faqFooterMod.getFtWpBuilder(),
+      set: v => { faqFooterMod.setFtWpBuilder?.(v); }
+    },
+    curCms: {
+      configurable: true,
+      get: () => cmsMod.getMeta('curCms'),
+      set: v => { cmsMod.setMeta('curCms', v); }
+    },
+    curArt: {
+      configurable: true,
+      get: () => cmsMod.getMeta('curArt'),
+      set: v => { cmsMod.setMeta('curArt', v); }
     },
     curArtSlug: {
       configurable: true,

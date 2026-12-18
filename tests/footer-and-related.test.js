@@ -82,6 +82,49 @@ describe('Phần 1.1: Admin & Index Footer Toggle', () => {
     expect(adminJs).toContain('async function saveFooterDisplayToggle()');
     const saveFooterBlock = faqFooterJs.slice(faqFooterJs.indexOf('async function saveFooterConfig()'));
     expect(saveFooterBlock).toContain('showFullFooter');
+    expect(saveFooterBlock).toContain('wpBuilder');
+  });
+
+  it('WordPress Footer Builder render lưới 12 cột (.wp-ft-span-*), đủ 7 loại Widget và lọc XSS qua DOMPurify', async () => {
+    const mod = await import('../src/customer.js');
+    mod.renderDynamicFooter({
+      showFullFooter: true,
+      supportButtons: { visible: true, items: [{ label: 'Zalo Test', url: 'https://zalo.me/0917678211', icon: 'fas fa-phone', style: 'zalo' }] },
+      backupsSection: { visible: true, items: [{ name: 'Web Test 2', url: 'https://vpntrinhhg2.pages.dev' }] },
+      wpBuilder: {
+        enabled: true,
+        theme: { style: 'tinted', paddingY: 'spacious', showTopBorder: true },
+        bottomBar: { layout: 'centered', showSupportBtns: false, showCopyright: true },
+        rows: [{
+          id: 'r1',
+          visible: true,
+          columns: [
+            { id: 'c1', span: 4, widgets: [{ id: 'w1', type: 'brand', data: { name: 'VPN WP Custom', desc: 'Tốc độ 10Gbps', statusText: 'Online', showStatusBadge: true } }] },
+            { id: 'c2', span: 4, widgets: [{ id: 'w2', type: 'text_html', data: { title: 'Thông tin', html: '<p>An toàn <img src=x onerror="alert(1)"><script>window.__xss=1</script><b>24/7</b></p>' } }] },
+            { id: 'c3', span: 4, widgets: [
+              { id: 'w3', type: 'cta_box', data: { title: 'Hỗ trợ VIP', desc: 'Mở Portal ngay', btnText: 'Mở Portal', btnUrl: '/portal/order', theme: 'emerald' } },
+              { id: 'w4', type: 'support_btns', data: { title: 'Liên hệ' } },
+              { id: 'w5', type: 'backups', data: { title: 'Link dự phòng' } },
+              { id: 'w6', type: 'image_qr', data: { title: 'QR Test', imageUrl: '/assets/qr/weixin.jpg', caption: 'Quét mã', size: 'sm' } }
+            ] }
+          ]
+        }]
+      }
+    });
+
+    const dyn = document.getElementById('footerDynCols');
+    const footerArea = document.getElementById('footerArea');
+    const supWrap = document.getElementById('footerSupportBtns');
+    expect(dyn.querySelectorAll('.wp-ft-span-4').length).toBe(3);
+    expect(dyn.textContent).toContain('VPN WP Custom');
+    expect(dyn.textContent).toContain('Hỗ trợ VIP');
+    expect(dyn.textContent).toContain('Zalo Test');
+    expect(dyn.textContent).toContain('Web Test 2');
+    expect(dyn.innerHTML).toContain('<b>24/7</b>');
+    expect(dyn.innerHTML).not.toContain('<script');
+    expect(dyn.innerHTML).not.toContain('onerror');
+    expect(footerArea.classList.contains('pt-12')).toBe(true);
+    expect(supWrap.classList.contains('hidden')).toBe(true);
   });
 });
 

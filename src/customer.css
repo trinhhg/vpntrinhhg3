@@ -653,7 +653,7 @@ html.dark #guideText a.word-link {
 }
 
 /* Touch Targets >= 44px chuẩn M3/iOS (Loại trừ tuyệt đối nút Header, nút Footer, và các nút icon tròn/cố định w- h-) */
-button:not(.swal2-close):not(#mainNav button):not(#loginSearchBtn):not(#headerDrawerChevronBtn):not(#headerDrawerCloseBtn):not(#footerArea button):not(.p-0\.5):not(.p-1):not(.footer-social-btn):not(.tab-btn):not([class*="w-"]):not([class*="h-"]),
+button:not(.swal2-close):not(#mainNav button):not(#topNoticeBar button):not(#loginSearchBtn):not(#headerDrawerChevronBtn):not(#headerDrawerCloseBtn):not(#footerArea button):not(.p-0\.5):not(.p-1):not(.footer-social-btn):not(.tab-btn):not([class*="w-"]):not([class*="h-"]),
 a[role="button"]:not(#footerArea a):not([class*="h-"]),
 .pay-btn,
 .dur-btn,
@@ -1416,4 +1416,71 @@ html.dark .guide-content hr {
   height: 540px;
   background: radial-gradient(ellipse 75% 65% at 50% 8%, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.08) 24%, rgba(255, 255, 255, 0.035) 48%, rgba(255, 255, 255, 0.01) 70%, transparent 90%);
   filter: blur(80px);
+}
+
+/* ==================== TOP NOTICE BAR POLISH ==================== */
+.top-notice-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.14) 50%, transparent 70%);
+  transform: translateX(-100%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.top-notice-bar[data-notice-type="promo"]::after,
+.top-notice-bar[data-notice-style="aurora"]::after,
+.top-notice-bar[data-notice-style="countdown"]::after {
+  animation: topNoticeSheen 7s ease-in-out infinite;
+}
+
+.top-notice-bar.top-notice-floating {
+  width: calc(100% - 1.5rem);
+  max-width: 1368px;
+  margin: 0.5rem auto 0.25rem;
+  border-radius: 0.95rem;
+  border-width: 1px;
+}
+
+.top-notice-bar.top-notice-bottom {
+  position: fixed !important;
+  bottom: 0.875rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 75;
+  width: calc(100% - 1.5rem);
+  max-width: 68rem;
+  border-radius: 1rem;
+  border-width: 1px;
+  box-shadow: 0 20px 40px -16px rgba(15, 23, 42, 0.38);
+}
+
+@keyframes topNoticeSheen {
+  0%, 72% { transform: translateX(-110%); }
+  100% { transform: translateX(110%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .top-notice-bar[data-notice-type="promo"]::after,
+  .top-notice-bar[data-notice-style="aurora"]::after,
+  .top-notice-bar[data-notice-style="countdown"]::after {
+    animation: none;
+  }
+}
+
+/* ==================== WORDPRESS FOOTER BUILDER 12-COL SPANS ==================== */
+@media (min-width: 1024px) {
+  .wp-ft-span-1 { grid-column: span 1 / span 1; }
+  .wp-ft-span-2 { grid-column: span 2 / span 2; }
+  .wp-ft-span-3 { grid-column: span 3 / span 3; }
+  .wp-ft-span-4 { grid-column: span 4 / span 4; }
+  .wp-ft-span-5 { grid-column: span 5 / span 5; }
+  .wp-ft-span-6 { grid-column: span 6 / span 6; }
+  .wp-ft-span-7 { grid-column: span 7 / span 7; }
+  .wp-ft-span-8 { grid-column: span 8 / span 8; }
+  .wp-ft-span-9 { grid-column: span 9 / span 9; }
+  .wp-ft-span-10 { grid-column: span 10 / span 10; }
+  .wp-ft-span-11 { grid-column: span 11 / span 11; }
+  .wp-ft-span-12 { grid-column: span 12 / span 12; }
 }
