@@ -2969,8 +2969,7 @@ export default {
           oneClickImportEnabled: s.oneClickImportEnabled !== false,
           showSubLinkInput: s.showSubLinkInput === true,
           collapseSubSlots: s.collapseSubSlots === true,
-          collapsedSubSlotList: getCollapsedSubSlotList(s),
-          vapidPublicKey: String(env?.VAPID_PUBLIC_KEY || "").trim()
+          collapsedSubSlotList: getCollapsedSubSlotList(s)
         });
       }
 
@@ -3199,49 +3198,6 @@ export default {
       if (p === "/api/public/translations" && m === "GET") {
         const t = await KV.get("translations", { cacheTtl: 60 });
         return RAW(t || '{"version":"","en":{},"zh":{}}');
-      }
-      if (p === "/api/public/push/subscribe" && m === "POST") {
-        const b = await body();
-        const sub = b?.subscription || b;
-        const ep = String(sub?.endpoint || "").trim();
-        const p256dh = String(sub?.keys?.p256dh || "").trim();
-        const authKey = String(sub?.keys?.auth || "").trim();
-        if (!/^https:\/\/.+/.test(ep) || !p256dh || !authKey) {
-          return J({ ok: false, error: "invalid_push_subscription" }, 400);
-        }
-        const hashBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ep));
-        const subHash = Array.from(new Uint8Array(hashBuf)).map((x) => x.toString(16).padStart(2, "0")).join("").slice(0, 32);
-        const subs = safeJson(await KV.get("PUSH_SUBS"), {});
-        const prev = subs[subHash] && typeof subs[subHash] === "object" ? subs[subHash] : {};
-        const oid = normId(b?.orderId || "");
-        const prevOids = Array.isArray(prev.orderIds) ? prev.orderIds : [];
-        const mergedOids = /^DH[A-Z0-9]{6,20}$/i.test(oid)
-          ? [oid, ...prevOids.filter((x) => x !== oid)].slice(0, 20)
-          : prevOids.slice(0, 20);
-        const rawEmail = String(b?.email || prev.email || "").trim().toLowerCase();
-        const emailClean = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) ? rawEmail : "";
-        subs[subHash] = {
-          endpoint: ep,
-          keys: { p256dh, auth: authKey },
-          email: emailClean,
-          orderIds: mergedOids,
-          updatedAt: Date.now()
-        };
-        await KV.put("PUSH_SUBS", JSON.stringify(subs));
-        return J({ ok: true, id: subHash });
-      }
-      if (p === "/api/public/push/unsubscribe" && m === "POST") {
-        const b = await body();
-        const ep = String(b?.endpoint || b?.subscription?.endpoint || "").trim();
-        if (!ep) return J({ ok: false, error: "missing_endpoint" }, 400);
-        const hashBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ep));
-        const subHash = Array.from(new Uint8Array(hashBuf)).map((x) => x.toString(16).padStart(2, "0")).join("").slice(0, 32);
-        const subs = safeJson(await KV.get("PUSH_SUBS"), {});
-        if (subs[subHash]) {
-          delete subs[subHash];
-          await KV.put("PUSH_SUBS", JSON.stringify(subs));
-        }
-        return J({ ok: true });
       }
       // v3 — 2026-11-08 22:30 (UTC+7) — Phân biệt rõ tra cứu Portal (DH-only, 1 đơn duy nhất) và tra cứu lịch sử Email ở Checkout (không lộ Link Sub thật)
       if (p === "/api/public/lookup" && m === "POST") {
@@ -4292,10 +4248,14 @@ export default {
             if (!manualOnlyWeb && (r === "new" || r === "renew")) {
               results.fulfilled.push(oid);
               mailFor(ctx, env, st, o, mailKind, me);
+              pushOrderActivated(ctx, env, o, mailKind, me);
               ctx.waitUntil(sendTelegramOrderActivationNotify(env, KV, st.cms, o, r, log));
             } else {
               results.already_fulfilled.push(oid);
-              if (kind === "upgrade") mailFor(ctx, env, st, o, "upgrade", me);
+              if (kind === "upgrade") {
+                mailFor(ctx, env, st, o, "upgrade", me);
+                pushOrderActivated(ctx, env, o, "upgrade", me);
+              }
             }
           }
           if (st.dL || st.dP) await persist(KV, st);
@@ -5327,7 +5287,10 @@ export default {
           if (st.dL || st.dP) await persist(KV, st);
           log("info", "admin", "Lưu đơn", `${o.id} → ${o.status}${kind ? " / " + kind : ""}${lockAuto ? " [khóa fulfillment]" : ""}${isManualEdit ? " [sửa tay]" : ""}${lockExp ? " [khóa hạn]" : ""}`, o.id);
           await flushLog(KV, log);
-          if (stNorm === "success" && b.sendMail === true) mailFor(ctx, env, st, o, "new", me);
+          if (stNorm === "success" && b.sendMail === true) {
+            mailFor(ctx, env, st, o, "new", me);
+            pushOrderActivated(ctx, env, o, "new", me);
+          }
           if (renamedFrom) {
             if (stNorm === "pending" && isBankMethod(o.method)) ctx.waitUntil(d1Register(env, url, o, o.orderType || "new"));
           }
@@ -5845,10 +5808,10 @@ async function runCron(env, ctx, opt) {
     }
   }
 
-  // 3.5 Web Push nhắc hết hạn (D-1..D-3 — chỉ gửi đúng đơn hàng khớp orderId / email đã bật nhắc hạn)
-  if (env?.VAPID_PUBLIC_KEY && env?.VAPID_PRIVATE_KEY) {
+  // 3.5 Webpushr nhắc hết hạn (D-1..D-3 — gửi theo attribute order_id)
+  if (env?.WEBPUSHR_KEY && env?.WEBPUSHR_AUTH_TOKEN) {
     try {
-      const pushRes = await runExpiryPushCron(st, env, KV, now, log);
+      const pushRes = await runExpiryPushCron(st, env, KV, now, log, fetch, me);
       pushes = Number(pushRes?.sent || 0);
     } catch {}
   }
@@ -9120,126 +9083,65 @@ function proxyToSingbox(p, sbPinMode = "none") {
 }
 
 // ====================================================================
-// Web Push Notifications (VAPID ES256 + RFC 8291 aes128gcm via Web Crypto API)
+// Webpushr REST API Notifications
 // ====================================================================
-function pushB64uEncode(input) {
-  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
-  let bin = "";
-  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-function pushB64uDecode(str) {
-  const norm = String(str || "").replace(/-/g, "+").replace(/_/g, "/");
-  const pad = norm + "=".repeat((4 - (norm.length % 4)) % 4);
-  const bin = atob(pad);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
-
-function pushConcat(...parts) {
-  let len = 0;
-  for (const p of parts) len += p.length;
-  const out = new Uint8Array(len);
-  let off = 0;
-  for (const p of parts) {
-    out.set(p, off);
-    off += p.length;
+async function sendWebpushrNotification(env, { title, message, target_url, order_id } = {}, fetchFn = fetch) {
+  const webpushrKey = String(env?.WEBPUSHR_KEY || "").trim();
+  const webpushrAuthToken = String(env?.WEBPUSHR_AUTH_TOKEN || "").trim();
+  const oid = String(order_id || "").trim();
+  if (!webpushrKey || !webpushrAuthToken || !oid) {
+    return { ok: false, skipped: true };
   }
-  return out;
-}
-
-async function pushHmac(keyBytes, dataBytes) {
-  const k = await crypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return new Uint8Array(await crypto.subtle.sign("HMAC", k, dataBytes));
-}
-
-async function createVapidJwt(audience, subject, pubB64u, privB64u) {
-  const enc = new TextEncoder();
-  const hdr = pushB64uEncode(enc.encode(JSON.stringify({ typ: "JWT", alg: "ES256" })));
-  const pl = pushB64uEncode(enc.encode(JSON.stringify({
-    aud: String(audience || "").trim(),
-    exp: Math.floor(Date.now() / 1000) + 12 * 3600,
-    sub: String(subject || "mailto:admin@vpntrinhhg.local").trim() || "mailto:admin@vpntrinhhg.local"
-  })));
-  const signingInput = `${hdr}.${pl}`;
-  const pubBytes = pushB64uDecode(pubB64u);
-  const privBytes = pushB64uDecode(privB64u);
-  let key;
-  if (privBytes.length === 32 && pubBytes.length === 65 && pubBytes[0] === 0x04) {
-    key = await crypto.subtle.importKey("jwk", {
-      kty: "EC",
-      crv: "P-256",
-      x: pushB64uEncode(pubBytes.slice(1, 33)),
-      y: pushB64uEncode(pubBytes.slice(33, 65)),
-      d: pushB64uEncode(privBytes)
-    }, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
-  } else {
-    key = await crypto.subtle.importKey("pkcs8", privBytes, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  try {
+    const res = await fetchFn("https://api.webpushr.com/v1/notification/send/attribute", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        webpushrKey,
+        webpushrAuthToken
+      },
+      body: JSON.stringify({
+        title: String(title || ""),
+        message: String(message || ""),
+        target_url: String(target_url || "/"),
+        attribute: { order_id: oid }
+      })
+    });
+    return { ok: !!res.ok, status: Number(res.status) || 0 };
+  } catch (e) {
+    return { ok: false, error: (e && e.message) || String(e) };
   }
-  const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, enc.encode(signingInput)));
-  return `${signingInput}.${pushB64uEncode(sig)}`;
 }
 
-async function encryptWebPushPayload(payloadStr, uaPubB64u, authB64u) {
-  const enc = new TextEncoder();
-  const uaPub = pushB64uDecode(uaPubB64u);
-  const authSecret = pushB64uDecode(authB64u);
-  const asKp = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
-  const asPub = new Uint8Array(await crypto.subtle.exportKey("raw", asKp.publicKey));
-  const uaKey = await crypto.subtle.importKey("raw", uaPub, { name: "ECDH", namedCurve: "P-256" }, false, []);
-  const sharedSecret = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: uaKey }, asKp.privateKey, 256));
-
-  const prkKey = await pushHmac(authSecret, sharedSecret);
-  const ikm = await pushHmac(prkKey, pushConcat(enc.encode("WebPush: info\0"), uaPub, asPub, new Uint8Array([1])));
-
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const prk = await pushHmac(salt, ikm);
-  const cek = (await pushHmac(prk, pushConcat(enc.encode("Content-Encoding: aes128gcm\0"), new Uint8Array([1])))).slice(0, 16);
-  const nonce = (await pushHmac(prk, pushConcat(enc.encode("Content-Encoding: nonce\0"), new Uint8Array([1])))).slice(0, 12);
-
-  const padded = pushConcat(enc.encode(String(payloadStr || "")), new Uint8Array([2]));
-  const aesKey = await crypto.subtle.importKey("raw", cek, { name: "AES-GCM" }, false, ["encrypt"]);
-  const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, aesKey, padded));
-
-  const rs = new Uint8Array(4);
-  new DataView(rs.buffer).setUint32(0, 4096, false);
-  return pushConcat(salt, rs, new Uint8Array([asPub.length]), asPub, ciphertext);
-}
-
-async function sendWebPush(sub, payloadObj, env, fetchFn = fetch) {
-  const pubKey = String(env?.VAPID_PUBLIC_KEY || "").trim();
-  const privKey = String(env?.VAPID_PRIVATE_KEY || "").trim();
-  if (!sub?.endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth || !pubKey || !privKey) {
-    return { ok: false, status: 0, gone: false };
+function pushOrderActivated(ctx, env, o, kind, me) {
+  if (!o || !o.id) return;
+  if (!String(env?.WEBPUSHR_KEY || "").trim() || !String(env?.WEBPUSHR_AUTH_TOKEN || "").trim()) return;
+  const oid = String(o.id).trim();
+  const pkgLabel = o.pkgName || o.pkg || "VPN";
+  const baseUrl = me?.PD ? String(me.PD).trim().replace(/\/+$/, "") : "";
+  const target_url = `${baseUrl}/portal/order/${oid}`;
+  let title = `VPN Trinh Hg · Đơn ${oid} đã kích hoạt`;
+  let message = `Gói ${pkgLabel} đã sẵn sàng sử dụng${o.expDate ? ` (HSD: ${o.expDate})` : ""}. Bấm để mở Portal lấy link.`;
+  if (kind === "renew") {
+    title = `VPN Trinh Hg · Gia hạn ${oid} thành công`;
+    message = `Đơn ${oid} (${pkgLabel}) đã được gia hạn${o.expDate ? ` đến ${o.expDate}` : ""}. Bấm để xem chi tiết.`;
+  } else if (kind === "upgrade") {
+    title = `VPN Trinh Hg · Nâng gói ${oid} thành công`;
+    message = `Đơn ${oid} đã nâng cấp lên ${pkgLabel}${o.expDate ? ` (HSD: ${o.expDate})` : ""}. Bấm để xem link mới.`;
   }
-  const aud = new URL(sub.endpoint).origin;
-  const jwt = await createVapidJwt(aud, env.VAPID_SUBJECT || "mailto:admin@vpntrinhhg.local", pubKey, privKey);
-  const body = await encryptWebPushPayload(JSON.stringify(payloadObj || {}), sub.keys.p256dh, sub.keys.auth);
-  const res = await fetchFn(sub.endpoint, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/octet-stream",
-      "Content-Encoding": "aes128gcm",
-      "TTL": "86400",
-      "Urgency": "normal",
-      "Authorization": `vapid t=${jwt}, k=${pubKey}`
-    },
-    body
-  });
-  return { ok: !!res.ok, status: Number(res.status) || 0, gone: res.status === 404 || res.status === 410 };
+  const job = sendWebpushrNotification(env, { title, message, target_url, order_id: oid });
+  if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(job);
 }
 
-async function runExpiryPushCron(st, env, KV, now = Date.now(), log = null, fetchFn = fetch) {
-  if (!KV || !env?.VAPID_PUBLIC_KEY || !env?.VAPID_PRIVATE_KEY) return { sent: 0, pruned: 0 };
-  const subs = safeJson(await KV.get("PUSH_SUBS"), {});
-  const subEntries = Object.entries(subs).filter(([, s]) => s && s.endpoint && s.keys?.p256dh && s.keys?.auth);
-  if (!subEntries.length) return { sent: 0, pruned: 0 };
+async function runExpiryPushCron(st, env, KV, now = Date.now(), log = null, fetchFn = fetch, me = null) {
+  if (!KV || !String(env?.WEBPUSHR_KEY || "").trim() || !String(env?.WEBPUSHR_AUTH_TOKEN || "").trim()) {
+    return { sent: 0 };
+  }
 
   const sentMap = safeJson(await KV.get("PUSH_EXP_SENT"), {});
   const t0 = day0(now);
-  let sent = 0, pruned = 0, subsDirty = false, sentDirty = false;
+  const baseUrl = me?.PD ? String(me.PD).trim().replace(/\/+$/, "") : "";
+  let sent = 0, sentDirty = false;
 
   for (const o of (Array.isArray(st?.orders) ? st.orders : [])) {
     if (!o || normStatus(o.status) !== "success" || !o.id || !o.expDate || isLifetime(o.expDate)) continue;
@@ -9250,41 +9152,17 @@ async function runExpiryPushCron(st, env, KV, now = Date.now(), log = null, fetc
     const dedupKey = `${oid}|${String(o.expDate).trim()}`;
     if (sentMap[dedupKey]) continue;
 
-    const oEmail = String(o.email || "").trim().toLowerCase();
-    const matched = subEntries.filter(([hash, s]) => {
-      if (!subs[hash]) return false;
-      const byOrder = Array.isArray(s.orderIds) && s.orderIds.includes(oid);
-      const byEmail = !!(oEmail && s.email && String(s.email).trim().toLowerCase() === oEmail);
-      return byOrder || byEmail;
-    });
-    if (!matched.length) continue;
-
-    const payload = {
+    const res = await sendWebpushrNotification(env, {
       title: `VPN Trinh Hg · Sắp hết hạn (${dl} ngày)`,
-      body: `Đơn ${oid} (${o.pkg || "VPN"}) sẽ hết hạn ngày ${o.expDate}. Bấm để gia hạn giữ nguyên link.`,
-      url: `/portal/order/${oid}`,
-      tag: `exp-${oid}`,
-      orderId: oid
-    };
-
-    let orderDelivered = false;
-    for (const [hash, sub] of matched) {
-      try {
-        const res = await sendWebPush(sub, payload, env, fetchFn);
-        if (res.gone) {
-          delete subs[hash];
-          subsDirty = true;
-          pruned++;
-        } else if (res.ok) {
-          orderDelivered = true;
-        }
-      } catch {}
-    }
-    if (orderDelivered) {
+      message: `Đơn ${oid} (${o.pkg || "VPN"}) sẽ hết hạn ngày ${o.expDate}. Bấm để gia hạn giữ nguyên link.`,
+      target_url: `${baseUrl}/portal/order/${oid}`,
+      order_id: oid
+    }, fetchFn);
+    if (res.ok) {
       sentMap[dedupKey] = now;
       sentDirty = true;
       sent++;
-      if (typeof log === "function") log("ok", "push", "Gửi Web Push nhắc hạn", `${oid} (D-${dl}, HSD ${o.expDate})`, oid);
+      if (typeof log === "function") log("ok", "push", "Gửi Webpushr nhắc hạn", `${oid} (D-${dl}, HSD ${o.expDate})`, oid);
     }
   }
 
@@ -9295,9 +9173,8 @@ async function runExpiryPushCron(st, env, KV, now = Date.now(), log = null, fetc
     }
   }
 
-  if (subsDirty) await KV.put("PUSH_SUBS", JSON.stringify(subs));
   if (sentDirty) await KV.put("PUSH_EXP_SENT", JSON.stringify(sentMap));
-  return { sent, pruned };
+  return { sent };
 }
 
 export {
@@ -9331,8 +9208,6 @@ export {
   runTelegramKvBackup,
   SENDPULSE_HOUR_SAFE_LIMIT,
   sendMail,
-  createVapidJwt,
-  encryptWebPushPayload,
-  sendWebPush,
+  sendWebpushrNotification,
   runExpiryPushCron
 };

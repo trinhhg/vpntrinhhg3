@@ -3719,14 +3719,8 @@ function closeQrModal(fromPop) {
   if (!fromPop && history.state && history.state.modal === 'qr') history.back();
 }
 
-// ==================== QUẢN LÝ CÀI ĐẶT ỨNG DỤNG PWA ====================
+// ==================== QUẢN LÝ CÀI ĐẶT ỨNG DỤNG PWA & WEBPUSHR ====================
 let deferredPwaPrompt = null;
-let swRegPromise = null;
-let pushSubscribedState = false;
-
-try {
-  pushSubscribedState = localStorage.getItem('vpn_push_subscribed') === '1';
-} catch (e) {}
 
 function isPwaInstalled() {
   try {
@@ -3745,51 +3739,20 @@ function isIosSafariNonStandalone() {
   return false;
 }
 
-function registerCustomerSw() {
-  if (swRegPromise || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return swRegPromise;
-  swRegPromise = navigator.serviceWorker.register('/sw.js').then(async (reg) => {
-    try {
-      if (reg && reg.pushManager) {
-        const sub = await reg.pushManager.getSubscription();
-        pushSubscribedState = !!sub;
-        try {
-          if (sub) localStorage.setItem('vpn_push_subscribed', '1');
-          else localStorage.removeItem('vpn_push_subscribed');
-        } catch (e) {}
-        updatePwaVisibility();
-      }
-    } catch (e) {}
-    return reg;
-  }).catch(() => null);
-  return swRegPromise;
-}
-
-function urlBase64ToUint8Array(base64String) {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
-  const rawData = atob(base64);
-  const outputArray = new Uint8Array(rawData.length);
-  for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i);
-  return outputArray;
-}
-
-async function syncPushOrderQuietly(o) {
-  if (!o || !o.id || normSt(o.status) !== 'success') return;
-  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+function syncWebpushrAttributes(orderId, email) {
+  const oid = String(orderId || '').trim();
+  if (!oid) return;
   try {
-    const reg = await (registerCustomerSw() || navigator.serviceWorker.ready);
-    const sub = reg && reg.pushManager ? await reg.pushManager.getSubscription() : null;
-    if (!sub) return;
-    pushSubscribedState = true;
-    await wpost('/api/public/push/subscribe', {
-      subscription: sub.toJSON(),
-      orderId: o.id,
-      email: o.email || ''
-    }).catch(() => {});
+    if (typeof window !== 'undefined' && typeof window.webpushr === 'function') {
+      window.webpushr('attributes', {
+        order_id: oid,
+        email: String(email || '').trim()
+      });
+    }
   } catch (e) {}
 }
 
-async function triggerPushSubscribe() {
+function triggerPushSubscribe() {
   if (isIosSafariNonStandalone()) {
     const tip = $('pwaPushIosTip');
     if (tip) tip.classList.remove('hidden');
@@ -3801,70 +3764,27 @@ async function triggerPushSubscribe() {
     }
     return;
   }
-  if (typeof window === 'undefined' || !('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+  if (typeof window === 'undefined' || !('Notification' in window)) {
     toast('Trình duyệt hiện tại chưa hỗ trợ thông báo đẩy.', 'warn');
     return;
   }
-  try {
-    const reg = await (registerCustomerSw() || navigator.serviceWorker.ready);
-    if (!reg || !reg.pushManager) {
-      toast('Không khởi tạo được Service Worker để bật thông báo.', 'err');
-      return;
-    }
-    const existing = await reg.pushManager.getSubscription();
-    if (existing) {
-      if (oCache && oCache.id) {
-        await wpost('/api/public/push/subscribe', {
-          subscription: existing.toJSON(),
-          orderId: oCache.id,
-          email: oCache.email || ''
-        }).catch(() => {});
-        toast('Đã đồng bộ nhắc hạn cho đơn ' + oCache.id + '!');
-        return;
-      }
-      const turnOff = typeof confirm === 'function' && confirm('Thiết bị này đã bật thông báo nhắc hạn.\n\nBấm OK để tắt nhắc hạn, hoặc Hủy để giữ nguyên.');
-      if (turnOff) {
-        const ep = existing.endpoint;
-        await existing.unsubscribe().catch(() => {});
-        await wpost('/api/public/push/unsubscribe', { endpoint: ep }).catch(() => {});
-        pushSubscribedState = false;
-        try { localStorage.removeItem('vpn_push_subscribed'); } catch (e) {}
-        updatePwaVisibility();
-        toast('Đã tắt thông báo nhắc hạn trên thiết bị này.');
-      }
-      return;
-    }
-
-    const vapidKey = String(cfgCache?.vapidPublicKey || '').trim();
-    if (!vapidKey) {
-      toast('Hệ thống chưa cấu hình VAPID Push Key.', 'warn');
-      return;
-    }
-    const perm = await Notification.requestPermission();
-    if (perm !== 'granted') {
-      toast('Bạn đã từ chối quyền thông báo. Vui lòng cấp lại quyền trong cài đặt trình duyệt.', 'warn');
-      return;
-    }
-    const sub = await reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(vapidKey)
-    });
-    const res = await wpost('/api/public/push/subscribe', {
-      subscription: sub.toJSON(),
-      orderId: (oCache && oCache.id) || '',
-      email: (oCache && oCache.email) || ''
-    });
-    if (!res || res.ok === false) {
-      toast((res && res.error) || 'Không lưu được đăng ký thông báo.', 'err');
-      return;
-    }
-    pushSubscribedState = true;
-    try { localStorage.setItem('vpn_push_subscribed', '1'); } catch (e) {}
-    updatePwaVisibility();
-    toast('Đã bật thông báo nhắc hết hạn tự động trước 3 ngày!');
-  } catch (e) {
-    toast('Không thể bật thông báo: ' + (e && e.message ? e.message : 'Lỗi thiết bị'), 'err');
+  if (Notification.permission === 'denied') {
+    toast('Bạn đã từ chối quyền thông báo. Vui lòng cấp lại quyền trong cài đặt trình duyệt.', 'warn');
+    return;
   }
+  if (oCache && oCache.id) {
+    syncWebpushrAttributes(oCache.id, oCache.email || '');
+  }
+  if (Notification.permission === 'granted') {
+    updatePwaVisibility();
+    toast('Thiết bị này đã bật thông báo đẩy!');
+    return;
+  }
+  if (typeof window.webpushr === 'function') {
+    window.webpushr('showPrompt');
+    return;
+  }
+  toast('Đang tải dịch vụ thông báo, vui lòng thử lại sau giây lát.', 'warn');
 }
 
 function updatePwaVisibility() {
@@ -3877,35 +3797,36 @@ function updatePwaVisibility() {
   const portalBox = $('pwaPortalInstallBox');
   const pwaPortalBtn = $('pwaPortalBtn');
   const pushPortalBtn = $('pushPortalBtn');
-  const canShowPush = typeof window !== 'undefined' && (('PushManager' in window && 'Notification' in window) || isIosSafariNonStandalone());
+  const canShowPush = typeof window !== 'undefined' && ('Notification' in window || isIosSafariNonStandalone());
+  const pushGranted = typeof Notification !== 'undefined' && Notification.permission === 'granted';
 
   if (btnMob) btnMob.classList.toggle('hidden', installed || inPortal);
   if (btnDesk) btnDesk.classList.toggle('hidden', installed || inPortal);
 
   if (pushMob) {
     pushMob.classList.toggle('hidden', !canShowPush);
-    pushMob.innerHTML = pushSubscribedState
+    pushMob.innerHTML = pushGranted
       ? '<i class="fas fa-bell text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i>'
       : '<i class="fas fa-bell push-bell-anim" aria-hidden="true"></i>';
   }
   if (pushDesk) {
     pushDesk.classList.toggle('hidden', !canShowPush);
-    pushDesk.innerHTML = pushSubscribedState
+    pushDesk.innerHTML = pushGranted
       ? '<i class="fas fa-circle-check text-xs text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i><span>Đã bật nhắc hạn</span>'
       : '<i class="fas fa-bell text-xs push-bell-anim" aria-hidden="true"></i><span>Nhắc hạn</span>';
   }
   if (pwaPortalBtn) pwaPortalBtn.classList.toggle('hidden', installed);
   if (pushPortalBtn) {
     pushPortalBtn.classList.toggle('hidden', !canShowPush);
-    pushPortalBtn.className = pushSubscribedState
+    pushPortalBtn.className = pushGranted
       ? 'h-8 min-h-[32px] bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold px-2.5 sm:px-3 rounded-lg text-[11px] transition shadow-xs whitespace-nowrap inline-flex items-center justify-center gap-1'
       : 'h-8 min-h-[32px] bg-amber-500 hover:bg-amber-600 text-white font-extrabold px-2.5 sm:px-3 rounded-lg text-[11px] transition shadow-xs whitespace-nowrap inline-flex items-center justify-center gap-1';
-    pushPortalBtn.innerHTML = pushSubscribedState
+    pushPortalBtn.innerHTML = pushGranted
       ? '<i class="fas fa-check text-[10px]" aria-hidden="true"></i><span>Đã bật</span>'
       : '<i class="fas fa-bell text-[10px] push-bell-anim" aria-hidden="true"></i><span>Nhắc hạn</span>';
   }
   if (portalBox) {
-    const hideBox = !inPortal || (installed && (!canShowPush || pushSubscribedState));
+    const hideBox = !inPortal || (installed && (!canShowPush || pushGranted));
     portalBox.classList.toggle('hidden', hideBox);
   }
 }
@@ -5000,6 +4921,7 @@ async function confirmPaid() {
     return;
   }
   const o = res.data.order;
+  syncWebpushrAttributes(o.id, o.email || $('cusEmail')?.value?.trim() || '');
   const wasInActiveSuccessPortal = !isUpgradeMode && oCache && normSt(oCache.status) === 'success' && $('view-portal')?.classList.contains('active');
   showToast(t('order_recorded_toast', lang, { id: o.id }));
   $('checkoutSection').classList.add('hidden');
@@ -5135,6 +5057,7 @@ function ensureNotFoundView() {
 function updatePortalInfo(o) {
   ensurePortalStatusDom();
   oCache = o;
+  syncWebpushrAttributes(o?.id, o?.email);
   skew = (o.serverTime || Date.now()) - Date.now();
   if (typeof document !== 'undefined') document.documentElement.classList.remove('portal-boot-route');
   ['portalContentPending', 'portalContentManual', 'pendingActiveState', 'pendingTimeoutState', 'portalContentSuccess', 'portalContentFailed', 'portalContentLoadError', 'portalContentLoading'].forEach(id => {
@@ -5186,7 +5109,6 @@ function updatePortalInfo(o) {
   $('portalContentSuccess').classList.remove('hidden');
   updatePwaVisibility();
   fillDashboard(o);
-  syncPushOrderQuietly(o);
   const up = o.pendingUpgrade;
   const activePendingOrder = pendingChildOrder && normId(pendingChildOrder.id) !== normId(o.id) ? pendingChildOrder : null;
   if (activePendingOrder) {
@@ -6467,7 +6389,6 @@ async function bootCustomerApp() {
     setPortalLoadingVisible(true);
   }
 
-  registerCustomerSw();
   updatePwaVisibility();
   setupAppRoutes();
   const cfgPromise = loadConfig().then(() => {
