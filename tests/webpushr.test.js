@@ -1,5 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import workerDefault, {
+  DEFAULT_PUSH_CONFIG,
+  isPushEventEnabled,
+  renderPushTemplate,
   sendWebpushrNotification,
   runExpiryPushCron
 } from '../worker.js';
@@ -37,7 +40,7 @@ describe('Webpushr REST API Integration', () => {
       mockFetch
     );
 
-    expect(res).toEqual({ ok: true, status: 200 });
+    expect(res).toEqual({ ok: true, status: 200, data: null });
     expect(mockFetch).toHaveBeenCalledTimes(1);
     const [url, init] = mockFetch.mock.calls[0];
     expect(url).toBe('https://api.webpushr.com/v1/notification/send/attribute');
@@ -133,5 +136,97 @@ describe('Webpushr REST API Integration', () => {
     }), env, { waitUntil() {} });
     expect(await unsubRes.text()).toBe('API Online - /api/public/push/unsubscribe');
     expect(await KV.get('PUSH_SUBS')).toBeNull();
+  });
+
+  it('sendWebpushrNotification hỗ trợ mode=all và attribute tùy chỉnh (role=admin)', async () => {
+    const mockFetch = vi.fn(async () => ({ ok: true, status: 200, text: async () => '{"status":"success"}' }));
+    const env = { WEBPUSHR_KEY: 'k', WEBPUSHR_AUTH_TOKEN: 't' };
+
+    const rAll = await sendWebpushrNotification(env, { title: 'Sale', message: 'Giam 20%', target_url: '/#packages', mode: 'all' }, mockFetch);
+    expect(rAll.ok).toBe(true);
+    expect(mockFetch.mock.calls[0][0]).toBe('https://api.webpushr.com/v1/notification/send/all');
+    expect(JSON.parse(mockFetch.mock.calls[0][1].body)).toEqual({ title: 'Sale', message: 'Giam 20%', target_url: '/#packages' });
+
+    const rAdmin = await sendWebpushrNotification(env, { title: 'Don moi', message: 'DH1', target_url: '/admin', attribute: { role: 'admin' } }, mockFetch);
+    expect(rAdmin.ok).toBe(true);
+    expect(mockFetch.mock.calls[1][0]).toBe('https://api.webpushr.com/v1/notification/send/attribute');
+    expect(JSON.parse(mockFetch.mock.calls[1][1].body).attribute).toEqual({ role: 'admin' });
+  });
+
+  it('isPushEventEnabled và renderPushTemplate dùng đúng mặc định và override từ cms.pushConfig', () => {
+    expect(DEFAULT_PUSH_CONFIG.events.new).toBe(true);
+    expect(DEFAULT_PUSH_CONFIG.events.failed).toBe(false);
+    expect(isPushEventEnabled({}, 'new')).toBe(true);
+    expect(isPushEventEnabled({}, 'failed')).toBe(false);
+    expect(isPushEventEnabled({ pushConfig: { enabled: false } }, 'new')).toBe(false);
+    expect(isPushEventEnabled({ pushConfig: { enabled: true, events: { exp: false } } }, 'exp')).toBe(false);
+
+    const rendered = renderPushTemplate(
+      { pushConfig: { templates: { data_done: { title: 'Data {id}', message: 'Da dung {gb}GB goi {pkg}', target_url: '/portal/order/{id}' } } } },
+      'data_done',
+      { id: 'DH123456', gb: '88', pkg: 'VIP1' }
+    );
+    expect(rendered).toEqual({ title: 'Data DH123456', message: 'Da dung 88GB goi VIP1', target_url: '/portal/order/DH123456' });
+  });
+
+  it('runExpiryPushCron tôn trọng công tắc pushConfig.events.exp === false và template tùy chỉnh', async () => {
+    const KV = createMemoryKv();
+    const now = Date.UTC(2026, 11, 20, 12, 0, 0);
+    const env = { WEBPUSHR_KEY: 'k', WEBPUSHR_AUTH_TOKEN: 't' };
+    const mockFetch = vi.fn(async () => ({ ok: true, status: 200, text: async () => '{}' }));
+
+    const stDisabled = {
+      cms: { pushConfig: { enabled: true, events: { exp: false } } },
+      orders: [{ id: 'DHSOON000001', status: 'success', pkg: 'VIP1', expDate: '22/12/2026' }]
+    };
+    expect(await runExpiryPushCron(stDisabled, env, KV, now, null, mockFetch)).toEqual({ sent: 0, disabled: true });
+    expect(mockFetch).not.toHaveBeenCalled();
+
+    const stCustom = {
+      cms: { pushConfig: { enabled: true, events: { exp: true }, templates: { exp: { title: 'Nhac {id} ({daysLeft}d)', message: 'Het han {expDate}', target_url: '/portal/order/{id}' } } } },
+      orders: [{ id: 'DHSOON000001', status: 'success', pkg: 'VIP1', expDate: '22/12/2026' }]
+    };
+    expect(await runExpiryPushCron(stCustom, env, KV, now, null, mockFetch)).toEqual({ sent: 1 });
+    const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
+    expect(sentBody.title).toBe('Nhac DHSOON000001 (2d)');
+    expect(sentBody.message).toBe('Het han 22/12/2026');
+  });
+
+  it('GET /api/admin/push/status và POST /api/admin/push/send yêu cầu auth Admin và gửi đúng Webpushr', async () => {
+    const KV = createMemoryKv({
+      ALL_CMS: JSON.stringify({ settings: {}, pushConfig: { enabled: true, events: { data_done: true }, templates: {} } })
+    });
+    const env = { VPN_KV: KV, ADMIN_PASSWORD: 'testpass_push', WEBPUSHR_KEY: 'wk', WEBPUSHR_AUTH_TOKEN: 'wt' };
+
+    const unauth = await workerDefault.fetch(new Request('https://test.local/api/admin/push/status'), env, { waitUntil() {} });
+    expect(unauth.status).toBe(401);
+
+    const loginRes = await workerDefault.fetch(new Request('https://test.local/api/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: 'testpass_push' })
+    }), env, { waitUntil() {} });
+    expect(loginRes.status).toBe(200);
+    const { token } = await loginRes.json();
+    const authHeaders = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+    const stRes = await workerDefault.fetch(new Request('https://test.local/api/admin/push/status', { headers: authHeaders }), env, { waitUntil() {} });
+    expect(stRes.status).toBe(200);
+    expect(await stRes.json()).toEqual({ ok: true, configured: true, hasKey: true, hasToken: true });
+
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async () => ({ ok: true, status: 200, text: async () => '{"status":"success"}' }));
+    try {
+      const evRes = await workerDefault.fetch(new Request('https://test.local/api/admin/push/send', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({ eventKey: 'data_done', orderId: 'DH99990001', vars: { gb: '45', pkg: 'VIP1' } })
+      }), env, { waitUntil() {} });
+      expect(evRes.status).toBe(200);
+      const evJson = await evRes.json();
+      expect(evJson.ok).toBe(true);
+      expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body).attribute).toEqual({ order_id: 'DH99990001' });
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 });

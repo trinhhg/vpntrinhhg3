@@ -472,8 +472,8 @@
           </div>
           <div class="lg:hidden bg-slate-200/80 p-1 rounded-xl inline-flex gap-1" id="mailMobileModeSwitch"><button type="button" onclick="mcSetMobilePane('edit')" id="btnMailMobEdit" class="settings-sub-tab active !px-3 text-xs font-bold"><i class="fas fa-pen mr-1" aria-hidden="true"></i>Soạn</button> <button type="button" onclick="mcSetMobilePane('preview')" id="btnMailMobPreview" class="settings-sub-tab !px-3 text-xs font-bold"><i class="fas fa-eye mr-1" aria-hidden="true"></i>Xem</button></div>
         </div>
-        <div class="bg-slate-200/80 p-1 rounded-xl grid grid-cols-2 gap-1 w-full sm:w-80"><button id="mcTab-sys" onclick="mcSwitchTab('sys')" class="settings-sub-tab whitespace-nowrap text-center active">Mẫu hệ thống</button><button id="mcTab-free" onclick="mcSwitchTab('free')" class="settings-sub-tab whitespace-nowrap text-center">Mẫu tự do</button></div>
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        <div class="bg-slate-200/80 p-1 rounded-xl grid grid-cols-3 gap-1 w-full sm:w-[440px]"><button type="button" id="mcTab-sys" onclick="mcSwitchTab('sys')" class="settings-sub-tab whitespace-nowrap text-center active">Mẫu hệ thống</button><button type="button" id="mcTab-free" onclick="mcSwitchTab('free')" class="settings-sub-tab whitespace-nowrap text-center">Mẫu tự do</button><button type="button" id="mcTab-push" onclick="mcSwitchTab('push')" class="settings-sub-tab whitespace-nowrap text-center"><i class="fas fa-bell mr-1 text-[11px]"></i>Thông báo đẩy</button></div>
+        <div id="mailComposerGrid" class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
           <div id="mailEditCol" class="bg-white border border-slate-200 rounded-2xl shadow-sm p-3.5 sm:p-4 space-y-3 min-w-0">
             <div class="bg-slate-50/80 border border-slate-200 rounded-xl p-2.5 space-y-2">
               <select id="mcPreset" onchange="mcLoadPreset()" aria-label="Chọn mẫu email" class="w-full p-2 border border-slate-200 rounded-lg text-xs bg-white font-bold text-slate-800 outline-none focus:border-indigo-500"></select>
@@ -566,6 +566,118 @@
               <div id="mcBar" class="h-full bg-indigo-500 transition-all" style="width:0%"></div>
             </div>
             <div id="mcProgTxt" class="text-[11px] text-slate-500 mt-1"></div>
+          </div>
+        </div>
+        <!-- 3. SUB-TAB: WEBPUSHR PUSH STUDIO -->
+        <div id="mailPushStudioPane" class="hidden space-y-4">
+          <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2 min-w-0">
+              <span id="pushApiStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200"><i class="fas fa-circle-notch fa-spin text-[10px]"></i><span>Đang kiểm tra Webpushr...</span></span>
+              <span id="pushAdminDeviceStatus" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200"><i class="fas fa-desktop text-[10px]"></i><span>Máy Admin: chưa bật</span></span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <button type="button" onclick="registerAdminPushDevice()" class="bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-110 text-white font-bold px-3 py-2 rounded-xl text-xs shadow-sm inline-flex items-center gap-1.5 whitespace-nowrap transition active:scale-95"><i class="fas fa-bell"></i><span>Bật Push Admin trên máy này</span></button>
+              <label class="inline-flex items-center gap-2 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl cursor-pointer">
+                <span class="text-xs font-bold text-slate-700">Gửi tự động</span>
+                <div class="toggle-wrap"><input type="checkbox" id="pushMasterEnabled" onchange="pushToggleMaster(this.checked)" checked><span class="toggle-slider"></span></div>
+              </label>
+              <button type="button" onclick="savePushStudioConfig()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl text-xs shadow-sm inline-flex items-center gap-1.5 whitespace-nowrap transition active:scale-95"><i class="fas fa-save"></i><span>Lưu cấu hình Push</span></button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <!-- Left: Template Editor & 11-Event Matrix -->
+            <div class="lg:col-span-7 bg-white border border-slate-200 rounded-2xl shadow-sm p-3.5 sm:p-4 space-y-3 min-w-0">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="font-bold text-sm text-slate-800"><i class="fas fa-sliders text-indigo-600 mr-1.5"></i>Mẫu thông báo đẩy tự động</div>
+                <button type="button" onclick="pushResetTpl()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-[11px] font-bold transition"><i class="fas fa-rotate-left mr-1"></i>Về mặc định</button>
+              </div>
+              <div class="flex flex-col sm:flex-row gap-2">
+                <select id="pushTplSelect" onchange="pushSelectTpl(this.value)" aria-label="Chọn sự kiện thông báo đẩy" class="flex-1 p-2 border border-slate-200 rounded-xl text-xs font-bold bg-slate-50 text-slate-800 outline-none focus:border-indigo-500">
+                  <optgroup label="Khách hàng (Attribute: order_id)">
+                    <option value="new">Kích hoạt đơn mới</option>
+                    <option value="renew">Gia hạn thành công</option>
+                    <option value="upgrade">Nâng gói thành công</option>
+                    <option value="exp">Nhắc sắp hết hạn (D-1..D-3)</option>
+                    <option value="data_done">Trả kết quả kiểm tra dung lượng</option>
+                    <option value="failed">Đơn thất bại / chưa xác nhận</option>
+                  </optgroup>
+                  <optgroup label="Thông báo cho Admin (Attribute: role=admin)">
+                    <option value="admin_new">Admin · Có đơn mới</option>
+                    <option value="admin_renew">Admin · Có yêu cầu gia hạn</option>
+                    <option value="admin_upgrade">Admin · Có yêu cầu nâng gói</option>
+                    <option value="admin_data">Admin · Có yêu cầu tra cứu data</option>
+                    <option value="admin_paid">Admin · Đơn đã tự khớp &amp; cấp link</option>
+                  </optgroup>
+                </select>
+                <label class="inline-flex items-center gap-2 bg-indigo-50/70 border border-indigo-200 px-3 py-1.5 rounded-xl cursor-pointer shrink-0">
+                  <span class="text-xs font-bold text-indigo-900">Bật sự kiện</span>
+                  <div class="toggle-wrap"><input type="checkbox" id="pushEventEnabled" onchange="pushToggleEvent(this.checked)" checked><span class="toggle-slider"></span></div>
+                </label>
+              </div>
+              <div class="space-y-2.5 text-xs">
+                <div>
+                  <label class="block text-[10px] font-bold text-slate-500 mb-1">Tiêu đề (Title)</label>
+                  <input id="pushTplTitle" type="text" oninput="pushSetField('title', this.value)" class="w-full p-2 border border-slate-200 rounded-xl font-bold text-slate-800 bg-white outline-none focus:border-indigo-500" placeholder="VPN Trinh Hg · ...">
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold text-slate-500 mb-1">Nội dung thông báo (Message)</label>
+                  <textarea id="pushTplMessage" rows="3" oninput="pushSetField('message', this.value)" class="w-full p-2 border border-slate-200 rounded-xl text-slate-800 bg-white outline-none focus:border-indigo-500 leading-relaxed" placeholder="Nội dung ngắn gọn..."></textarea>
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold text-slate-500 mb-1">Đường dẫn đích khi bấm vào (Target URL)</label>
+                  <input id="pushTplUrl" type="text" oninput="pushSetField('target_url', this.value)" class="w-full p-2 border border-slate-200 rounded-xl font-mono text-indigo-700 bg-white outline-none focus:border-indigo-500" placeholder="/portal/order/{id}">
+                </div>
+              </div>
+              <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                <div class="text-[10px] font-bold text-slate-500 mb-1.5">Chạm biến để chèn vào ô đang gõ</div>
+                <div id="pushVarChips" class="flex flex-wrap gap-1.5"></div>
+              </div>
+              <div class="pt-2 border-t border-slate-100 space-y-1.5">
+                <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Tổng quan 11 sự kiện tự động</div>
+                <div id="pushEventsSummary" class="flex flex-wrap gap-1.5"></div>
+              </div>
+            </div>
+
+            <!-- Right: Live Preview + Quick Test / Broadcast Sender -->
+            <div class="lg:col-span-5 space-y-4 min-w-0">
+              <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-3.5 sm:p-4 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="font-bold text-sm text-slate-800"><i class="fas fa-eye text-indigo-600 mr-1.5"></i>Xem trước trực tiếp</div>
+                  <div class="inline-flex items-center rounded-lg bg-slate-100 border border-slate-200 p-0.5 text-[11px] font-bold">
+                    <button type="button" id="btnPushPvDesk" onclick="pushSetPreviewMode('desktop')" class="px-2 py-1 rounded-md bg-white text-indigo-700 shadow-xs transition">Desktop</button>
+                    <button type="button" id="btnPushPvMob" onclick="pushSetPreviewMode('mobile')" class="px-2 py-1 rounded-md text-slate-500 transition">Mobile</button>
+                  </div>
+                </div>
+                <div id="pushPreviewCard" class="bg-slate-100 border border-slate-200 rounded-2xl p-3 flex justify-center"></div>
+              </div>
+
+              <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-3.5 sm:p-4 space-y-3">
+                <div class="font-bold text-sm text-slate-800"><i class="fas fa-paper-plane text-indigo-600 mr-1.5"></i>Gửi thử &amp; Gửi nhanh (Webpushr)</div>
+                <div class="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl text-[11px] font-bold">
+                  <button type="button" id="btnPushModeOrder" onclick="pushSelectSendMode('order')" class="py-1.5 rounded-lg bg-white text-indigo-700 shadow-xs transition">Theo Mã ĐH</button>
+                  <button type="button" id="btnPushModeAdmin" onclick="pushSelectSendMode('admin')" class="py-1.5 rounded-lg text-slate-500 transition">Máy Admin</button>
+                  <button type="button" id="btnPushModeAll" onclick="pushSelectSendMode('all')" class="py-1.5 rounded-lg text-slate-500 transition">Toàn bộ</button>
+                </div>
+                <div id="pushTestOrderWrap" class="flex gap-1.5">
+                  <input id="pushTestOrderId" type="text" class="flex-1 min-w-0 p-2 border border-slate-200 rounded-xl text-xs font-mono uppercase bg-slate-50 focus:bg-white outline-none focus:border-indigo-500" placeholder="VD: DHXXXXXXXXXX">
+                  <button type="button" onclick="pushFillLatestOrderId()" class="px-2.5 py-2 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold whitespace-nowrap shrink-0">Đơn mới nhất</button>
+                </div>
+                <div class="flex flex-wrap gap-1.5 text-[10px] font-bold">
+                  <button type="button" onclick="pushApplyQuickPreset('test')" class="px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100">Test kết nối</button>
+                  <button type="button" onclick="pushApplyQuickPreset('sale')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100">Flash Sale</button>
+                  <button type="button" onclick="pushApplyQuickPreset('maint')" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100">Bảo trì</button>
+                  <button type="button" onclick="pushApplyQuickPreset('renew')" class="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100">Nhắc gia hạn</button>
+                </div>
+                <div class="space-y-2 text-xs">
+                  <input id="pushTestTitle" type="text" class="w-full p-2 border border-slate-200 rounded-xl font-bold bg-white outline-none focus:border-indigo-500" placeholder="Tiêu đề thông báo gửi nhanh...">
+                  <textarea id="pushTestMessage" rows="2" class="w-full p-2 border border-slate-200 rounded-xl bg-white outline-none focus:border-indigo-500" placeholder="Nội dung thông báo..."></textarea>
+                  <input id="pushTestUrl" type="text" class="w-full p-2 border border-slate-200 rounded-xl font-mono text-indigo-700 bg-white outline-none focus:border-indigo-500" placeholder="/ hoặc /portal/order/DH...">
+                </div>
+                <button type="button" id="btnSendPushQuick" onclick="sendPushQuickTest()" class="w-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-110 text-white font-bold py-2.5 px-4 rounded-xl text-xs shadow-sm inline-flex items-center justify-center gap-1.5 transition active:scale-95"><i class="fas fa-paper-plane"></i><span>Gửi thông báo ngay</span></button>
+                <div id="pushTestResultBox" class="hidden rounded-xl p-2.5 text-[11px] font-mono break-words border"></div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -1908,5 +2020,6 @@
     <nav id="adminBottomNav" aria-label="Điều hướng chính quản trị" class="md:hidden fixed bottom-0 left-0 right-0 z-40 transition-all duration-300">
       <div class="h-[60px] grid grid-cols-5 items-center px-1.5 text-center gap-0.5"><!-- Slot 1: Đơn hàng --> <button type="button" id="bnav-t-ord" onclick="go('t-ord')" class="ios-bnav-btn flex flex-col items-center justify-center text-indigo-600 transition-all py-1 min-h-[46px] rounded-2xl"> <i class="fas fa-box text-[17px]" aria-hidden="true"></i> <span class="text-[10px] font-bold mt-0.5 whitespace-nowrap">Đơn hàng</span> </button> <!-- Slot 2: Link Sub --> <button type="button" id="bnav-t-lnk" onclick="go('t-lnk')" class="ios-bnav-btn flex flex-col items-center justify-center text-slate-400 transition-all py-1 min-h-[46px] rounded-2xl"> <i class="fas fa-link text-[17px]" aria-hidden="true"></i> <span class="text-[10px] font-bold mt-0.5 whitespace-nowrap">Link Sub</span> </button> <!-- Slot 3: Kiểm tra --> <button type="button" id="bnav-t-check" onclick="go('t-check')" class="ios-bnav-btn flex flex-col items-center justify-center text-slate-400 transition-all py-1 min-h-[46px] rounded-2xl relative"> <i class="fas fa-clipboard-check text-[17px]" aria-hidden="true"></i> <span class="text-[10px] font-bold mt-0.5 whitespace-nowrap">Kiểm tra</span> <span id="checkBadgeMobile" class="hidden absolute top-1 right-2.5 bg-purple-600 text-white text-[9px] min-w-[14px] h-3.5 px-1 rounded-full flex items-center justify-center font-black">0</span> </button> <!-- Slot 4: Đối soát --> <button type="button" id="bnav-t-trans" onclick="go('t-trans')" class="ios-bnav-btn flex flex-col items-center justify-center text-slate-400 transition-all py-1 min-h-[46px] rounded-2xl relative"> <i class="fas fa-file-invoice-dollar text-[17px]" aria-hidden="true"></i> <span class="text-[10px] font-bold mt-0.5 whitespace-nowrap">Đối soát</span> <span id="transBadgeMobile" class="hidden absolute top-1 right-2.5 bg-red-500 text-white text-[9px] min-w-[14px] h-3.5 px-1 rounded-full flex items-center justify-center font-black">!</span> </button> <!-- Slot 5: Thêm --> <button type="button" id="bnav-t-more" onclick="go('t-more')" class="ios-bnav-btn flex flex-col items-center justify-center text-slate-400 transition-all py-1 min-h-[46px] rounded-2xl relative"> <i class="fas fa-border-all text-[17px]" aria-hidden="true"></i> <span class="text-[10px] font-bold mt-0.5 whitespace-nowrap">Thêm</span> <span id="moreBadgeMobile" class="hidden absolute top-1 right-2.5 bg-amber-500 text-white text-[9px] min-w-[14px] h-3.5 px-1 rounded-full flex items-center justify-center font-black">!</span> </button></div>
     </nav>
+    <!-- start webpushr code --> <script>(function(w,d, s, id) {if(typeof(w.webpushr)!=='undefined') return;w.webpushr=w.webpushr||function(){(w.webpushr.q=w.webpushr.q||[]).push(arguments)};var js, fjs = d.getElementsByTagName(s)[0];js = d.createElement(s); js.id = id;js.async=1;js.src = "https://cdn.webpushr.com/app.min.js";fjs.parentNode.appendChild(js);}(window,document, 'script', 'webpushr-jssdk'));webpushr('setup',{'key':'BIskLuT2yzv8XZKR-zsmrGfCZHf1cQUBNLciv0BVk2l0QvG18Atgp_Bt6Qwv1JueDaWlRhm2WP7GtJ7rOKpVaR8' });</script><!-- end webpushr code -->
   </body>
 </html>

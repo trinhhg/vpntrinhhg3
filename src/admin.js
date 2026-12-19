@@ -2352,18 +2352,35 @@ function renderDataRequests() {
 }
 
 async function sendDataReport(i) {
-  if (!isMailMaster()) return toast("Đang ở chế độ SLAVE Email", "err");
   const r = dataReqDb[i], gb = $("gb-input-" + i).value.trim();
   if (!gb) return toast("Nhập số GB!", "err");
-  sendMailClient(r.email, subjVars(getTpl("data").subject, dataVars(r, gb)), mailData(r, gb));
+  let mailSent = false;
+  if (isMailMaster()) {
+    sendMailClient(r.email, subjVars(getTpl("data").subject, dataVars(r, gb)), mailData(r, gb));
+    mailSent = true;
+  }
+  let pushSent = false;
+  try {
+    const pRes = await aj("/api/admin/push/send", {
+      method: "POST",
+      soft: true,
+      body: {
+        eventKey: "data_done",
+        orderId: r.orderId,
+        vars: { id: r.orderId, gb, pkg: r.pkgName || "VPN", email: r.email || "" }
+      }
+    });
+    pushSent = !!(pRes && pRes.ok);
+  } catch (e) {}
   r.status = "success";
   r.seen = true;
   r.lastGb = gb;
   renderDataRequests();
   await aj("/api/data_requests", { method: "POST", body: dataReqDb });
   lastSig.d = JSON.stringify(dataReqDb);
-  logEvent("ok", "Gửi mail", "Báo cáo dung lượng → " + r.email, r.orderId);
-  toast(`Đã báo cáo ${gb} GB cho khách`);
+  const chanTxt = mailSent && pushSent ? "Mail + Push" : (pushSent ? "Push" : (mailSent ? "Mail" : "Đã ghi nhận"));
+  logEvent("ok", "Báo cáo data", `${gb} GB (${chanTxt}) → ${r.email}`, r.orderId);
+  toast(`Đã báo cáo ${gb} GB cho khách (${chanTxt})`);
 }
 
 async function toggleDataRequestSeen(i) {
@@ -7098,7 +7115,10 @@ const {
   mcSetField, mcSelectBlock, mcRequestStop, mcToggleAllRecs, mcToggleRec, mcNewTemplate,
   mcLoadPreset, mcSwitchTab, renderMailComposer, mcInsertVar, mcRenderEditor, mcToHtml, mcPreview,
   mcSet, mcAdd, mcMove, mcDel, mcPickColor, mcColorInput, mcGrad, mcSaveTemplate, mcExtraAction,
-  mcScan, mcRenderRecs, mcSend
+  mcScan, mcRenderRecs, mcSend,
+  loadPushStudioStatus, renderPushStudio, pushSelectTpl, pushSetField, pushToggleEvent, pushToggleMaster,
+  pushInsertVar, pushResetTpl, pushSetPreviewMode, savePushStudioConfig, pushSelectSendMode,
+  pushApplyQuickPreset, pushFillLatestOrderId, sendPushQuickTest, registerAdminPushDevice
 } = mailMod;
 
 const reconcileMod = createReconcileModule({
@@ -7181,6 +7201,9 @@ const addFooterColumn = ftAddCol;
 
 Object.assign(window, {
   mcSelectBlock, mcSetField, mcRequestStop, mcToggleAllRecs, mcToggleRec,
+  loadPushStudioStatus, renderPushStudio, pushSelectTpl, pushSetField, pushToggleEvent, pushToggleMaster,
+  pushInsertVar, pushResetTpl, pushSetPreviewMode, savePushStudioConfig, pushSelectSendMode,
+  pushApplyQuickPreset, pushFillLatestOrderId, sendPushQuickTest, registerAdminPushDevice,
   cmsUpdateTabField, cmsDelTabById, artDelInTab,
   selectTopNoticeType, setTopNoticePreviewTheme, setTopNoticePreviewDevice,
   selectTopNoticeStyle, selectTopNoticePlacement, selectTopNoticeAccent, applyTopNoticePreset,

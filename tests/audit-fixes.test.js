@@ -179,9 +179,11 @@ describe('Audit & Redesign Fixes Verification', () => {
     mod.dismissTopNoticeBar();
   });
 
-  it('Editorial Top Notice Bar, Puck 3-Pane Footer Builder trong admin.html và Webpushr UI hooks', () => {
+  it('Editorial Top Notice Bar, Puck 3-Pane Footer Builder, Webpushr Studio và nút Thông báo heartbeat', () => {
     const indexHtml = readSrc('index.html');
     const adminHtml = readSrc('admin.html');
+    const customerCss = readSrc('src/customer.css');
+    const customerJs = readSrc('src/customer.js');
     const webpushrSw = readSrc('public/webpushr-sw.js');
 
     expect(indexHtml).toContain('sm:justify-center');
@@ -189,8 +191,15 @@ describe('Audit & Redesign Fixes Verification', () => {
     expect(indexHtml).toContain('id="pushHeaderBtnDesktop"');
     expect(indexHtml).toContain('id="pushPortalBtn"');
     expect(indexHtml).toContain('id="pwaPushIosTip"');
+    expect(indexHtml).toContain('<span>Thông báo</span>');
+    expect(indexHtml).toContain('btn-push-heartbeat');
     expect(indexHtml).toContain('https://cdn.webpushr.com/app.min.js');
     expect(indexHtml).toContain("webpushr('setup'");
+
+    expect(customerCss).toContain('.btn-push-heartbeat');
+    expect(customerCss).toContain('@keyframes pushHeartbeatPulse');
+    expect(customerJs).toContain("localStorage.removeItem('_webpushrPromptAction')");
+    expect(customerJs).toContain('window._webpushrRequestPermission');
 
     expect(adminHtml).toContain('id="ftWpLeftPane"');
     expect(adminHtml).toContain('id="ftWpCenterPane"');
@@ -198,6 +207,9 @@ describe('Audit & Redesign Fixes Verification', () => {
     expect(adminHtml).toContain('id="ftWpInspector"');
     expect(adminHtml).toContain('id="btnFtPvTablet"');
     expect(adminHtml).toContain('id="topNoticePlacementPills"');
+    expect(adminHtml).toContain('id="mcTab-push"');
+    expect(adminHtml).toContain('id="mailPushStudioPane"');
+    expect(adminHtml).toContain('https://cdn.webpushr.com/app.min.js');
 
     expect(webpushrSw).toContain('sw-server.min.js');
   });

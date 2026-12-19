@@ -3743,6 +3743,7 @@ export default {
             if (shouldNotifyAdmin(st.cms, isRenew ? "renew" : "new")) {
               await sendMail(env.ADMIN_EMAIL || "lucastanora@gmail.com", isRenew ? `[GIA HẠN] ${o.id} - ${o.email}` : `[ĐƠN MỚI] ${o.id} - ${o.email}`, buildAdminMail(isRenew ? "renew" : "new", o), env, st.cms, KV);
             }
+            pushAdminEvent(ctx, env, st.cms, isRenew ? "admin_renew" : "admin_new", o, getMe(url, env, st.cms));
           } catch (e) {
             const lErr = mkLog();
             lErr("error", "order", "Lỗi gửi thông báo đơn mới", String(e && e.message || e), o.id);
@@ -3828,6 +3829,7 @@ export default {
             if (shouldNotifyAdmin(st.cms, "upgrade")) {
               await sendMail(env.ADMIN_EMAIL || "lucastanora@gmail.com", `[NÂNG GÓI] ${o.id} - ${o.email}`, buildAdminMail("upgrade", o, { cur, tg, qty }), env, st.cms, KV);
             }
+            pushAdminEvent(ctx, env, st.cms, "admin_upgrade", o, getMe(url, env, st.cms), { pkg: tg.n, total: String(o.pendingUpgrade.amount) });
           } catch (e) {
             const lErr = mkLog();
             lErr("error", "upgrade", "Lỗi gửi thông báo nâng gói", String(e && e.message || e), o.id);
@@ -3864,6 +3866,7 @@ export default {
             }
           })());
         }
+        pushAdminEvent(ctx, env, st.cms, "admin_data", o, getMe(url, env, st.cms));
         return J({ ok: true });
       }
 
@@ -4248,13 +4251,15 @@ export default {
             if (!manualOnlyWeb && (r === "new" || r === "renew")) {
               results.fulfilled.push(oid);
               mailFor(ctx, env, st, o, mailKind, me);
-              pushOrderActivated(ctx, env, o, mailKind, me);
+              pushOrderEvent(ctx, env, st.cms, o, mailKind, me);
+              pushAdminEvent(ctx, env, st.cms, "admin_paid", o, me);
               ctx.waitUntil(sendTelegramOrderActivationNotify(env, KV, st.cms, o, r, log));
             } else {
               results.already_fulfilled.push(oid);
               if (kind === "upgrade") {
                 mailFor(ctx, env, st, o, "upgrade", me);
-                pushOrderActivated(ctx, env, o, "upgrade", me);
+                pushOrderEvent(ctx, env, st.cms, o, "upgrade", me);
+                pushAdminEvent(ctx, env, st.cms, "admin_paid", o, me);
               }
             }
           }
@@ -4745,6 +4750,65 @@ export default {
           const st = await st0();
           ctx.waitUntil(sendMail(b.to, b.subject, b.html, env, st.cms, KV));
           return OK();
+        }
+
+        // Endpoint trạng thái Webpushr Secrets trên Cloudflare Worker
+        if (p === "/api/admin/push/status" && m === "GET") {
+          const hasKey = !!String(env?.WEBPUSHR_KEY || "").trim();
+          const hasToken = !!String(env?.WEBPUSHR_AUTH_TOKEN || "").trim();
+          return J({ ok: true, configured: hasKey && hasToken, hasKey, hasToken });
+        }
+
+        // Endpoint gửi thông báo đẩy qua Webpushr REST API (theo mẫu sự kiện hoặc gửi thử/broadcast từ Studio)
+        if (p === "/api/admin/push/send" && m === "POST") {
+          const b = await body();
+          const cms = safeJson(await KV.get("ALL_CMS"), {});
+          const me = getMe(url, env, cms);
+          const baseUrl = me?.PD ? String(me.PD).trim().replace(/\/+$/, "") : "";
+          const eventKey = String(b?.eventKey || "").trim();
+
+          if (eventKey) {
+            if (!b?.force && !isPushEventEnabled(cms, eventKey)) {
+              return J({ ok: false, disabled: true, eventKey });
+            }
+            const oid = normId(b?.orderId || b?.vars?.id || "");
+            const vars = { ...(b?.vars || {}), ...(oid ? { id: oid } : {}) };
+            const tpl = renderPushTemplate(cms, eventKey, vars);
+            const targetUrl = String(b?.target_url || tpl.target_url || (oid ? `${baseUrl}/portal/order/${oid}` : `${baseUrl}/`));
+            const fullUrl = /^https?:\/\//i.test(targetUrl) ? targetUrl : `${baseUrl}${targetUrl.startsWith("/") ? "" : "/"}${targetUrl}`;
+            const isAdminEv = eventKey.startsWith("admin_");
+            const res = await sendWebpushrNotification(env, {
+              title: tpl.title,
+              message: tpl.message,
+              target_url: isAdminEv ? `${baseUrl}/admin` : fullUrl,
+              attribute: isAdminEv ? { role: "admin" } : { order_id: oid }
+            });
+            log(res.ok ? "ok" : (res.skipped ? "info" : "warn"), "push", `Push sự kiện ${eventKey}`, isAdminEv ? "Admin" : (oid || "N/A"), oid || undefined);
+            await flushLog(KV, log);
+            return J(res, res.ok || res.skipped ? 200 : 502);
+          }
+
+          const sendMode = String(b?.mode || "order").trim().toLowerCase();
+          const title = String(b?.title || "").trim();
+          const message = String(b?.message || "").trim();
+          if (!title || !message) {
+            return J({ ok: false, error: "Vui lòng nhập đầy đủ Tiêu đề và Nội dung thông báo." }, 400);
+          }
+          const rawUrl = String(b?.target_url || (sendMode === "admin" ? "/admin" : "/")).trim() || "/";
+          const target_url = /^https?:\/\//i.test(rawUrl) ? rawUrl : `${baseUrl}${rawUrl.startsWith("/") ? "" : "/"}${rawUrl}`;
+          let res;
+          if (sendMode === "all") {
+            res = await sendWebpushrNotification(env, { title, message, target_url, mode: "all" });
+          } else if (sendMode === "admin") {
+            res = await sendWebpushrNotification(env, { title, message, target_url, attribute: { role: "admin" } });
+          } else {
+            const oid = normId(b?.orderId || "");
+            if (!oid) return J({ ok: false, error: "Vui lòng nhập Mã đơn (DH...) để gửi đích danh." }, 400);
+            res = await sendWebpushrNotification(env, { title, message, target_url, attribute: { order_id: oid } });
+          }
+          log(res.ok ? "ok" : (res.skipped ? "info" : "warn"), "push", `Gửi Push thủ công (${sendMode})`, `${title}${b?.orderId ? " → " + normId(b.orderId) : ""}`, b?.orderId ? normId(b.orderId) : undefined);
+          await flushLog(KV, log);
+          return J(res, res.ok || res.skipped ? 200 : 502);
         }
 
         // Endpoint Test kết nối Telegram Bot
@@ -5289,7 +5353,9 @@ export default {
           await flushLog(KV, log);
           if (stNorm === "success" && b.sendMail === true) {
             mailFor(ctx, env, st, o, "new", me);
-            pushOrderActivated(ctx, env, o, "new", me);
+            pushOrderEvent(ctx, env, st.cms, o, "new", me);
+          } else if (stNorm === "failed" && b.sendMail === true) {
+            pushOrderEvent(ctx, env, st.cms, o, "failed", me);
           }
           if (renamedFrom) {
             if (stNorm === "pending" && isBankMethod(o.method)) ctx.waitUntil(d1Register(env, url, o, o.orderType || "new"));
@@ -9083,59 +9149,225 @@ function proxyToSingbox(p, sbPinMode = "none") {
 }
 
 // ====================================================================
-// Webpushr REST API Notifications
+// Webpushr REST API Notifications & Studio Config
 // ====================================================================
-async function sendWebpushrNotification(env, { title, message, target_url, order_id } = {}, fetchFn = fetch) {
+const DEFAULT_PUSH_CONFIG = {
+  enabled: true,
+  events: {
+    new: true,
+    renew: true,
+    upgrade: true,
+    exp: true,
+    data_done: true,
+    failed: false,
+    admin_new: true,
+    admin_renew: true,
+    admin_upgrade: true,
+    admin_data: true,
+    admin_paid: true
+  },
+  templates: {
+    new: {
+      title: "VPN Trinh Hg · Đơn {id} đã kích hoạt",
+      message: "Gói {pkg} đã sẵn sàng sử dụng (HSD: {expDate}). Bấm để mở Portal lấy link.",
+      target_url: "/portal/order/{id}"
+    },
+    renew: {
+      title: "VPN Trinh Hg · Gia hạn {id} thành công",
+      message: "Đơn {id} ({pkg}) đã được gia hạn đến {expDate}. Bấm để xem chi tiết.",
+      target_url: "/portal/order/{id}"
+    },
+    upgrade: {
+      title: "VPN Trinh Hg · Nâng gói {id} thành công",
+      message: "Đơn {id} đã nâng cấp lên {pkg} (HSD: {expDate}). Bấm để xem link mới.",
+      target_url: "/portal/order/{id}"
+    },
+    exp: {
+      title: "VPN Trinh Hg · Sắp hết hạn ({daysLeft} ngày)",
+      message: "Đơn {id} ({pkg}) sẽ hết hạn ngày {expDate}. Bấm để gia hạn giữ nguyên link.",
+      target_url: "/portal/order/{id}"
+    },
+    data_done: {
+      title: "VPN Trinh Hg · Kết quả dung lượng đơn {id}",
+      message: "Đơn {id} ({pkg}) đã dùng khoảng {gb} GB. Bấm để xem chi tiết trong Portal.",
+      target_url: "/portal/order/{id}"
+    },
+    failed: {
+      title: "VPN Trinh Hg · Đơn {id} chưa thể kích hoạt",
+      message: "Đơn {id} chưa hoàn tất xác nhận thanh toán. Bấm để kiểm tra hoặc liên hệ hỗ trợ.",
+      target_url: "/portal/order/{id}"
+    },
+    admin_new: {
+      title: "[ĐƠN MỚI] {id} · {pkg}",
+      message: "Khách {email} vừa đặt {pkg} ({total}) qua {method}.",
+      target_url: "/admin"
+    },
+    admin_renew: {
+      title: "[GIA HẠN] {id} · {pkg}",
+      message: "Khách {email} vừa tạo yêu cầu gia hạn {pkg} ({total}).",
+      target_url: "/admin"
+    },
+    admin_upgrade: {
+      title: "[NÂNG GÓI] {id} → {pkg}",
+      message: "Khách {email} vừa yêu cầu nâng gói ({total}).",
+      target_url: "/admin"
+    },
+    admin_data: {
+      title: "[TRA CỨU DATA] Đơn {id}",
+      message: "Khách {email} yêu cầu kiểm tra dung lượng gói {pkg}.",
+      target_url: "/admin"
+    },
+    admin_paid: {
+      title: "[ĐÃ THANH TOÁN] {id}",
+      message: "Đơn {id} ({pkg}) của {email} đã tự động khớp & cấp link.",
+      target_url: "/admin"
+    }
+  }
+};
+
+function isPushEventEnabled(cms, key) {
+  const cfg = cms && cms.pushConfig && typeof cms.pushConfig === "object" ? cms.pushConfig : {};
+  if (cfg.enabled === false) return false;
+  if (cfg.events && typeof cfg.events === "object" && Object.prototype.hasOwnProperty.call(cfg.events, key)) {
+    return !!cfg.events[key];
+  }
+  return Object.prototype.hasOwnProperty.call(DEFAULT_PUSH_CONFIG.events, key)
+    ? !!DEFAULT_PUSH_CONFIG.events[key]
+    : true;
+}
+
+function renderPushTemplate(cms, key, vars = {}) {
+  const def = DEFAULT_PUSH_CONFIG.templates[key] || { title: "VPN Trinh Hg", message: "", target_url: "/" };
+  const custom = (cms && cms.pushConfig && cms.pushConfig.templates && cms.pushConfig.templates[key]) || {};
+  const map = {
+    id: vars.id || "",
+    pkg: vars.pkg || "VPN",
+    expDate: vars.expDate || "",
+    daysLeft: vars.daysLeft !== undefined ? String(vars.daysLeft) : "",
+    gb: vars.gb !== undefined ? String(vars.gb) : "",
+    email: vars.email || "",
+    total: vars.total !== undefined ? String(vars.total) : "",
+    method: vars.method || ""
+  };
+  const sub = (tplStr) => String(tplStr || "").replace(/\{(id|pkg|expDate|daysLeft|gb|email|total|method)\}/g, (_, k) => map[k]);
+  return {
+    title: sub(custom.title !== undefined && custom.title !== "" ? custom.title : def.title),
+    message: sub(custom.message !== undefined && custom.message !== "" ? custom.message : def.message),
+    target_url: sub(custom.target_url !== undefined && custom.target_url !== "" ? custom.target_url : def.target_url)
+  };
+}
+
+async function sendWebpushrNotification(env, { title, message, target_url, order_id, attribute, mode } = {}, fetchFn = fetch) {
   const webpushrKey = String(env?.WEBPUSHR_KEY || "").trim();
   const webpushrAuthToken = String(env?.WEBPUSHR_AUTH_TOKEN || "").trim();
-  const oid = String(order_id || "").trim();
-  if (!webpushrKey || !webpushrAuthToken || !oid) {
+  if (!webpushrKey || !webpushrAuthToken) {
     return { ok: false, skipped: true };
   }
+  const isAll = String(mode || "").toLowerCase() === "all";
+  const attrObj = attribute && typeof attribute === "object"
+    ? attribute
+    : (order_id ? { order_id: String(order_id).trim() } : null);
+  if (!isAll && (!attrObj || !Object.keys(attrObj).length)) {
+    return { ok: false, skipped: true };
+  }
+  const endpoint = isAll
+    ? "https://api.webpushr.com/v1/notification/send/all"
+    : "https://api.webpushr.com/v1/notification/send/attribute";
+  const payload = isAll
+    ? {
+        title: String(title || ""),
+        message: String(message || ""),
+        target_url: String(target_url || "/")
+      }
+    : {
+        title: String(title || ""),
+        message: String(message || ""),
+        target_url: String(target_url || "/"),
+        attribute: attrObj
+      };
   try {
-    const res = await fetchFn("https://api.webpushr.com/v1/notification/send/attribute", {
+    const res = await fetchFn(endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         webpushrKey,
         webpushrAuthToken
       },
-      body: JSON.stringify({
-        title: String(title || ""),
-        message: String(message || ""),
-        target_url: String(target_url || "/"),
-        attribute: { order_id: oid }
-      })
+      body: JSON.stringify(payload)
     });
-    return { ok: !!res.ok, status: Number(res.status) || 0 };
+    let data = null;
+    try {
+      const txt = typeof res.text === "function" ? await res.text() : "";
+      if (txt) {
+        try { data = JSON.parse(txt); } catch { data = txt.slice(0, 300); }
+      }
+    } catch {}
+    return { ok: !!res.ok, status: Number(res.status) || 0, data };
   } catch (e) {
     return { ok: false, error: (e && e.message) || String(e) };
   }
 }
 
-function pushOrderActivated(ctx, env, o, kind, me) {
+function pushOrderEvent(ctx, env, cms, o, kind, me, extraVars = {}) {
   if (!o || !o.id) return;
   if (!String(env?.WEBPUSHR_KEY || "").trim() || !String(env?.WEBPUSHR_AUTH_TOKEN || "").trim()) return;
+  if (!isPushEventEnabled(cms, kind)) return;
   const oid = String(o.id).trim();
-  const pkgLabel = o.pkgName || o.pkg || "VPN";
   const baseUrl = me?.PD ? String(me.PD).trim().replace(/\/+$/, "") : "";
-  const target_url = `${baseUrl}/portal/order/${oid}`;
-  let title = `VPN Trinh Hg · Đơn ${oid} đã kích hoạt`;
-  let message = `Gói ${pkgLabel} đã sẵn sàng sử dụng${o.expDate ? ` (HSD: ${o.expDate})` : ""}. Bấm để mở Portal lấy link.`;
-  if (kind === "renew") {
-    title = `VPN Trinh Hg · Gia hạn ${oid} thành công`;
-    message = `Đơn ${oid} (${pkgLabel}) đã được gia hạn${o.expDate ? ` đến ${o.expDate}` : ""}. Bấm để xem chi tiết.`;
-  } else if (kind === "upgrade") {
-    title = `VPN Trinh Hg · Nâng gói ${oid} thành công`;
-    message = `Đơn ${oid} đã nâng cấp lên ${pkgLabel}${o.expDate ? ` (HSD: ${o.expDate})` : ""}. Bấm để xem link mới.`;
-  }
-  const job = sendWebpushrNotification(env, { title, message, target_url, order_id: oid });
+  const vars = {
+    id: oid,
+    pkg: o.pkgName || o.pkg || "VPN",
+    expDate: o.expDate || "",
+    email: o.email || "",
+    method: o.method || "",
+    total: o.totalVnd ? `${Number(o.totalVnd).toLocaleString("vi-VN")}đ` : (o.totalCny ? `¥${o.totalCny}` : ""),
+    ...extraVars
+  };
+  const tpl = renderPushTemplate(cms, kind, vars);
+  const fullUrl = /^https?:\/\//i.test(tpl.target_url)
+    ? tpl.target_url
+    : `${baseUrl}${tpl.target_url.startsWith("/") ? "" : "/"}${tpl.target_url}`;
+  const job = sendWebpushrNotification(env, {
+    title: tpl.title,
+    message: tpl.message,
+    target_url: fullUrl,
+    attribute: { order_id: oid }
+  });
+  if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(job);
+}
+
+function pushAdminEvent(ctx, env, cms, kind, o, me, extraVars = {}) {
+  if (!String(env?.WEBPUSHR_KEY || "").trim() || !String(env?.WEBPUSHR_AUTH_TOKEN || "").trim()) return;
+  if (!isPushEventEnabled(cms, kind)) return;
+  const baseUrl = me?.PD ? String(me.PD).trim().replace(/\/+$/, "") : "";
+  const vars = {
+    id: (o && o.id) ? String(o.id).trim() : "",
+    pkg: (o && (o.pkgName || o.pkg)) || "VPN",
+    expDate: (o && o.expDate) || "",
+    email: (o && o.email) || "",
+    method: (o && o.method) || "",
+    total: (o && o.totalVnd) ? `${Number(o.totalVnd).toLocaleString("vi-VN")}đ` : ((o && o.totalCny) ? `¥${o.totalCny}` : ""),
+    ...extraVars
+  };
+  const tpl = renderPushTemplate(cms, kind, vars);
+  const fullUrl = /^https?:\/\//i.test(tpl.target_url)
+    ? tpl.target_url
+    : `${baseUrl}${tpl.target_url.startsWith("/") ? "" : "/"}${tpl.target_url || "/admin"}`;
+  const job = sendWebpushrNotification(env, {
+    title: tpl.title,
+    message: tpl.message,
+    target_url: fullUrl,
+    attribute: { role: "admin" }
+  });
   if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(job);
 }
 
 async function runExpiryPushCron(st, env, KV, now = Date.now(), log = null, fetchFn = fetch, me = null) {
   if (!KV || !String(env?.WEBPUSHR_KEY || "").trim() || !String(env?.WEBPUSHR_AUTH_TOKEN || "").trim()) {
     return { sent: 0 };
+  }
+  if (!isPushEventEnabled(st?.cms, "exp")) {
+    return { sent: 0, disabled: true };
   }
 
   const sentMap = safeJson(await KV.get("PUSH_EXP_SENT"), {});
@@ -9152,10 +9384,21 @@ async function runExpiryPushCron(st, env, KV, now = Date.now(), log = null, fetc
     const dedupKey = `${oid}|${String(o.expDate).trim()}`;
     if (sentMap[dedupKey]) continue;
 
+    const tpl = renderPushTemplate(st?.cms, "exp", {
+      id: oid,
+      pkg: o.pkg || o.pkgName || "VPN",
+      expDate: o.expDate,
+      daysLeft: dl,
+      email: o.email || ""
+    });
+    const fullUrl = /^https?:\/\//i.test(tpl.target_url)
+      ? tpl.target_url
+      : `${baseUrl}${tpl.target_url.startsWith("/") ? "" : "/"}${tpl.target_url}`;
+
     const res = await sendWebpushrNotification(env, {
-      title: `VPN Trinh Hg · Sắp hết hạn (${dl} ngày)`,
-      message: `Đơn ${oid} (${o.pkg || "VPN"}) sẽ hết hạn ngày ${o.expDate}. Bấm để gia hạn giữ nguyên link.`,
-      target_url: `${baseUrl}/portal/order/${oid}`,
+      title: tpl.title,
+      message: tpl.message,
+      target_url: fullUrl,
       order_id: oid
     }, fetchFn);
     if (res.ok) {
@@ -9208,6 +9451,9 @@ export {
   runTelegramKvBackup,
   SENDPULSE_HOUR_SAFE_LIMIT,
   sendMail,
+  DEFAULT_PUSH_CONFIG,
+  isPushEventEnabled,
+  renderPushTemplate,
   sendWebpushrNotification,
   runExpiryPushCron
 };

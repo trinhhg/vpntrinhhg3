@@ -3721,6 +3721,7 @@ function closeQrModal(fromPop) {
 
 // ==================== QUẢN LÝ CÀI ĐẶT ỨNG DỤNG PWA & WEBPUSHR ====================
 let deferredPwaPrompt = null;
+let pendingWebpushrAttrs = null;
 
 function isPwaInstalled() {
   try {
@@ -3739,20 +3740,74 @@ function isIosSafariNonStandalone() {
   return false;
 }
 
-function syncWebpushrAttributes(orderId, email) {
-  const oid = String(orderId || '').trim();
-  if (!oid) return;
+function flushWebpushrAttributes() {
+  if (!pendingWebpushrAttrs || typeof window === 'undefined') return;
   try {
-    if (typeof window !== 'undefined' && typeof window.webpushr === 'function') {
-      window.webpushr('attributes', {
-        order_id: oid,
-        email: String(email || '').trim()
-      });
-    }
+    const hasEndpoint = !!(window.WebPushr && window.WebPushr.endpoint);
+    if (!hasEndpoint || typeof window.webpushr !== 'function') return;
+    const serialized = JSON.stringify(pendingWebpushrAttrs);
+    try {
+      if (localStorage.getItem('_webpushrCustomAttribute') !== serialized) {
+        localStorage.removeItem('_webpushrCustomAttribute');
+      }
+    } catch (e) {}
+    window.webpushr('attributes', pendingWebpushrAttrs);
   } catch (e) {}
 }
 
-function triggerPushSubscribe() {
+function syncWebpushrAttributes(orderId, email) {
+  const oid = String(orderId || '').trim();
+  if (!oid) return;
+  pendingWebpushrAttrs = {
+    order_id: oid,
+    email: String(email || '').trim()
+  };
+  flushWebpushrAttributes();
+}
+
+function bindWebpushrLifecycleHooks() {
+  if (typeof window === 'undefined' || window.__vpnWpHooksBound) return;
+  window.__vpnWpHooksBound = true;
+  const prevReady = window._webpushrScriptReady;
+  window._webpushrScriptReady = function (...args) {
+    if (typeof prevReady === 'function') {
+      try { prevReady.apply(this, args); } catch (e) {}
+    }
+    flushWebpushrAttributes();
+    updatePwaVisibility();
+  };
+  const prevPerm = window.webpushrPermissionAction;
+  window.webpushrPermissionAction = function (state, ...rest) {
+    if (typeof prevPerm === 'function') {
+      try { prevPerm.call(this, state, ...rest); } catch (e) {}
+    }
+    updatePwaVisibility();
+    if (state === 'granted') {
+      setTimeout(() => {
+        flushWebpushrAttributes();
+        updatePwaVisibility();
+      }, 600);
+      toast('Đã bật thông báo đẩy thành công!');
+    } else if (state === 'denied') {
+      toast('Bạn đã chặn quyền thông báo. Vui lòng bật lại trong cài đặt trình duyệt.', 'warn');
+    }
+  };
+}
+bindWebpushrLifecycleHooks();
+
+async function ensureWebpushrSw() {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null;
+  try {
+    if (window.WebPushr && window.WebPushr.swRegistration) return window.WebPushr.swRegistration;
+    const reg = await navigator.serviceWorker.register('/webpushr-sw.js', { scope: '/' });
+    if (window.WebPushr && reg) window.WebPushr.swRegistration = reg;
+    return reg;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function triggerPushSubscribe() {
   if (isIosSafariNonStandalone()) {
     const tip = $('pwaPushIosTip');
     if (tip) tip.classList.remove('hidden');
@@ -3769,22 +3824,65 @@ function triggerPushSubscribe() {
     return;
   }
   if (Notification.permission === 'denied') {
-    toast('Bạn đã từ chối quyền thông báo. Vui lòng cấp lại quyền trong cài đặt trình duyệt.', 'warn');
+    toast('Quyền thông báo đang bị chặn. Bấm biểu tượng ổ khóa / cài đặt cạnh thanh địa chỉ, chọn Cho phép Thông báo rồi tải lại trang.', 'warn');
     return;
   }
+  try {
+    localStorage.removeItem('_webpushrPromptAction');
+    localStorage.removeItem('_webpushrCustomAttribute');
+  } catch (e) {}
+
+  await ensureWebpushrSw();
+
   if (oCache && oCache.id) {
-    syncWebpushrAttributes(oCache.id, oCache.email || '');
+    pendingWebpushrAttrs = {
+      order_id: String(oCache.id).trim(),
+      email: String(oCache.email || '').trim()
+    };
   }
+
   if (Notification.permission === 'granted') {
+    try {
+      if (window.WebPushr && !window.WebPushr.endpoint && typeof window._webpushrSubscribeNow === 'function') {
+        await window._webpushrSubscribeNow();
+      }
+    } catch (e) {}
+    flushWebpushrAttributes();
     updatePwaVisibility();
-    toast('Thiết bị này đã bật thông báo đẩy!');
+    toast('Thông báo đẩy đang bật trên thiết bị này!');
     return;
   }
-  if (typeof window.webpushr === 'function') {
-    window.webpushr('showPrompt');
-    return;
+
+  // Trigger trực tiếp hộp thoại cấp quyền native thông qua handler chính thức của Webpushr SDK
+  if (typeof window._webpushrRequestPermission === 'function') {
+    try {
+      window._webpushrRequestPermission();
+      setTimeout(() => {
+        updatePwaVisibility();
+        if (Notification.permission === 'granted') flushWebpushrAttributes();
+      }, 1500);
+      return;
+    } catch (e) {}
   }
-  toast('Đang tải dịch vụ thông báo, vui lòng thử lại sau giây lát.', 'warn');
+
+  // Fallback khi CDN Webpushr chưa tải kịp hoặc bị chặn
+  try {
+    const perm = await Notification.requestPermission();
+    updatePwaVisibility();
+    if (perm === 'granted') {
+      if (typeof window._webpushrSubscribeNow === 'function') {
+        try { await window._webpushrSubscribeNow(); } catch (e) {}
+      }
+      flushWebpushrAttributes();
+      toast('Đã bật thông báo đẩy thành công!');
+    } else if (perm === 'denied') {
+      toast('Bạn đã từ chối quyền thông báo. Vui lòng bật lại trong cài đặt trình duyệt.', 'warn');
+    } else {
+      toast('Vui lòng tắt trình chặn quảng cáo (AdBlock) hoặc thử lại sau vài giây.', 'warn');
+    }
+  } catch (e) {
+    toast('Vui lòng tắt trình chặn quảng cáo (AdBlock) hoặc thử lại sau vài giây.', 'warn');
+  }
 }
 
 function updatePwaVisibility() {
@@ -3805,25 +3903,31 @@ function updatePwaVisibility() {
 
   if (pushMob) {
     pushMob.classList.toggle('hidden', !canShowPush);
+    pushMob.className = pushGranted
+      ? 'w-9 h-9 rounded-full flex items-center justify-center text-sm shrink-0 transition bg-emerald-50 text-emerald-600 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-700/40'
+      : 'w-9 h-9 rounded-full flex items-center justify-center text-sm shrink-0 transition bg-gradient-to-r from-indigo-600 via-violet-600 to-blue-600 hover:brightness-110 text-white shadow-sm btn-push-heartbeat';
     pushMob.innerHTML = pushGranted
-      ? '<i class="fas fa-bell text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i>'
+      ? '<i class="fas fa-bell" aria-hidden="true"></i>'
       : '<i class="fas fa-bell push-bell-anim" aria-hidden="true"></i>';
   }
   if (pushDesk) {
     pushDesk.classList.toggle('hidden', !canShowPush);
+    pushDesk.className = pushGranted
+      ? 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-700/40 rounded-xl px-2.5 lg:px-3 py-2 text-xs font-extrabold flex items-center gap-1.5 transition shrink-0 whitespace-nowrap'
+      : 'bg-gradient-to-r from-indigo-600 via-violet-600 to-blue-600 hover:brightness-110 text-white shadow-sm btn-push-heartbeat rounded-xl px-2.5 lg:px-3 py-2 text-xs font-extrabold flex items-center gap-1.5 transition shrink-0 whitespace-nowrap';
     pushDesk.innerHTML = pushGranted
-      ? '<i class="fas fa-circle-check text-xs text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i><span>Đã bật nhắc hạn</span>'
-      : '<i class="fas fa-bell text-xs push-bell-anim" aria-hidden="true"></i><span>Nhắc hạn</span>';
+      ? '<i class="fas fa-circle-check text-xs" aria-hidden="true"></i><span>Đã bật</span>'
+      : '<i class="fas fa-bell text-xs push-bell-anim" aria-hidden="true"></i><span>Thông báo</span>';
   }
   if (pwaPortalBtn) pwaPortalBtn.classList.toggle('hidden', installed);
   if (pushPortalBtn) {
     pushPortalBtn.classList.toggle('hidden', !canShowPush);
     pushPortalBtn.className = pushGranted
       ? 'h-8 min-h-[32px] bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold px-2.5 sm:px-3 rounded-lg text-[11px] transition shadow-xs whitespace-nowrap inline-flex items-center justify-center gap-1'
-      : 'h-8 min-h-[32px] bg-amber-500 hover:bg-amber-600 text-white font-extrabold px-2.5 sm:px-3 rounded-lg text-[11px] transition shadow-xs whitespace-nowrap inline-flex items-center justify-center gap-1';
+      : 'h-8 min-h-[32px] bg-gradient-to-r from-indigo-600 via-violet-600 to-blue-600 hover:brightness-110 text-white font-extrabold px-2.5 sm:px-3 rounded-lg text-[11px] transition shadow-sm btn-push-heartbeat whitespace-nowrap inline-flex items-center justify-center gap-1';
     pushPortalBtn.innerHTML = pushGranted
       ? '<i class="fas fa-check text-[10px]" aria-hidden="true"></i><span>Đã bật</span>'
-      : '<i class="fas fa-bell text-[10px] push-bell-anim" aria-hidden="true"></i><span>Nhắc hạn</span>';
+      : '<i class="fas fa-bell text-[10px] push-bell-anim" aria-hidden="true"></i><span>Thông báo</span>';
   }
   if (portalBox) {
     const hideBox = !inPortal || (installed && (!canShowPush || pushGranted));
