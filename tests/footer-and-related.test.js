@@ -50,7 +50,7 @@ describe('Phần 1.1: Admin & Index Footer Toggle', () => {
     expect(footerArea.innerHTML).toContain('https://www.facebook.com/trinh.hg.57');
     expect(footerArea.innerHTML).toContain('openWechatModal()');
     expect(footerArea.innerHTML).toContain('https://t.me/hoaian57');
-    expect(footerArea.textContent).toContain('© 2026 VPN Trinh Hg. All rights reserved.');
+    expect(footerArea.textContent).toContain('© 2026 VPNTrinhHg. All rights reserved.');
   });
 
   it('renderDynamicFooter hiển thị đầy đủ khối cột khi showFullFooter = true hoặc mặc định chưa đặt', async () => {

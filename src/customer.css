@@ -1380,6 +1380,7 @@ html.dark .guide-content hr {
   .animate-pulse,
   .btn-heartbeat,
   .btn-push-heartbeat,
+  .btn-push-heartbeat-ok,
   .loader-ring,
   .highlight-copy {
     animation: none !important;
@@ -1419,31 +1420,96 @@ html.dark .guide-content hr {
   filter: blur(80px);
 }
 
-/* ==================== TOP NOTICE BAR POLISH ==================== */
+/* ==================== TOP NOTICE BAR OVERHAUL (5 STYLES + 5 EFFECTS + DIGIT BOXES) ==================== */
+.top-notice-bar {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
 .top-notice-bar::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.14) 50%, transparent 70%);
-  transform: translateX(-100%);
+  background: linear-gradient(108deg, transparent 22%, rgba(255, 255, 255, 0.34) 48%, rgba(255, 255, 255, 0.08) 56%, transparent 78%);
+  transform: translateX(-120%);
   pointer-events: none;
-  z-index: 0;
+  z-index: 1;
 }
 
-.top-notice-bar[data-notice-type="promo"]::after,
 .top-notice-bar[data-notice-style="aurora"]::after,
-.top-notice-bar[data-notice-style="countdown"]::after {
-  animation: topNoticeSheen 7s ease-in-out infinite;
+.top-notice-bar[data-notice-style="countdown"]::after,
+.top-notice-bar[data-notice-style="floating"]::after,
+.top-notice-bar[data-notice-effect="flash"]::after,
+.top-notice-bar[data-notice-effect="tet"]::after,
+.top-notice-bar[data-notice-effect="christmas"]::after {
+  animation: topNoticeSheen 4.4s ease-in-out infinite;
 }
 
-.top-notice-bar.top-notice-floating {
+.top-notice-bar[data-notice-effect="flash"]::after {
+  animation-duration: 2.8s;
+}
+
+/* Style 1: Aurora animated gradient */
+.top-notice-bar[data-notice-style="aurora"] {
+  background-size: 260% 260% !important;
+  animation: tnGradShift 7.5s ease-in-out infinite;
+}
+
+/* Style 2: Countdown high-urgency striped top accent */
+.top-notice-bar[data-notice-style="countdown"] {
+  background-size: 240% 240% !important;
+  animation: tnGradShift 6s ease-in-out infinite;
+  box-shadow: inset 0 -2px 0 rgba(255, 255, 255, 0.28), 0 8px 22px -14px rgba(225, 29, 72, 0.65);
+}
+.top-notice-bar[data-notice-style="countdown"]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  inset-inline: 0;
+  height: 3px;
+  background: repeating-linear-gradient(-45deg, rgba(255,255,255,0.75) 0 8px, transparent 8px 16px);
+  z-index: 3;
+  pointer-events: none;
+}
+
+/* Style 3: Minimal Glass clean hairline */
+.top-notice-bar[data-notice-style="glass"] {
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: inset 0 2px 0 currentColor, 0 4px 16px -12px rgba(15, 23, 42, 0.25);
+}
+
+/* Style 4: Floating detached rounded island pill */
+.top-notice-bar.top-notice-floating,
+.top-notice-bar[data-notice-style="floating"] {
   width: calc(100% - 1.5rem);
   max-width: 1368px;
-  margin: 0.5rem auto 0.25rem;
-  border-radius: 0.95rem;
-  border-width: 1px;
+  margin: 0.45rem auto 0.25rem;
+  border-radius: 1rem;
+  border-width: 1.5px !important;
+  box-shadow: 0 12px 28px -12px rgba(15, 23, 42, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+  background-size: 240% 240% !important;
+  animation: tnGradShift 8s ease-in-out infinite;
 }
 
+/* Style 5: Urgent Alert hazard stripes */
+.top-notice-bar[data-notice-style="alert"]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  inset-inline: 0;
+  height: 4px;
+  background: repeating-linear-gradient(-45deg, #f59e0b 0 10px, #1e293b 10px 20px);
+  z-index: 3;
+  pointer-events: none;
+}
+.top-notice-bar[data-notice-style="alert"] {
+  border-left-width: 4px !important;
+  border-left-color: #f59e0b !important;
+}
+
+/* Bottom placement */
 .top-notice-bar.top-notice-bottom {
   position: fixed !important;
   bottom: 0.875rem;
@@ -1453,19 +1519,134 @@ html.dark .guide-content hr {
   width: calc(100% - 1.5rem);
   max-width: 68rem;
   border-radius: 1rem;
-  border-width: 1px;
-  box-shadow: 0 20px 40px -16px rgba(15, 23, 42, 0.38);
+  border-width: 1.5px !important;
+  box-shadow: 0 20px 42px -14px rgba(15, 23, 42, 0.5);
+}
+
+/* Seasonal Effects */
+.top-notice-bar[data-notice-effect="christmas"] {
+  background-image: linear-gradient(120deg, #7f1d1d, #991b1b, #065f46, #047857, #991b1b) !important;
+  background-size: 300% 300% !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+  animation: tnGradShift 9s ease-in-out infinite;
+}
+.top-notice-bar[data-notice-effect="tet"] {
+  background-image: linear-gradient(120deg, #991b1b, #dc2626, #d97706, #b91c1c, #991b1b) !important;
+  background-size: 300% 300% !important;
+  color: #fffbeb !important;
+  border-color: rgba(253, 224, 71, 0.55) !important;
+  animation: tnGradShift 8s ease-in-out infinite;
+}
+.top-notice-bar[data-notice-effect="flash"] {
+  background-image: linear-gradient(115deg, #ea580c, #e11d48, #9333ea, #e11d48, #ea580c) !important;
+  background-size: 320% 320% !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.3) !important;
+  animation: tnGradShift 5s ease-in-out infinite;
+}
+.top-notice-bar[data-notice-effect="cyber"] {
+  background-image: linear-gradient(120deg, #020617, #1e1b4b, #0e7490, #312e81, #020617) !important;
+  background-size: 300% 300% !important;
+  color: #ecfeff !important;
+  border-color: rgba(34, 211, 238, 0.55) !important;
+  box-shadow: 0 0 18px -6px rgba(34, 211, 238, 0.55);
+  animation: tnGradShift 8s ease-in-out infinite;
+}
+
+/* Particle layer (Snow / Tet Petals / Sparkles) */
+.tn-fx-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 1;
+}
+.tn-fx-dot {
+  position: absolute;
+  top: -14px;
+  font-size: 11px;
+  line-height: 1;
+  opacity: 0.78;
+  user-select: none;
+  animation: tnFall linear infinite;
+}
+
+/* Segmented 6-7 digit-box countdown */
+.tn-cd-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  line-height: 1;
+}
+.tn-cd-digit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 22px;
+  padding: 0 2px;
+  border-radius: 5px;
+  background: rgba(15, 23, 42, 0.58);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 800;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.3);
+  font-variant-numeric: tabular-nums;
+}
+.top-notice-bar[data-notice-effect="tet"] .tn-cd-digit {
+  background: rgba(127, 29, 29, 0.72);
+  color: #fef08a;
+  border-color: rgba(253, 224, 71, 0.45);
+}
+.top-notice-bar[data-notice-effect="cyber"] .tn-cd-digit {
+  background: rgba(8, 51, 68, 0.8);
+  color: #67e8f9;
+  border-color: rgba(34, 211, 238, 0.5);
+}
+.top-notice-bar[data-notice-style="glass"] .tn-cd-digit {
+  background: rgba(15, 23, 42, 0.08);
+  color: inherit;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+.tn-cd-sep {
+  font-size: 11px;
+  font-weight: 900;
+  opacity: 0.85;
+  padding: 0 1px;
+}
+.tn-cd-unit {
+  font-size: 9px;
+  font-weight: 800;
+  opacity: 0.85;
+  margin-right: 3px;
+  letter-spacing: 0.02em;
+}
+
+@keyframes tnGradShift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes tnFall {
+  0% { transform: translateY(-4px) translateX(0) rotate(0deg); opacity: 0; }
+  15% { opacity: 0.85; }
+  85% { opacity: 0.75; }
+  100% { transform: translateY(58px) translateX(12px) rotate(180deg); opacity: 0; }
 }
 
 @keyframes topNoticeSheen {
-  0%, 72% { transform: translateX(-110%); }
-  100% { transform: translateX(110%); }
+  0%, 58% { transform: translateX(-120%); }
+  100% { transform: translateX(120%); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .top-notice-bar[data-notice-type="promo"]::after,
-  .top-notice-bar[data-notice-style="aurora"]::after,
-  .top-notice-bar[data-notice-style="countdown"]::after,
+  .top-notice-bar,
+  .top-notice-bar::after,
+  .tn-fx-dot,
   .push-bell-anim {
     animation: none !important;
   }
@@ -1489,23 +1670,41 @@ html.dark .guide-content hr {
 
 @keyframes pushHeartbeatPulse {
   0% {
-    box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.65);
+    box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.68);
     transform: scale(1);
   }
 
   50% {
-    box-shadow: 0 0 0 11px rgba(99, 102, 241, 0);
+    box-shadow: 0 0 0 11px rgba(249, 115, 22, 0);
     transform: scale(1.03);
   }
 
   100% {
-    box-shadow: 0 0 0 0 rgba(99, 102, 241, 0);
+    box-shadow: 0 0 0 0 rgba(249, 115, 22, 0);
     transform: scale(1);
   }
 }
 
 .btn-push-heartbeat {
-  animation: pushHeartbeatPulse 1.7s infinite;
+  animation: pushHeartbeatPulse 1.65s infinite;
+}
+
+@keyframes pushHeartbeatOk {
+  0% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.52);
+  }
+
+  60% {
+    box-shadow: 0 0 0 8px rgba(16, 185, 129, 0);
+  }
+
+  100% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+  }
+}
+
+.btn-push-heartbeat-ok {
+  animation: pushHeartbeatOk 2.6s ease-out infinite;
 }
 
 /* ==================== WORDPRESS FOOTER BUILDER 12-COL SPANS ==================== */

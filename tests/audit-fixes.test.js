@@ -119,7 +119,7 @@ describe('Audit & Redesign Fixes Verification', () => {
     const requiredGlobalRefs = [
       'mcSetField', 'mcRequestStop', 'mcToggleAllRecs', 'mcToggleRec',
       'cmsUpdateTabField', 'cmsDelTabById', 'artDelInTab', 'renderFtSupportBtns',
-      'selectTopNoticeType', 'setTopNoticePreviewTheme',
+      'selectTopNoticeEffect', 'setTopNoticePreviewTheme',
       'curCms', 'curArt', 'ftBackups', 'ftSupportBtns'
     ];
     for (const sym of requiredGlobalRefs) {
@@ -165,6 +165,7 @@ describe('Audit & Redesign Fixes Verification', () => {
     expect(bar.classList.contains('top-notice-bottom')).toBe(true);
     expect(badge.textContent).toBe('FLASH SALE');
     expect(cd.classList.contains('hidden')).toBe(false);
+    expect(cd.querySelectorAll('.tn-cd-digit').length).toBeGreaterThanOrEqual(6);
     expect(cd.textContent).toMatch(/\d{2}:\d{2}:\d{2}/);
 
     // Clear interval & dismiss
@@ -186,17 +187,23 @@ describe('Audit & Redesign Fixes Verification', () => {
     const customerJs = readSrc('src/customer.js');
     const webpushrSw = readSrc('public/webpushr-sw.js');
 
-    expect(indexHtml).toContain('sm:justify-center');
+    expect(indexHtml).toContain('id="topNoticeFxLayer"');
+    expect(indexHtml).toContain('sm:justify-between gap-1.5 sm:gap-4');
+    expect(indexHtml).not.toContain('id="topNoticeDetail"');
+    expect(indexHtml).not.toContain('id="topNoticeExpandBtn"');
     expect(indexHtml).toContain('id="pushHeaderBtnMobile"');
     expect(indexHtml).toContain('id="pushHeaderBtnDesktop"');
     expect(indexHtml).toContain('id="pushPortalBtn"');
+    expect(indexHtml).toContain('id="pushOptinBanner"');
+    expect(indexHtml).toContain('id="pushOptinModal"');
     expect(indexHtml).toContain('id="pwaPushIosTip"');
-    expect(indexHtml).toContain('<span>Thông báo</span>');
+    expect(indexHtml).toContain('data-i18n="btn_notify"');
     expect(indexHtml).toContain('btn-push-heartbeat');
     expect(indexHtml).toContain('https://cdn.webpushr.com/app.min.js');
     expect(indexHtml).toContain("webpushr('setup'");
 
     expect(customerCss).toContain('.btn-push-heartbeat');
+    expect(customerCss).toContain('.btn-push-heartbeat-ok');
     expect(customerCss).toContain('@keyframes pushHeartbeatPulse');
     expect(customerJs).toContain("localStorage.removeItem('_webpushrPromptAction')");
     expect(customerJs).toContain('window._webpushrRequestPermission');
@@ -207,8 +214,11 @@ describe('Audit & Redesign Fixes Verification', () => {
     expect(adminHtml).toContain('id="ftWpInspector"');
     expect(adminHtml).toContain('id="btnFtPvTablet"');
     expect(adminHtml).toContain('id="topNoticePlacementPills"');
-    expect(adminHtml).toContain('id="mcTab-push"');
-    expect(adminHtml).toContain('id="mailPushStudioPane"');
+    expect(adminHtml).toContain('id="topNoticeEffectPills"');
+    expect(adminHtml).toContain('id="mcPushBox"');
+    expect(adminHtml).toContain('id="mcSendChannel"');
+    expect(adminHtml).not.toContain('id="mcTab-push"');
+    expect(adminHtml).not.toContain('id="mailPushStudioPane"');
     expect(adminHtml).toContain('https://cdn.webpushr.com/app.min.js');
 
     expect(webpushrSw).toContain('sw-server.min.js');

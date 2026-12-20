@@ -3743,7 +3743,7 @@ export default {
             if (shouldNotifyAdmin(st.cms, isRenew ? "renew" : "new")) {
               await sendMail(env.ADMIN_EMAIL || "lucastanora@gmail.com", isRenew ? `[GIA HẠN] ${o.id} - ${o.email}` : `[ĐƠN MỚI] ${o.id} - ${o.email}`, buildAdminMail(isRenew ? "renew" : "new", o), env, st.cms, KV);
             }
-            pushAdminEvent(ctx, env, st.cms, isRenew ? "admin_renew" : "admin_new", o, getMe(url, env, st.cms));
+            dispatchPushEvent(ctx, env, st.cms, isRenew ? "admin_renew" : "admin_new", o, getMe(url, env, st.cms));
           } catch (e) {
             const lErr = mkLog();
             lErr("error", "order", "Lỗi gửi thông báo đơn mới", String(e && e.message || e), o.id);
@@ -3829,7 +3829,7 @@ export default {
             if (shouldNotifyAdmin(st.cms, "upgrade")) {
               await sendMail(env.ADMIN_EMAIL || "lucastanora@gmail.com", `[NÂNG GÓI] ${o.id} - ${o.email}`, buildAdminMail("upgrade", o, { cur, tg, qty }), env, st.cms, KV);
             }
-            pushAdminEvent(ctx, env, st.cms, "admin_upgrade", o, getMe(url, env, st.cms), { pkg: tg.n, total: String(o.pendingUpgrade.amount) });
+            dispatchPushEvent(ctx, env, st.cms, "admin_upgrade", o, getMe(url, env, st.cms), { pkg: tg.n, total: String(o.pendingUpgrade.amount) });
           } catch (e) {
             const lErr = mkLog();
             lErr("error", "upgrade", "Lỗi gửi thông báo nâng gói", String(e && e.message || e), o.id);
@@ -3866,7 +3866,7 @@ export default {
             }
           })());
         }
-        pushAdminEvent(ctx, env, st.cms, "admin_data", o, getMe(url, env, st.cms));
+        dispatchPushEvent(ctx, env, st.cms, "admin_data", o, getMe(url, env, st.cms));
         return J({ ok: true });
       }
 
@@ -4251,15 +4251,15 @@ export default {
             if (!manualOnlyWeb && (r === "new" || r === "renew")) {
               results.fulfilled.push(oid);
               mailFor(ctx, env, st, o, mailKind, me);
-              pushOrderEvent(ctx, env, st.cms, o, mailKind, me);
-              pushAdminEvent(ctx, env, st.cms, "admin_paid", o, me);
+              dispatchPushEvent(ctx, env, st.cms, mailKind, o, me);
+              dispatchPushEvent(ctx, env, st.cms, "admin_paid", o, me);
               ctx.waitUntil(sendTelegramOrderActivationNotify(env, KV, st.cms, o, r, log));
             } else {
               results.already_fulfilled.push(oid);
               if (kind === "upgrade") {
                 mailFor(ctx, env, st, o, "upgrade", me);
-                pushOrderEvent(ctx, env, st.cms, o, "upgrade", me);
-                pushAdminEvent(ctx, env, st.cms, "admin_paid", o, me);
+                dispatchPushEvent(ctx, env, st.cms, "upgrade", o, me);
+                dispatchPushEvent(ctx, env, st.cms, "admin_paid", o, me);
               }
             }
           }
@@ -4813,7 +4813,7 @@ export default {
 
         // Endpoint Test kết nối Telegram Bot
         if (p === "/api/admin/telegram/test" && m === "POST") {
-          const res = await sendTelegramMessage(env, `🔔 <b>VPN Trinh Hg</b>: Kiểm tra kết nối Telegram Bot thành công!\n⏰ Thời gian: ${fmtBank(NOW())}`);
+          const res = await sendTelegramMessage(env, `🔔 <b>VPNTrinhHg</b>: Kiểm tra kết nối Telegram Bot thành công!\n⏰ Thời gian: ${fmtBank(NOW())}`);
           return J(res);
         }
 
@@ -5353,9 +5353,9 @@ export default {
           await flushLog(KV, log);
           if (stNorm === "success" && b.sendMail === true) {
             mailFor(ctx, env, st, o, "new", me);
-            pushOrderEvent(ctx, env, st.cms, o, "new", me);
+            dispatchPushEvent(ctx, env, st.cms, "new", o, me);
           } else if (stNorm === "failed" && b.sendMail === true) {
-            pushOrderEvent(ctx, env, st.cms, o, "failed", me);
+            dispatchPushEvent(ctx, env, st.cms, "failed", o, me);
           }
           if (renamedFrom) {
             if (stNorm === "pending" && isBankMethod(o.method)) ctx.waitUntil(d1Register(env, url, o, o.orderType || "new"));
@@ -6589,7 +6589,7 @@ async function sendMailBrevo(env, to, subject, html) {
     },
     body: JSON.stringify({
       sender: {
-        name: env.BREVO_SENDER_NAME || "VPN Trinh Hg",
+        name: env.BREVO_SENDER_NAME || "VPNTrinhHg",
         email: env.BREVO_SENDER_EMAIL
       },
       to: [{ email: to }],
@@ -6643,7 +6643,7 @@ async function sendMailSendpulse(env, to, subject, html, KV) {
       html: b64eUtf8(html),
       subject,
       from: {
-        name: env.SENDPULSE_SENDER_NAME || "VPN Trinh Hg",
+        name: env.SENDPULSE_SENDER_NAME || "VPNTrinhHg",
         email: env.SENDPULSE_SENDER_EMAIL
       },
       to: [{ email: to }]
@@ -6720,7 +6720,7 @@ const P0 = { t: "portal", x: "TRUY CẬP CỔNG KHÁCH HÀNG" }, S0 = { t: "supp
 const SYS_TPL = {
   success: {
     name: "Kích hoạt thành công",
-    subject: "VPN Trinh Hg - Kích hoạt thành công",
+    subject: "VPNTrinhHg - Kích hoạt thành công",
     title: "KÍCH HOẠT THÀNH CÔNG",
     c1: "#4f46e5",
     c2: "#8b5cf6",
@@ -6733,7 +6733,7 @@ const SYS_TPL = {
   },
   renew: {
     name: "Gia hạn thành công",
-    subject: "VPN Trinh Hg - Gia hạn thành công",
+    subject: "VPNTrinhHg - Gia hạn thành công",
     title: "GIA HẠN THÀNH CÔNG",
     c1: "#4f46e5",
     c2: "#8b5cf6",
@@ -6746,7 +6746,7 @@ const SYS_TPL = {
   },
   upgrade: {
     name: "Nâng cấp thành công",
-    subject: "VPN Trinh Hg - Nâng cấp thành công",
+    subject: "VPNTrinhHg - Nâng cấp thành công",
     title: "NÂNG CẤP THÀNH CÔNG",
     c1: "#4f46e5",
     c2: "#8b5cf6",
@@ -6759,7 +6759,7 @@ const SYS_TPL = {
   },
   failed: {
     name: "Kích hoạt thất bại",
-    subject: "VPN Trinh Hg - Kích hoạt thất bại",
+    subject: "VPNTrinhHg - Kích hoạt thất bại",
     title: "KÍCH HOẠT THẤT BẠI",
     c1: "#ef4444",
     c2: "#b91c1c",
@@ -6777,7 +6777,7 @@ const SYS_TPL = {
   },
   exp: {
     name: "Gói VPN sắp hết hạn",
-    subject: "VPN Trinh Hg - Gói VPN sắp hết hạn",
+    subject: "VPNTrinhHg - Gói VPN sắp hết hạn",
     title: "GÓI VPN SẮP HẾT HẠN",
     c1: "#f59e0b",
     c2: "#d97706",
@@ -6796,7 +6796,7 @@ const SYS_TPL = {
   },
   support: {
     name: "Hỗ trợ cài đặt",
-    subject: "VPN Trinh Hg - Hỗ trợ cài đặt",
+    subject: "VPNTrinhHg - Hỗ trợ cài đặt",
     title: "HỖ TRỢ CÀI ĐẶT",
     c1: "#2563eb",
     c2: "#1d4ed8",
@@ -6815,7 +6815,7 @@ const SYS_TPL = {
   },
   data: {
     name: "Báo cáo dung lượng",
-    subject: "VPN Trinh Hg - Báo cáo dung lượng {orderId}",
+    subject: "VPNTrinhHg - Báo cáo dung lượng {orderId}",
     title: "KẾT QUẢ TRA CỨU\nDUNG LƯỢNG",
     c1: "#8b5cf6",
     c2: "#6d28d9",
@@ -9160,6 +9160,7 @@ const DEFAULT_PUSH_CONFIG = {
     exp: true,
     data_done: true,
     failed: false,
+    support: true,
     admin_new: true,
     admin_renew: true,
     admin_upgrade: true,
@@ -9168,33 +9169,38 @@ const DEFAULT_PUSH_CONFIG = {
   },
   templates: {
     new: {
-      title: "VPN Trinh Hg · Đơn {id} đã kích hoạt",
+      title: "VPNTrinhHg · Đơn {id} đã kích hoạt",
       message: "Gói {pkg} đã sẵn sàng sử dụng (HSD: {expDate}). Bấm để mở Portal lấy link.",
       target_url: "/portal/order/{id}"
     },
     renew: {
-      title: "VPN Trinh Hg · Gia hạn {id} thành công",
+      title: "VPNTrinhHg · Gia hạn {id} thành công",
       message: "Đơn {id} ({pkg}) đã được gia hạn đến {expDate}. Bấm để xem chi tiết.",
       target_url: "/portal/order/{id}"
     },
     upgrade: {
-      title: "VPN Trinh Hg · Nâng gói {id} thành công",
+      title: "VPNTrinhHg · Nâng gói {id} thành công",
       message: "Đơn {id} đã nâng cấp lên {pkg} (HSD: {expDate}). Bấm để xem link mới.",
       target_url: "/portal/order/{id}"
     },
     exp: {
-      title: "VPN Trinh Hg · Sắp hết hạn ({daysLeft} ngày)",
+      title: "VPNTrinhHg · Sắp hết hạn ({daysLeft} ngày)",
       message: "Đơn {id} ({pkg}) sẽ hết hạn ngày {expDate}. Bấm để gia hạn giữ nguyên link.",
       target_url: "/portal/order/{id}"
     },
     data_done: {
-      title: "VPN Trinh Hg · Kết quả dung lượng đơn {id}",
+      title: "VPNTrinhHg · Kết quả dung lượng đơn {id}",
       message: "Đơn {id} ({pkg}) đã dùng khoảng {gb} GB. Bấm để xem chi tiết trong Portal.",
       target_url: "/portal/order/{id}"
     },
     failed: {
-      title: "VPN Trinh Hg · Đơn {id} chưa thể kích hoạt",
+      title: "VPNTrinhHg · Đơn {id} chưa thể kích hoạt",
       message: "Đơn {id} chưa hoàn tất xác nhận thanh toán. Bấm để kiểm tra hoặc liên hệ hỗ trợ.",
+      target_url: "/portal/order/{id}"
+    },
+    support: {
+      title: "VPNTrinhHg · Hỗ trợ cài đặt đơn {id}",
+      message: "Chúng tôi đã sẵn sàng hỗ trợ cài đặt VPN cho đơn {id} ({pkg}). Bấm để xem chi tiết.",
       target_url: "/portal/order/{id}"
     },
     admin_new: {
@@ -9237,19 +9243,26 @@ function isPushEventEnabled(cms, key) {
 }
 
 function renderPushTemplate(cms, key, vars = {}) {
-  const def = DEFAULT_PUSH_CONFIG.templates[key] || { title: "VPN Trinh Hg", message: "", target_url: "/" };
+  const def = DEFAULT_PUSH_CONFIG.templates[key] || { title: "VPNTrinhHg", message: "", target_url: "/" };
   const custom = (cms && cms.pushConfig && cms.pushConfig.templates && cms.pushConfig.templates[key]) || {};
+  const oid = vars.id || vars.orderId || "";
+  const pkg = vars.pkg || vars.pkgName || "VPN";
+  const exp = vars.expDate || vars.exp || "";
   const map = {
-    id: vars.id || "",
-    pkg: vars.pkg || "VPN",
-    expDate: vars.expDate || "",
+    id: oid,
+    orderId: oid,
+    pkg,
+    pkgName: pkg,
+    expDate: exp,
+    exp,
     daysLeft: vars.daysLeft !== undefined ? String(vars.daysLeft) : "",
     gb: vars.gb !== undefined ? String(vars.gb) : "",
     email: vars.email || "",
     total: vars.total !== undefined ? String(vars.total) : "",
-    method: vars.method || ""
+    method: vars.method || "",
+    reason: vars.reason || ""
   };
-  const sub = (tplStr) => String(tplStr || "").replace(/\{(id|pkg|expDate|daysLeft|gb|email|total|method)\}/g, (_, k) => map[k]);
+  const sub = (tplStr) => String(tplStr || "").replace(/\{(id|orderId|pkg|pkgName|expDate|exp|daysLeft|gb|email|total|method|reason)\}/g, (_, k) => map[k]);
   return {
     title: sub(custom.title !== undefined && custom.title !== "" ? custom.title : def.title),
     message: sub(custom.message !== undefined && custom.message !== "" ? custom.message : def.message),
@@ -9308,40 +9321,15 @@ async function sendWebpushrNotification(env, { title, message, target_url, order
   }
 }
 
-function pushOrderEvent(ctx, env, cms, o, kind, me, extraVars = {}) {
-  if (!o || !o.id) return;
+function dispatchPushEvent(ctx, env, cms, kind, o, me, extraVars = {}) {
+  const isAdmin = String(kind || "").startsWith("admin_");
+  if (!isAdmin && (!o || !o.id)) return;
   if (!String(env?.WEBPUSHR_KEY || "").trim() || !String(env?.WEBPUSHR_AUTH_TOKEN || "").trim()) return;
   if (!isPushEventEnabled(cms, kind)) return;
-  const oid = String(o.id).trim();
+  const oid = (o && o.id) ? String(o.id).trim() : "";
   const baseUrl = me?.PD ? String(me.PD).trim().replace(/\/+$/, "") : "";
   const vars = {
     id: oid,
-    pkg: o.pkgName || o.pkg || "VPN",
-    expDate: o.expDate || "",
-    email: o.email || "",
-    method: o.method || "",
-    total: o.totalVnd ? `${Number(o.totalVnd).toLocaleString("vi-VN")}đ` : (o.totalCny ? `¥${o.totalCny}` : ""),
-    ...extraVars
-  };
-  const tpl = renderPushTemplate(cms, kind, vars);
-  const fullUrl = /^https?:\/\//i.test(tpl.target_url)
-    ? tpl.target_url
-    : `${baseUrl}${tpl.target_url.startsWith("/") ? "" : "/"}${tpl.target_url}`;
-  const job = sendWebpushrNotification(env, {
-    title: tpl.title,
-    message: tpl.message,
-    target_url: fullUrl,
-    attribute: { order_id: oid }
-  });
-  if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(job);
-}
-
-function pushAdminEvent(ctx, env, cms, kind, o, me, extraVars = {}) {
-  if (!String(env?.WEBPUSHR_KEY || "").trim() || !String(env?.WEBPUSHR_AUTH_TOKEN || "").trim()) return;
-  if (!isPushEventEnabled(cms, kind)) return;
-  const baseUrl = me?.PD ? String(me.PD).trim().replace(/\/+$/, "") : "";
-  const vars = {
-    id: (o && o.id) ? String(o.id).trim() : "",
     pkg: (o && (o.pkgName || o.pkg)) || "VPN",
     expDate: (o && o.expDate) || "",
     email: (o && o.email) || "",
@@ -9352,12 +9340,12 @@ function pushAdminEvent(ctx, env, cms, kind, o, me, extraVars = {}) {
   const tpl = renderPushTemplate(cms, kind, vars);
   const fullUrl = /^https?:\/\//i.test(tpl.target_url)
     ? tpl.target_url
-    : `${baseUrl}${tpl.target_url.startsWith("/") ? "" : "/"}${tpl.target_url || "/admin"}`;
+    : `${baseUrl}${tpl.target_url.startsWith("/") ? "" : "/"}${tpl.target_url || (isAdmin ? "/admin" : "/")}`;
   const job = sendWebpushrNotification(env, {
     title: tpl.title,
     message: tpl.message,
     target_url: fullUrl,
-    attribute: { role: "admin" }
+    attribute: isAdmin ? { role: "admin" } : { order_id: oid }
   });
   if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(job);
 }

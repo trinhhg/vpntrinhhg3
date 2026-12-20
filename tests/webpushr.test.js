@@ -167,6 +167,15 @@ describe('Webpushr REST API Integration', () => {
       { id: 'DH123456', gb: '88', pkg: 'VIP1' }
     );
     expect(rendered).toEqual({ title: 'Data DH123456', message: 'Da dung 88GB goi VIP1', target_url: '/portal/order/DH123456' });
+
+    expect(DEFAULT_PUSH_CONFIG.events.support).toBe(true);
+    expect(DEFAULT_PUSH_CONFIG.templates.support.target_url).toBe('/portal/order/{id}');
+    const aliased = renderPushTemplate(
+      { pushConfig: { templates: { support: { title: 'Ho tro {orderId}', message: '{pkgName} HSD {exp} ({reason})', target_url: '/portal/order/{orderId}' } } } },
+      'support',
+      { orderId: 'DH555666', pkgName: 'VIP2', exp: '30/12/2026', reason: 'Can huong dan' }
+    );
+    expect(aliased).toEqual({ title: 'Ho tro DH555666', message: 'VIP2 HSD 30/12/2026 (Can huong dan)', target_url: '/portal/order/DH555666' });
   });
 
   it('runExpiryPushCron tôn trọng công tắc pushConfig.events.exp === false và template tùy chỉnh', async () => {

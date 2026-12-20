@@ -2092,7 +2092,7 @@ const P0 = { t: "portal", x: "TRUY CẬP CỔNG KHÁCH HÀNG" }, S0 = { t: "supp
 // Mẫu hệ thống: bản sao đúng cấu trúc SYS_TPL của Worker. UI chỉ cho sửa 5 mẫu; renew/upgrade giữ mặc định của Worker.
 const SYS_TPL = {
   success: {
-    subject: "VPN Trinh Hg - Kích hoạt thành công",
+    subject: "VPNTrinhHg - Kích hoạt thành công",
     title: "KÍCH HOẠT THÀNH CÔNG",
     c1: "#4f46e5",
     c2: "#8b5cf6",
@@ -2104,7 +2104,7 @@ const SYS_TPL = {
     }, { t: "orderid", label: "MÃ ĐƠN HÀNG CỦA BẠN" }, P0, S0]
   },
   renew: {
-    subject: "VPN Trinh Hg - Gia hạn thành công",
+    subject: "VPNTrinhHg - Gia hạn thành công",
     title: "GIA HẠN THÀNH CÔNG",
     c1: "#4f46e5",
     c2: "#8b5cf6",
@@ -2116,7 +2116,7 @@ const SYS_TPL = {
     }, { t: "orderid", label: "MÃ ĐƠN HÀNG CỦA BẠN" }, P0, S0]
   },
   upgrade: {
-    subject: "VPN Trinh Hg - Nâng cấp thành công",
+    subject: "VPNTrinhHg - Nâng cấp thành công",
     title: "NÂNG CẤP THÀNH CÔNG",
     c1: "#4f46e5",
     c2: "#8b5cf6",
@@ -2128,7 +2128,7 @@ const SYS_TPL = {
     }, { t: "orderid", label: "MÃ ĐƠN HÀNG CỦA BẠN" }, P0, S0]
   },
   failed: {
-    subject: "VPN Trinh Hg - Kích hoạt thất bại",
+    subject: "VPNTrinhHg - Kích hoạt thất bại",
     title: "KÍCH HOẠT THẤT BẠI",
     c1: "#ef4444",
     c2: "#b91c1c",
@@ -2145,7 +2145,7 @@ const SYS_TPL = {
     }, P0, S0]
   },
   exp: {
-    subject: "VPN Trinh Hg - Gói VPN sắp hết hạn",
+    subject: "VPNTrinhHg - Gói VPN sắp hết hạn",
     title: "GÓI VPN SẮP HẾT HẠN",
     c1: "#f59e0b",
     c2: "#d97706",
@@ -2163,7 +2163,7 @@ const SYS_TPL = {
     }, { t: "portal", x: "GIA HẠN NGAY TẠI WEBSITE" }, S0]
   },
   support: {
-    subject: "VPN Trinh Hg - Hỗ trợ cài đặt",
+    subject: "VPNTrinhHg - Hỗ trợ cài đặt",
     title: "HỖ TRỢ CÀI ĐẶT",
     c1: "#2563eb",
     c2: "#1d4ed8",
@@ -2181,7 +2181,7 @@ const SYS_TPL = {
     }, P0, S0]
   },
   data: {
-    subject: "VPN Trinh Hg - Báo cáo dung lượng {orderId}",
+    subject: "VPNTrinhHg - Báo cáo dung lượng {orderId}",
     title: "KẾT QUẢ TRA CỨU\nDUNG LƯỢNG",
     c1: "#8b5cf6",
     c2: "#6d28d9",
@@ -2276,16 +2276,18 @@ function sendExpMail(id) {
   const lockTs = parseDmy(o.expDate), dl = lockTs > nowMs() ? Math.floor((lockTs - nowMs()) / 864e5) : 0;
   const msg = dl <= 1 ? "**ngày mai hết hạn**" : `còn **${dl} ngày** (hết hạn **${o.expDate}**)`;
   sendMailClient(o.email, subjVars(getTpl("exp").subject, orderVars(o, { expText: msg.replace(/\*\*/g, "") })), mailExp(o, msg));
+  aj("/api/admin/push/send", { method: "POST", soft: true, body: { mode: "order", orderId: o.id, eventKey: "exp", vars: { id: o.id, pkg: pkgLabel(o), expDate: o.expDate || "", daysLeft: dl } } }).catch(() => {});
   logEvent("ok", "Gửi mail", "Nhắc hết hạn (thủ công) → " + o.email, o.id);
-  toast("Đã gửi mail nhắc hết hạn");
+  toast("Đã gửi mail + Push nhắc hết hạn");
 }
 function sendZaloMail(id) {
   if (!isMailMaster()) return toast("Đang ở chế độ SLAVE Email", "err");
   const o = ordersDb.find(x => x.id === id);
   if (!o?.email) return toast("Chưa có email", "err");
   sendMailClient(o.email, subjVars(getTpl("support").subject, orderVars(o)), mailZalo(o));
+  aj("/api/admin/push/send", { method: "POST", soft: true, body: { mode: "order", orderId: o.id, eventKey: "support", vars: { id: o.id, pkg: pkgLabel(o) } } }).catch(() => {});
   logEvent("ok", "Gửi mail", "Hỗ trợ cài đặt → " + o.email, o.id);
-  toast("Đã gửi mail nhắc hỗ trợ cài đặt");
+  toast("Đã gửi mail + Push nhắc hỗ trợ cài đặt");
 }
 
 
@@ -4068,13 +4070,6 @@ function setTopNoticePreviewDevice(dev) {
   renderTopNoticeAdminPreview();
 }
 
-function selectTopNoticeType(type) {
-  const sel = $("topNoticeType");
-  const clean = type === "warning" || type === "info" ? type : "promo";
-  if (sel) sel.value = clean;
-  renderTopNoticeAdminPreview();
-}
-
 function selectTopNoticeStyle(style) {
   const valid = ["aurora", "countdown", "glass", "floating", "alert"];
   const clean = valid.includes(style) ? style : "aurora";
@@ -4083,6 +4078,13 @@ function selectTopNoticeStyle(style) {
   if (clean === "alert" && $("topNoticeType")) $("topNoticeType").value = "warning";
   if (clean === "glass" && $("topNoticeType")) $("topNoticeType").value = "info";
   if ((clean === "aurora" || clean === "countdown") && $("topNoticeType")) $("topNoticeType").value = "promo";
+  renderTopNoticeAdminPreview();
+}
+
+function selectTopNoticeEffect(effect) {
+  const valid = ["basic", "christmas", "tet", "flash", "cyber"];
+  const clean = valid.includes(effect) ? effect : "basic";
+  if ($("topNoticeEffect")) $("topNoticeEffect").value = clean;
   renderTopNoticeAdminPreview();
 }
 
@@ -4099,6 +4101,34 @@ function selectTopNoticeAccent(accent) {
   renderTopNoticeAdminPreview();
 }
 
+function buildAdminCountdownBoxes(ms) {
+  const secTotal = Math.max(0, Math.floor(ms / 1000));
+  const totalHours = Math.floor(secTotal / 3600);
+  const pad = n => String(n).padStart(2, "0");
+  const box = ch => `<span class="tn-cd-digit">${ch}</span>`;
+  const msStr = pad(Math.floor((secTotal % 3600) / 60));
+  const ssStr = pad(secTotal % 60);
+  if (totalHours >= 100) {
+    const dStr = String(Math.floor(secTotal / 86400));
+    const hStr = pad(Math.floor((secTotal % 86400) / 3600));
+    return `${dStr.split("").map(box).join("")}<span class="tn-cd-unit">d</span>${box(hStr[0])}${box(hStr[1])}<span class="tn-cd-sep">:</span>${box(msStr[0])}${box(msStr[1])}<span class="tn-cd-sep">:</span>${box(ssStr[0])}${box(ssStr[1])}`;
+  }
+  const hStr = pad(totalHours);
+  return `${box(hStr[0])}${box(hStr[1])}<span class="tn-cd-sep">:</span>${box(msStr[0])}${box(msStr[1])}<span class="tn-cd-sep">:</span>${box(ssStr[0])}${box(ssStr[1])}`;
+}
+
+function buildAdminFxDots(effect) {
+  const map = {
+    christmas: ["❄", "❅", "•", "❄", "•", "❅"],
+    tet: ["🌸", "🌼", "✨", "🌸", "🌼", "✨"],
+    flash: ["⚡", "✦", "⚡", "✦", "⚡"],
+    cyber: ["·", "▪", "·", "▫", "·"]
+  };
+  const g = map[effect];
+  if (!g) return "";
+  return g.map((ch, i) => `<span class="tn-fx-dot" style="left:${Math.round(((i + 0.5) / g.length) * 96)}%;animation-duration:${(3.4 + (i % 3) * 1.0).toFixed(1)}s;animation-delay:${(i * 0.5).toFixed(2)}s;">${ch}</span>`).join("");
+}
+
 function applyTopNoticePreset(preset) {
   const fmtLocal = (msAhead) => {
     const d = new Date(Date.now() + msAhead);
@@ -4107,28 +4137,29 @@ function applyTopNoticePreset(preset) {
   };
   const presets = {
     flash_sale: {
-      enabled: true, type: "promo", style: "countdown", placement: "top", accent: "rose",
+      enabled: true, type: "promo", style: "countdown", effect: "flash", placement: "top", accent: "rose",
       badgeText: "FLASH SALE", title: "Giảm đến 20% toàn bộ gói VIP · Kết thúc sau",
-      text: "Áp dụng tự động khi đặt đơn qua VietQR hôm nay.", showCountdown: true,
-      endTime: fmtLocal(3 * 864e5), showCta: true, btnText: "Săn ngay", link: "#packages", closeable: true
+      showCountdown: true, endTime: fmtLocal(18 * 3600 * 1000), showCta: true, btnText: "Săn ngay", link: "#packages", closeable: true
     },
-    feature_new: {
-      enabled: true, type: "info", style: "glass", placement: "top", accent: "indigo",
-      badgeText: "NEW", title: "Hỗ trợ nhập 1 chạm Hiddify v5+ không cảnh báo TLS",
-      text: "Toàn bộ node HK/TW và thông tin gói đã được tối ưu bảo mật tự động.", showCountdown: false,
-      endTime: "", showCta: true, btnText: "Xem hướng dẫn", link: "/portal/guide", closeable: true
+    tet_vn: {
+      enabled: true, type: "promo", style: "aurora", effect: "tet", placement: "top", accent: "rose",
+      badgeText: "TẾT 2027", title: "Chúc Mừng Năm Mới · Tặng +5 ngày cho mọi đơn gia hạn",
+      showCountdown: true, endTime: fmtLocal(5 * 864e5), showCta: true, btnText: "Nhận lộc", link: "#packages", closeable: true
+    },
+    christmas: {
+      enabled: true, type: "promo", style: "aurora", effect: "christmas", placement: "top", accent: "emerald",
+      badgeText: "NOEL", title: "Giáng Sinh An Lành · Ưu đãi gói năm tiết kiệm 25%",
+      showCountdown: true, endTime: fmtLocal(4 * 864e5), showCta: true, btnText: "Xem ưu đãi", link: "#packages", closeable: true
     },
     maintenance: {
-      enabled: true, type: "warning", style: "alert", placement: "top", accent: "amber",
+      enabled: true, type: "warning", style: "alert", effect: "basic", placement: "top", accent: "amber",
       badgeText: "LƯU Ý", title: "Bảo trì nâng cấp cụm máy chủ 02:00 – 02:15 đêm nay",
-      text: "Kết nối có thể gián đoạn 1-2 phút trong khung giờ nâng cấp định kỳ.", showCountdown: false,
-      endTime: "", showCta: true, btnText: "Kiểm tra đơn", link: "/portal", closeable: false
+      showCountdown: false, endTime: "", showCta: true, btnText: "Kiểm tra đơn", link: "/portal", closeable: false
     },
     floating_promo: {
-      enabled: true, type: "promo", style: "floating", placement: "bottom", accent: "slate",
-      badgeText: "VIP", title: "Tặng +3 ngày cho đơn gia hạn từ 3 tháng",
-      text: "Áp dụng cả trong Portal đơn hàng hiện tại.", showCountdown: false,
-      endTime: "", showCta: true, btnText: "Gia hạn ngay", link: "/portal", closeable: true
+      enabled: true, type: "promo", style: "floating", effect: "cyber", placement: "bottom", accent: "slate",
+      badgeText: "NEW", title: "Hỗ trợ Hiddify v5+ không cảnh báo TLS · Tối ưu node HK/TW",
+      showCountdown: false, endTime: "", showCta: true, btnText: "Xem hướng dẫn", link: "/portal/guide", closeable: true
     }
   };
   const p = presets[preset];
@@ -4136,11 +4167,11 @@ function applyTopNoticePreset(preset) {
   if ($("topNoticeOn")) $("topNoticeOn").checked = p.enabled;
   if ($("topNoticeType")) $("topNoticeType").value = p.type;
   if ($("topNoticeStyle")) $("topNoticeStyle").value = p.style;
+  if ($("topNoticeEffect")) $("topNoticeEffect").value = p.effect;
   if ($("topNoticePlacement")) $("topNoticePlacement").value = p.placement;
   if ($("topNoticeAccent")) $("topNoticeAccent").value = p.accent;
   if ($("topNoticeBadgeText")) $("topNoticeBadgeText").value = p.badgeText;
   if ($("topNoticeTitle")) $("topNoticeTitle").value = p.title;
-  if ($("topNoticeText")) $("topNoticeText").value = p.text;
   if ($("topNoticeShowCountdown")) $("topNoticeShowCountdown").checked = p.showCountdown;
   if ($("topNoticeEndTime")) $("topNoticeEndTime").value = p.endTime;
   if ($("topNoticeShowCta")) $("topNoticeShowCta").checked = p.showCta;
@@ -4150,35 +4181,30 @@ function applyTopNoticePreset(preset) {
   renderTopNoticeAdminPreview();
 }
 
-function syncTopNoticeStudioButtons(type, style, placement, accent) {
-  const activeTypeCls = {
-    promo: "bg-indigo-50 border-indigo-400 text-indigo-800 shadow-xs",
-    info: "bg-sky-50 border-sky-400 text-sky-800 shadow-xs",
-    warning: "bg-amber-50 border-amber-400 text-amber-800 shadow-xs"
-  };
-  document.querySelectorAll("#topNoticeThemePills .tn-theme-pill").forEach(btn => {
-    const t = btn.getAttribute("data-tn-theme");
-    btn.className = "tn-theme-pill px-2 py-2 rounded-xl border text-center transition font-bold " +
-      (t === type ? (activeTypeCls[t] || activeTypeCls.promo) : "border-slate-200 bg-white text-slate-600 hover:border-slate-300");
-  });
+function syncTopNoticeStudioButtons(style, effect, placement, accent) {
   document.querySelectorAll("#topNoticeStylePills .tn-style-pill").forEach(btn => {
     const s = btn.getAttribute("data-tn-style");
-    btn.className = "tn-style-pill px-2 py-2 rounded-xl border text-center transition font-bold " +
+    btn.className = "tn-style-pill px-2 py-1.5 rounded-xl border text-center transition font-bold " +
       (s === style ? "border-indigo-500 bg-indigo-50 text-indigo-800 shadow-xs" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300");
+  });
+  document.querySelectorAll("#topNoticeEffectPills .tn-effect-pill").forEach(btn => {
+    const e = btn.getAttribute("data-tn-effect");
+    btn.className = "tn-effect-pill px-2 py-1.5 rounded-xl border text-center transition font-bold " +
+      (e === effect ? "border-rose-400 bg-rose-50 text-rose-800 shadow-xs" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300");
   });
   document.querySelectorAll("#topNoticePlacementPills .tn-place-pill").forEach(btn => {
     const p = btn.getAttribute("data-tn-place");
-    btn.className = "tn-place-pill px-2.5 py-2 rounded-xl border text-center transition font-bold " +
+    btn.className = "tn-place-pill px-2 py-1.5 rounded-xl border text-center transition font-bold " +
       (p === placement ? "border-indigo-500 bg-indigo-50 text-indigo-800 shadow-xs" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300");
   });
   document.querySelectorAll("#topNoticeAccentDots .tn-accent-dot").forEach(btn => {
     const a = btn.getAttribute("data-tn-accent");
     if (a === "auto") {
-      btn.className = "tn-accent-dot px-2 py-1.5 rounded-lg border text-[10px] font-extrabold transition " +
+      btn.className = "tn-accent-dot px-2 py-1 rounded-lg border text-[10px] font-extrabold transition " +
         (a === accent ? "border-indigo-500 bg-indigo-50 text-indigo-700" : "border-slate-200 bg-white text-slate-600");
     } else {
       const bgMap = { indigo: "bg-indigo-600", rose: "bg-rose-600", emerald: "bg-emerald-600", amber: "bg-amber-500", slate: "bg-slate-800" };
-      btn.className = `tn-accent-dot w-7 h-7 rounded-full ${bgMap[a] || "bg-indigo-600"} border-2 border-white transition ` +
+      btn.className = `tn-accent-dot w-6 h-6 rounded-full ${bgMap[a] || "bg-indigo-600"} border-2 border-white transition ` +
         (a === accent ? "ring-2 ring-indigo-600 scale-110" : "ring-1 ring-slate-200 opacity-80 hover:opacity-100");
     }
   });
@@ -4191,20 +4217,19 @@ function renderTopNoticeAdminPreview() {
   const rawType = $("topNoticeType") ? $("topNoticeType").value : "promo";
   const type = rawType === "warning" || rawType === "info" ? rawType : "promo";
   const validStyles = ["aurora", "countdown", "glass", "floating", "alert"];
-  const rawStyle = $("topNoticeStyle") ? $("topNoticeStyle").value : "";
-  const style = validStyles.includes(rawStyle) ? rawStyle : (type === "warning" ? "alert" : (type === "info" ? "glass" : "aurora"));
-  const placement = $("topNoticePlacement") && $("topNoticePlacement").value === "bottom" ? "bottom" : "top";
+  const style = validStyles.includes($("topNoticeStyle")?.value) ? $("topNoticeStyle").value : (type === "warning" ? "alert" : (type === "info" ? "glass" : "aurora"));
+  const validEffects = ["basic", "christmas", "tet", "flash", "cyber"];
+  const effect = validEffects.includes($("topNoticeEffect")?.value) ? $("topNoticeEffect").value : "basic";
+  const placement = $("topNoticePlacement")?.value === "bottom" ? "bottom" : "top";
   const validAccents = ["auto", "indigo", "rose", "emerald", "amber", "slate"];
-  const rawAccent = $("topNoticeAccent") ? $("topNoticeAccent").value : "auto";
-  const accent = validAccents.includes(rawAccent) ? rawAccent : "auto";
-  syncTopNoticeStudioButtons(type, style, placement, accent);
+  const accent = validAccents.includes($("topNoticeAccent")?.value) ? $("topNoticeAccent").value : "auto";
+  syncTopNoticeStudioButtons(style, effect, placement, accent);
 
-  const badgeText = $("topNoticeBadgeText") ? $("topNoticeBadgeText").value.trim() : "";
-  const title = $("topNoticeTitle") ? $("topNoticeTitle").value.trim() : "";
-  const text = $("topNoticeText") ? $("topNoticeText").value.trim() : "";
-  const btnText = $("topNoticeBtnText") ? $("topNoticeBtnText").value.trim() : "";
-  const endTime = $("topNoticeEndTime") ? $("topNoticeEndTime").value : "";
-  const showCountdown = $("topNoticeShowCountdown") ? $("topNoticeShowCountdown").checked : false;
+  const badgeText = $("topNoticeBadgeText")?.value.trim() || "";
+  const title = $("topNoticeTitle")?.value.trim() || "";
+  const btnText = $("topNoticeBtnText")?.value.trim() || "";
+  const endTime = $("topNoticeEndTime")?.value || "";
+  const showCountdown = $("topNoticeShowCountdown")?.checked || false;
   const closeable = $("topNoticeCloseable") ? $("topNoticeCloseable").checked : true;
   const showCta = $("topNoticeShowCta") ? $("topNoticeShowCta").checked : true;
   const isDark = topNoticePreviewTheme === "dark";
@@ -4214,8 +4239,8 @@ function renderTopNoticeAdminPreview() {
     ? "rounded-xl overflow-hidden border border-slate-800 bg-slate-950 p-2.5 transition-colors"
     : "rounded-xl overflow-hidden border border-slate-200 bg-slate-100/70 p-2.5 transition-colors";
 
-  if (!title && !text) {
-    box.innerHTML = `<div class="text-center py-3 text-xs ${isDark ? "text-slate-400" : "text-slate-500"} italic">Nhập tiêu đề hoặc nội dung ở bên dưới (hoặc chọn Mẫu nhanh) để xem trước trực tiếp...</div>`;
+  if (!title) {
+    box.innerHTML = `<div class="text-center py-3 text-xs ${isDark ? "text-slate-400" : "text-slate-500"} italic">Nhập tiêu đề hoặc chọn Mẫu nhanh để xem trước trực tiếp...</div>`;
     return;
   }
 
@@ -4224,63 +4249,59 @@ function renderTopNoticeAdminPreview() {
     : (style === "alert" ? "amber" : (style === "countdown" ? "rose" : (style === "floating" ? "slate" : "indigo")));
   const isGlass = style === "glass" || style === "alert";
   const gradMap = {
-    indigo: isDark ? "from-indigo-950 via-violet-950 to-slate-900 text-indigo-50 border-indigo-500/35" : "from-indigo-600 via-violet-600 to-fuchsia-600 text-white border-white/20",
-    rose: isDark ? "from-rose-950 via-pink-950 to-slate-900 text-rose-50 border-rose-500/35" : "from-rose-600 via-pink-600 to-fuchsia-600 text-white border-white/20",
-    emerald: isDark ? "from-emerald-950 via-teal-950 to-slate-900 text-emerald-50 border-emerald-500/35" : "from-emerald-600 via-teal-600 to-cyan-600 text-white border-white/20",
-    amber: isDark ? "from-amber-950 via-orange-950 to-slate-900 text-amber-50 border-amber-500/35" : "from-amber-500 via-orange-500 to-rose-500 text-white border-white/20",
-    slate: "from-slate-800 via-slate-900 to-indigo-950 text-white border-white/15"
+    indigo: "from-indigo-600 via-violet-600 to-fuchsia-600 text-white border-white/20",
+    rose: "from-rose-600 via-pink-600 to-orange-500 text-white border-white/20",
+    emerald: "from-emerald-600 via-teal-600 to-cyan-600 text-white border-white/20",
+    amber: "from-amber-500 via-orange-500 to-rose-500 text-white border-white/20",
+    slate: "from-slate-800 via-indigo-950 to-slate-900 text-white border-white/15"
   };
   const glassMap = {
-    indigo: isDark ? "bg-slate-900 text-slate-100 border-indigo-500/30" : "bg-white text-slate-800 border-indigo-200",
-    rose: isDark ? "bg-slate-900 text-slate-100 border-rose-500/30" : "bg-white text-slate-800 border-rose-200",
-    emerald: isDark ? "bg-slate-900 text-slate-100 border-emerald-500/30" : "bg-white text-slate-800 border-emerald-200",
-    amber: isDark ? "bg-amber-950/90 text-amber-100 border-amber-500/35" : "bg-gradient-to-r from-amber-50 to-orange-50 text-amber-950 border-amber-300",
-    slate: isDark ? "bg-slate-900 text-slate-100 border-white/15" : "bg-slate-50 text-slate-800 border-slate-200"
+    indigo: isDark ? "bg-slate-900/95 text-slate-100 border-indigo-500/40" : "bg-white/95 text-slate-800 border-indigo-200",
+    rose: isDark ? "bg-slate-900/95 text-slate-100 border-rose-500/40" : "bg-white/95 text-slate-800 border-rose-200",
+    emerald: isDark ? "bg-slate-900/95 text-slate-100 border-emerald-500/40" : "bg-white/95 text-slate-800 border-emerald-200",
+    amber: isDark ? "bg-amber-950/90 text-amber-100 border-amber-500/40" : "bg-gradient-to-r from-amber-50 to-orange-50 text-amber-950 border-amber-300",
+    slate: isDark ? "bg-slate-900/95 text-slate-100 border-white/15" : "bg-slate-50 text-slate-800 border-slate-200"
   };
   const barCls = isGlass ? glassMap[effAccent] : `bg-gradient-to-r ${gradMap[effAccent]}`;
-  const badgeCls = isGlass
-    ? (isDark ? "bg-white/10 text-white border border-white/20" : (effAccent === "amber" ? "bg-amber-500 text-white" : "bg-indigo-50 text-indigo-700 border border-indigo-200"))
-    : "bg-white/20 text-white border border-white/30";
-  const ctaCls = isGlass
-    ? (effAccent === "amber" ? "bg-amber-600 text-white" : "bg-indigo-600 text-white")
-    : "bg-white text-slate-900 shadow-sm";
-  const iconCls = style === "alert" ? "fas fa-triangle-exclamation text-[9px]" : (style === "countdown" ? "fas fa-stopwatch text-[9px]" : (style === "glass" ? "fas fa-circle-info text-[9px]" : "fas fa-bolt text-[9px]"));
+  const badgeCls = effect !== "basic"
+    ? "bg-white/22 text-white border border-white/35"
+    : (isGlass
+      ? (isDark ? "bg-white/10 text-white border border-white/20" : (effAccent === "amber" ? "bg-amber-500 text-white" : "bg-indigo-50 text-indigo-700 border border-indigo-200"))
+      : "bg-white/20 text-white border border-white/30");
+  const ctaCls = effect !== "basic"
+    ? "bg-white text-slate-900 shadow-sm"
+    : (isGlass ? (effAccent === "amber" ? "bg-amber-600 text-white" : "bg-indigo-600 text-white") : "bg-white text-slate-900 shadow-sm");
+  const iconCls = effect === "christmas" ? "fas fa-snowflake text-[9px]" : (effect === "tet" ? "fas fa-fan text-[9px]" : (style === "alert" ? "fas fa-triangle-exclamation text-[9px]" : (style === "countdown" ? "fas fa-stopwatch text-[9px]" : (style === "glass" ? "fas fa-circle-info text-[9px]" : "fas fa-bolt text-[9px]"))));
   const labelTxt = badgeText || (style === "alert" ? "Lưu ý" : (style === "glass" ? "Thông báo" : "Ưu đãi"));
   const endT = endTime ? new Date(endTime).getTime() : NaN;
-  let timerStr = "";
-  if ((showCountdown || style === "countdown") && !isNaN(endT) && endT > Date.now()) {
-    const sec = Math.floor((endT - Date.now()) / 1000);
-    const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
-    const pad = n => String(n).padStart(2, "0");
-    timerStr = d > 0 ? `${d}d ${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(h)}:${pad(m)}:${pad(s)}`;
-  } else if (showCountdown || style === "countdown") {
-    timerStr = "02d 14:35:00";
-  }
-
-  const hasDetail = !!(title && text && title !== text);
+  const cdHtml = (showCountdown || style === "countdown")
+    ? buildAdminCountdownBoxes(!isNaN(endT) && endT > Date.now() ? (endT - Date.now()) : (14 * 3600 + 35 * 60 + 20) * 1000)
+    : "";
   const hasCta = showCta && btnText !== "";
-  const isIsland = style === "floating" || placement === "bottom";
 
   const barHtml = `
-    <div class="${isIsland ? "mx-2 my-1.5 rounded-xl border shadow-md" : "w-full border-b"} px-3 py-2 flex items-center ${isMob ? "justify-between" : "justify-center relative"} gap-2.5 ${barCls}">
-      <div class="flex items-center ${isMob ? "flex-1 min-w-0" : "justify-center max-w-[85%]"} gap-2">
-        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider shrink-0 ${badgeCls}">
-          <span class="w-1.5 h-1.5 rounded-full bg-current opacity-85"></span>
-          <span>${esc(labelTxt)}</span>
-        </span>
-        <span class="text-[12px] font-semibold leading-snug ${isMob ? "truncate" : "text-center line-clamp-1"}">${esc(title || text)}</span>
-        ${timerStr ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-black/20 text-[10px] font-mono font-bold tabular-nums shrink-0">${timerStr}</span>` : ""}
-        ${hasDetail ? `<span class="text-[11px] font-semibold underline underline-offset-4 decoration-current/45 shrink-0">Chi tiết</span>` : ""}
-        ${hasCta ? `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 ${ctaCls}">${esc(btnText)} <i class="fas fa-arrow-right text-[9px]"></i></span>` : ""}
+    <div class="top-notice-bar border-b ${barCls}" data-notice-style="${style}" data-notice-effect="${effect}">
+      <div class="tn-fx-layer">${buildAdminFxDots(effect)}</div>
+      <div class="relative z-[2] ${isMob ? "pl-2.5 pr-8 py-1.5 flex flex-col gap-1.5" : "px-3 min-h-[40px] py-1.5 flex items-center justify-between gap-2.5"}">
+        <div class="flex items-center gap-2 min-w-0 flex-1">
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase tracking-wider shrink-0 leading-none ${badgeCls}">
+            <i class="${iconCls}"></i><span>${esc(labelTxt)}</span>
+          </span>
+          <span class="text-[12px] font-bold truncate leading-snug min-w-0 flex-1">${esc(title)}</span>
+        </div>
+        <div class="flex items-center ${isMob ? "justify-between" : "justify-end"} gap-1.5 shrink-0">
+          ${cdHtml ? `<div class="tn-cd-wrap shrink-0">${cdHtml}</div>` : ""}
+          ${hasCta ? `<span class="inline-flex items-center gap-1 h-6 px-2.5 rounded-full text-[10.5px] font-extrabold whitespace-nowrap shrink-0 ${ctaCls}">${esc(btnText)} <i class="fas fa-arrow-right text-[8.5px]"></i></span>` : ""}
+          ${closeable ? `<span class="${isMob ? "absolute top-1.5 right-1.5" : ""} w-5 h-5 rounded-full inline-flex items-center justify-center opacity-80 shrink-0"><i class="fas fa-xmark text-[11px]"></i></span>` : ""}
+        </div>
       </div>
-      ${closeable ? `<span class="${isMob ? "" : "absolute right-2.5"} w-6 h-6 rounded-full inline-flex items-center justify-center opacity-75 shrink-0"><i class="fas fa-xmark text-xs"></i></span>` : ""}
     </div>`;
 
   const navHtml = `
     <div class="px-3.5 py-2 flex items-center justify-between text-[11px] ${isDark ? "text-slate-300" : "text-slate-500"}">
       <div class="flex items-center gap-2 font-extrabold ${isDark ? "text-white" : "text-slate-900"}">
         <span class="w-5 h-5 rounded-md bg-indigo-600 text-white inline-flex items-center justify-center text-[9px]"><i class="fas fa-shield-halved"></i></span>
-        <span>VPN Trinh Hg</span>
+        <span>VPNTrinhHg</span>
       </div>
       <div class="flex items-center gap-2 opacity-60 text-[10px] font-bold">
         <span>Gói cước</span><span>·</span><span>Tra cứu</span>${isMob ? "" : "<span>·</span><span>Hỗ trợ</span>"}
@@ -4297,18 +4318,18 @@ function renderTopNoticeAdminPreview() {
 
 function readTopNoticeForm() {
   const cur = (cmsDb && cmsDb.settings && cmsDb.settings.headerDrawer) || {};
-  if (!$("topNoticeText") && !$("topNoticeTitle")) return cur;
+  if (!$("topNoticeTitle")) return cur;
   return {
     enabled: $("topNoticeOn") ? $("topNoticeOn").checked : false,
     type: $("topNoticeType") ? $("topNoticeType").value : "promo",
     style: $("topNoticeStyle") ? $("topNoticeStyle").value : "aurora",
+    effect: $("topNoticeEffect") ? $("topNoticeEffect").value : "basic",
     placement: $("topNoticePlacement") && $("topNoticePlacement").value === "bottom" ? "bottom" : "top",
     accent: $("topNoticeAccent") ? $("topNoticeAccent").value : "auto",
     badgeText: $("topNoticeBadgeText") ? $("topNoticeBadgeText").value.trim() : "",
     showCountdown: $("topNoticeShowCountdown") ? $("topNoticeShowCountdown").checked : false,
     title: $("topNoticeTitle") ? $("topNoticeTitle").value.trim() : "",
     showCta: $("topNoticeShowCta") ? $("topNoticeShowCta").checked : true,
-    text: $("topNoticeText") ? $("topNoticeText").value.trim() : "",
     btnText: $("topNoticeBtnText") ? $("topNoticeBtnText").value.trim() : "",
     link: $("topNoticeLink") ? $("topNoticeLink").value.trim() : "",
     endTime: $("topNoticeEndTime") ? $("topNoticeEndTime").value : "",
@@ -4321,15 +4342,16 @@ function hydrateTopNoticeForm() {
   const type = d.type === "warning" || d.type === "info" ? d.type : "promo";
   const validStyles = ["aurora", "countdown", "glass", "floating", "alert"];
   const style = validStyles.includes(d.style) ? d.style : (type === "warning" ? "alert" : (type === "info" ? "glass" : "aurora"));
+  const validEffects = ["basic", "christmas", "tet", "flash", "cyber"];
   if ($("topNoticeOn")) $("topNoticeOn").checked = !!d.enabled;
   if ($("topNoticeType")) $("topNoticeType").value = type;
   if ($("topNoticeStyle")) $("topNoticeStyle").value = style;
+  if ($("topNoticeEffect")) $("topNoticeEffect").value = validEffects.includes(d.effect) ? d.effect : "basic";
   if ($("topNoticePlacement")) $("topNoticePlacement").value = d.placement === "bottom" ? "bottom" : "top";
   if ($("topNoticeAccent")) $("topNoticeAccent").value = d.accent || "auto";
   if ($("topNoticeBadgeText")) $("topNoticeBadgeText").value = d.badgeText || "";
   if ($("topNoticeShowCountdown")) $("topNoticeShowCountdown").checked = !!d.showCountdown;
-  if ($("topNoticeTitle")) $("topNoticeTitle").value = d.title || "";
-  if ($("topNoticeText")) $("topNoticeText").value = d.text || "";
+  if ($("topNoticeTitle")) $("topNoticeTitle").value = d.title || d.text || "";
   if ($("topNoticeBtnText")) $("topNoticeBtnText").value = d.btnText || "";
   if ($("topNoticeLink")) $("topNoticeLink").value = d.link || "";
   if ($("topNoticeEndTime")) $("topNoticeEndTime").value = d.endTime || "";
@@ -7116,9 +7138,8 @@ const {
   mcLoadPreset, mcSwitchTab, renderMailComposer, mcInsertVar, mcRenderEditor, mcToHtml, mcPreview,
   mcSet, mcAdd, mcMove, mcDel, mcPickColor, mcColorInput, mcGrad, mcSaveTemplate, mcExtraAction,
   mcScan, mcRenderRecs, mcSend,
-  loadPushStudioStatus, renderPushStudio, pushSelectTpl, pushSetField, pushToggleEvent, pushToggleMaster,
-  pushInsertVar, pushResetTpl, pushSetPreviewMode, savePushStudioConfig, pushSelectSendMode,
-  pushApplyQuickPreset, pushFillLatestOrderId, sendPushQuickTest, registerAdminPushDevice
+  loadPushStudioStatus, syncInlinePushPanel, pushSelectTpl, pushSetField, pushToggleEvent, pushToggleMaster,
+  pushResetTpl, mcCopyMailToPush, mcBroadcastAllPush, registerAdminPushDevice
 } = mailMod;
 
 const reconcileMod = createReconcileModule({
@@ -7201,11 +7222,10 @@ const addFooterColumn = ftAddCol;
 
 Object.assign(window, {
   mcSelectBlock, mcSetField, mcRequestStop, mcToggleAllRecs, mcToggleRec,
-  loadPushStudioStatus, renderPushStudio, pushSelectTpl, pushSetField, pushToggleEvent, pushToggleMaster,
-  pushInsertVar, pushResetTpl, pushSetPreviewMode, savePushStudioConfig, pushSelectSendMode,
-  pushApplyQuickPreset, pushFillLatestOrderId, sendPushQuickTest, registerAdminPushDevice,
+  loadPushStudioStatus, syncInlinePushPanel, pushSelectTpl, pushSetField, pushToggleEvent, pushToggleMaster,
+  pushResetTpl, mcCopyMailToPush, mcBroadcastAllPush, registerAdminPushDevice,
   cmsUpdateTabField, cmsDelTabById, artDelInTab,
-  selectTopNoticeType, setTopNoticePreviewTheme, setTopNoticePreviewDevice,
+  selectTopNoticeEffect, setTopNoticePreviewTheme, setTopNoticePreviewDevice,
   selectTopNoticeStyle, selectTopNoticePlacement, selectTopNoticeAccent, applyTopNoticePreset,
   addFaqRow, saveFaqAdmin, addNewFaq, saveFaqs, delFaq, moveFaq, toggleFaqVisibility,
   switchFaqFooterPane, addFooterColumn, ftAddCol, ftToggleColVis, ftDelCol, ftAddLink, ftDelLink,
@@ -7287,10 +7307,88 @@ window.clearAllTransactions = clearAllTransactions;
 
 // Expose all admin functions and state to window for HTML inline event handlers
 if (typeof window !== 'undefined') {
-  const _exposed = [['mcSetMobilePane', typeof mcSetMobilePane !== 'undefined' ? mcSetMobilePane : undefined], ['closeAdminModal', typeof closeAdminModal !== 'undefined' ? closeAdminModal : undefined], ['renderGiftRulesAdmin', typeof renderGiftRulesAdmin !== 'undefined' ? renderGiftRulesAdmin : undefined], ['openAddGiftRuleModal', typeof openAddGiftRuleModal !== 'undefined' ? openAddGiftRuleModal : undefined], ['closeGiftRuleModal', typeof closeGiftRuleModal !== 'undefined' ? closeGiftRuleModal : undefined], ['saveGiftRuleModal', typeof saveGiftRuleModal !== 'undefined' ? saveGiftRuleModal : undefined], ['toggleGiftRuleStatus', typeof toggleGiftRuleStatus !== 'undefined' ? toggleGiftRuleStatus : undefined], ['deleteGiftRuleItem', typeof deleteGiftRuleItem !== 'undefined' ? deleteGiftRuleItem : undefined], ['updateGiftRulePkgCheckboxes', typeof updateGiftRulePkgCheckboxes !== 'undefined' ? updateGiftRulePkgCheckboxes : undefined], ['renderFlashSaleAdmin', typeof renderFlashSaleAdmin !== 'undefined' ? renderFlashSaleAdmin : undefined], ['saveFlashSaleConfig', typeof saveFlashSaleConfig !== 'undefined' ? saveFlashSaleConfig : undefined], ['renderCouponAdmin', typeof renderCouponAdmin !== 'undefined' ? renderCouponAdmin : undefined], ['toggleCouponStatus', typeof toggleCouponStatus !== 'undefined' ? toggleCouponStatus : undefined], ['deleteCouponItem', typeof deleteCouponItem !== 'undefined' ? deleteCouponItem : undefined], ['openAddCouponModal', typeof openAddCouponModal !== 'undefined' ? openAddCouponModal : undefined], ['closeCouponModal', typeof closeCouponModal !== 'undefined' ? closeCouponModal : undefined], ['saveCouponModal', typeof saveCouponModal !== 'undefined' ? saveCouponModal : undefined], ['saveRevRates', typeof saveRevRates !== 'undefined' ? saveRevRates : undefined], ['syncPublicPackagesPayload', typeof syncPublicPackagesPayload !== 'undefined' ? syncPublicPackagesPayload : undefined], ['toggleCouponCheckoutInput', typeof toggleCouponCheckoutInput !== 'undefined' ? toggleCouponCheckoutInput : undefined], ['renderExceptionsTab', typeof renderExceptionsTab !== 'undefined' ? renderExceptionsTab : undefined], ['manualMatchTx', typeof manualMatchTx !== 'undefined' ? manualMatchTx : undefined], ['rejectTxItem', typeof rejectTxItem !== 'undefined' ? rejectTxItem : undefined], ['toast', typeof toast !== 'undefined' ? toast : undefined], ['autoGrow', typeof autoGrow !== 'undefined' ? autoGrow : undefined], ['parseAny', typeof parseAny !== 'undefined' ? parseAny : undefined], ['tickClocks', typeof tickClocks !== 'undefined' ? tickClocks : undefined], ['paintTimeUI', typeof paintTimeUI !== 'undefined' ? paintTimeUI : undefined], ['pickTz', typeof pickTz !== 'undefined' ? pickTz : undefined], ['applySim', typeof applySim !== 'undefined' ? applySim : undefined], ['clearSim', typeof clearSim !== 'undefined' ? clearSim : undefined], ['pkgOf', typeof pkgOf !== 'undefined' ? pkgOf : undefined], ['ordMonths', typeof ordMonths !== 'undefined' ? ordMonths : undefined], ['webLabel', typeof webLabel !== 'undefined' ? webLabel : undefined], ['getMe', typeof getMe !== 'undefined' ? getMe : undefined], ['linkBottom', typeof linkBottom !== 'undefined' ? linkBottom : undefined], ['api', typeof api !== 'undefined' ? api : undefined], ['toLogin', typeof toLogin !== 'undefined' ? toLogin : undefined], ['doLogin', typeof doLogin !== 'undefined' ? doLogin : undefined], ['doLogout', typeof doLogout !== 'undefined' ? doLogout : undefined], ['resetAndHardReload', typeof resetAndHardReload !== 'undefined' ? resetAndHardReload : undefined], ['healLinks', typeof healLinks !== 'undefined' ? healLinks : undefined], ['applyPoll', typeof applyPoll !== 'undefined' ? applyPoll : undefined], ['fetchAll', typeof fetchAll !== 'undefined' ? fetchAll : undefined], ['pollMain', typeof pollMain !== 'undefined' ? pollMain : undefined], ['switchPkgSubTab', typeof switchPkgSubTab !== 'undefined' ? switchPkgSubTab : undefined], ['buildTabs', typeof buildTabs !== 'undefined' ? buildTabs : undefined], ['go', typeof go !== 'undefined' ? go : undefined], ['switchOrdTab', typeof switchOrdTab !== 'undefined' ? switchOrdTab : undefined], ['ordCard', typeof ordCard !== 'undefined' ? ordCard : undefined], ['renderOrd', typeof renderOrd !== 'undefined' ? renderOrd : undefined], ['updateOrderTogglesUI', typeof updateOrderTogglesUI !== 'undefined' ? updateOrderTogglesUI : undefined], ['autoFillNickname', typeof autoFillNickname !== 'undefined' ? autoFillNickname : undefined], ['updMonths', typeof updMonths !== 'undefined' ? updMonths : undefined], ['updAmountUi', typeof updAmountUi !== 'undefined' ? updAmountUi : undefined], ['fillAmount', typeof fillAmount !== 'undefined' ? fillAmount : undefined], ['getOrderAnchorTs', typeof getOrderAnchorTs !== 'undefined' ? getOrderAnchorTs : undefined], ['autoFillDays', typeof autoFillDays !== 'undefined' ? autoFillDays : undefined], ['onPkgChange', typeof onPkgChange !== 'undefined' ? onPkgChange : undefined], ['onMethodChange', typeof onMethodChange !== 'undefined' ? onMethodChange : undefined], ['recalcExpFromDays', typeof recalcExpFromDays !== 'undefined' ? recalcExpFromDays : undefined], ['recalcDaysFromExp', typeof recalcDaysFromExp !== 'undefined' ? recalcDaysFromExp : undefined], ['togSF', typeof togSF !== 'undefined' ? togSF : undefined], ['syncUpg', typeof syncUpg !== 'undefined' ? syncUpg : undefined], ['readModal', typeof readModal !== 'undefined' ? readModal : undefined], ['openOrdModal', typeof openOrdModal !== 'undefined' ? openOrdModal : undefined], ['saveOrd', typeof saveOrd !== 'undefined' ? saveOrd : undefined], ['delOrd', typeof delOrd !== 'undefined' ? delOrd : undefined], ['getMissingOrders', typeof getMissingOrders !== 'undefined' ? getMissingOrders : undefined], ['updateCheckBadge', typeof updateCheckBadge !== 'undefined' ? updateCheckBadge : undefined], ['renderCheckTab', typeof renderCheckTab !== 'undefined' ? renderCheckTab : undefined], ['saveCheckManual', typeof saveCheckManual !== 'undefined' ? saveCheckManual : undefined], ['healSingleOrder', typeof healSingleOrder !== 'undefined' ? healSingleOrder : undefined], ['healAllMissingWithProgress', typeof healAllMissingWithProgress !== 'undefined' ? healAllMissingWithProgress : undefined], ['mailRender', typeof mailRender !== 'undefined' ? mailRender : undefined], ['orderVars', typeof orderVars !== 'undefined' ? orderVars : undefined], ['sendExpMail', typeof sendExpMail !== 'undefined' ? sendExpMail : undefined], ['sendZaloMail', typeof sendZaloMail !== 'undefined' ? sendZaloMail : undefined], ['revList', typeof revList !== 'undefined' ? revList : undefined], ['costSum', typeof costSum !== 'undefined' ? costSum : undefined], ['monthTotals', typeof monthTotals !== 'undefined' ? monthTotals : undefined], ['renderRevenue', typeof renderRevenue !== 'undefined' ? renderRevenue : undefined], ['revOver', typeof revOver !== 'undefined' ? revOver : undefined], ['revPay', typeof revPay !== 'undefined' ? revPay : undefined], ['revPayDetail', typeof revPayDetail !== 'undefined' ? revPayDetail : undefined], ['revCost', typeof revCost !== 'undefined' ? revCost : undefined], ['addCost', typeof addCost !== 'undefined' ? addCost : undefined], ['delCost', typeof delCost !== 'undefined' ? delCost : undefined], ['tplToMc', typeof tplToMc !== 'undefined' ? tplToMc : undefined], ['mcSampleVars', typeof mcSampleVars !== 'undefined' ? mcSampleVars : undefined], ['mcRenderTabs', typeof mcRenderTabs !== 'undefined' ? mcRenderTabs : undefined], ['mcRenderPresetOptions', typeof mcRenderPresetOptions !== 'undefined' ? mcRenderPresetOptions : undefined], ['mcLoadPreset', typeof mcLoadPreset !== 'undefined' ? mcLoadPreset : undefined], ['mcSwitchTab', typeof mcSwitchTab !== 'undefined' ? mcSwitchTab : undefined], ['renderMailComposer', typeof renderMailComposer !== 'undefined' ? renderMailComposer : undefined], ['mcInsertVar', typeof mcInsertVar !== 'undefined' ? mcInsertVar : undefined], ['mcRenderEditor', typeof mcRenderEditor !== 'undefined' ? mcRenderEditor : undefined], ['mcPreview', typeof mcPreview !== 'undefined' ? mcPreview : undefined], ['mcSet', typeof mcSet !== 'undefined' ? mcSet : undefined], ['mcAdd', typeof mcAdd !== 'undefined' ? mcAdd : undefined], ['mcMove', typeof mcMove !== 'undefined' ? mcMove : undefined], ['mcDel', typeof mcDel !== 'undefined' ? mcDel : undefined], ['mcPickColor', typeof mcPickColor !== 'undefined' ? mcPickColor : undefined], ['mcColorInput', typeof mcColorInput !== 'undefined' ? mcColorInput : undefined], ['mcGrad', typeof mcGrad !== 'undefined' ? mcGrad : undefined], ['mcSaveTemplate', typeof mcSaveTemplate !== 'undefined' ? mcSaveTemplate : undefined], ['mcExtraAction', typeof mcExtraAction !== 'undefined' ? mcExtraAction : undefined], ['mcScan', typeof mcScan !== 'undefined' ? mcScan : undefined], ['mcRenderRecs', typeof mcRenderRecs !== 'undefined' ? mcRenderRecs : undefined], ['mcSend', typeof mcSend !== 'undefined' ? mcSend : undefined], ['dataPriceLabel', typeof dataPriceLabel !== 'undefined' ? dataPriceLabel : undefined], ['renderDataRequests', typeof renderDataRequests !== 'undefined' ? renderDataRequests : undefined], ['sendDataReport', typeof sendDataReport !== 'undefined' ? sendDataReport : undefined], ['delDataRequest', typeof delDataRequest !== 'undefined' ? delDataRequest : undefined], ['clearDataRequests', typeof clearDataRequests !== 'undefined' ? clearDataRequests : undefined], ['toggleDataRequestSeen', typeof toggleDataRequestSeen !== 'undefined' ? toggleDataRequestSeen : undefined], ['markAllDataRequestsSeen', typeof markAllDataRequestsSeen !== 'undefined' ? markAllDataRequestsSeen : undefined], ['switchTxTab', typeof switchTxTab !== 'undefined' ? switchTxTab : undefined], ['mergeTx', typeof mergeTx !== 'undefined' ? mergeTx : undefined], ['loadTx', typeof loadTx !== 'undefined' ? loadTx : undefined], ['deleteTx', typeof deleteTx !== 'undefined' ? deleteTx : undefined], ['renderTransactions', typeof renderTransactions !== 'undefined' ? renderTransactions : undefined], ['approveTransaction', typeof approveTransaction !== 'undefined' ? approveTransaction : undefined], ['detectProvider', typeof detectProvider !== 'undefined' ? detectProvider : undefined], ['buildMasked', typeof buildMasked !== 'undefined' ? buildMasked : undefined], ['openRootEditModal', typeof openRootEditModal !== 'undefined' ? openRootEditModal : undefined], ['toggleClusterSpecs', typeof toggleClusterSpecs !== 'undefined' ? toggleClusterSpecs : undefined], ['renderLinks', typeof renderLinks !== 'undefined' ? renderLinks : undefined], ['saveRootEdit', typeof saveRootEdit !== 'undefined' ? saveRootEdit : undefined], ['createLink', typeof createLink !== 'undefined' ? createLink : undefined], ['openLnkModal', typeof openLnkModal !== 'undefined' ? openLnkModal : undefined], ['saveLnkEdit', typeof saveLnkEdit !== 'undefined' ? saveLnkEdit : undefined], ['toggleLock', typeof toggleLock !== 'undefined' ? toggleLock : undefined], ['delLink', typeof delLink !== 'undefined' ? delLink : undefined], ['sortAllLinks', typeof sortAllLinks !== 'undefined' ? sortAllLinks : undefined], ['triggerGitHub', typeof triggerGitHub !== 'undefined' ? triggerGitHub : undefined], ['runGC', typeof runGC !== 'undefined' ? runGC : undefined], ['rebuildAllMAP', typeof rebuildAllMAP !== 'undefined' ? rebuildAllMAP : undefined], ['getDefaultAdminPkgs', typeof getDefaultAdminPkgs !== 'undefined' ? getDefaultAdminPkgs : undefined], ['hydrateTopNoticeForm', typeof hydrateTopNoticeForm !== 'undefined' ? hydrateTopNoticeForm : undefined], ['renderTopNoticeAdminPreview', typeof renderTopNoticeAdminPreview !== 'undefined' ? renderTopNoticeAdminPreview : undefined], ['onTopNoticeToggle', typeof onTopNoticeToggle !== 'undefined' ? onTopNoticeToggle : undefined], ['saveTopNotice', typeof saveTopNotice !== 'undefined' ? saveTopNotice : undefined], ['loadAdminPkgs', typeof loadAdminPkgs !== 'undefined' ? loadAdminPkgs : undefined], ['toggleHidePkg', typeof toggleHidePkg !== 'undefined' ? toggleHidePkg : undefined], ['renderPkgAdmin', typeof renderPkgAdmin !== 'undefined' ? renderPkgAdmin : undefined], ['addPkgFeature', typeof addPkgFeature !== 'undefined' ? addPkgFeature : undefined], ['updatePkgFeature', typeof updatePkgFeature !== 'undefined' ? updatePkgFeature : undefined], ['delPkgFeature', typeof delPkgFeature !== 'undefined' ? delPkgFeature : undefined], ['toggleLifetimePkg', typeof toggleLifetimePkg !== 'undefined' ? toggleLifetimePkg : undefined], ['togglePkgCat', typeof togglePkgCat !== 'undefined' ? togglePkgCat : undefined], ['addNewCustomPkg', typeof addNewCustomPkg !== 'undefined' ? addNewCustomPkg : undefined], ['delPkg', typeof delPkg !== 'undefined' ? delPkg : undefined], ['saveAllPkgs', typeof saveAllPkgs !== 'undefined' ? saveAllPkgs : undefined], ['relinkScanRun', typeof relinkScanRun !== 'undefined' ? relinkScanRun : undefined], ['relinkMapRun', typeof relinkMapRun !== 'undefined' ? relinkMapRun : undefined], ['relinkApply', typeof relinkApply !== 'undefined' ? relinkApply : undefined], ['switchDeadSubTab', typeof switchDeadSubTab !== 'undefined' ? switchDeadSubTab : undefined], ['renderDead', typeof renderDead !== 'undefined' ? renderDead : undefined], ['renderDeadSources', typeof renderDeadSources !== 'undefined' ? renderDeadSources : undefined], ['hardDeleteSource', typeof hardDeleteSource !== 'undefined' ? hardDeleteSource : undefined], ['cleanUnusedSources', typeof cleanUnusedSources !== 'undefined' ? cleanUnusedSources : undefined], ['restoreLink', typeof restoreLink !== 'undefined' ? restoreLink : undefined], ['clearDeadLinks', typeof clearDeadLinks !== 'undefined' ? clearDeadLinks : undefined], ['cmsEnsureTabs', typeof cmsEnsureTabs !== 'undefined' ? cmsEnsureTabs : undefined], ['ensureArts', typeof ensureArts !== 'undefined' ? ensureArts : undefined], ['initGuides', typeof initGuides !== 'undefined' ? initGuides : undefined], ['renderGuideAll', typeof renderGuideAll !== 'undefined' ? renderGuideAll : undefined], ['copyArtDeepLink', typeof copyArtDeepLink !== 'undefined' ? copyArtDeepLink : undefined], ['getEditorHtml', typeof getEditorHtml !== 'undefined' ? getEditorHtml : undefined], ['commitCms', typeof commitCms !== 'undefined' ? commitCms : undefined], ['setCms', typeof setCms !== 'undefined' ? setCms : undefined], ['openArt', typeof openArt !== 'undefined' ? openArt : undefined], ['artAdd', typeof artAdd !== 'undefined' ? artAdd : undefined], ['artDel', typeof artDel !== 'undefined' ? artDel : undefined], ['cmsAddTab', typeof cmsAddTab !== 'undefined' ? cmsAddTab : undefined], ['cmsDelTab', typeof cmsDelTab !== 'undefined' ? cmsDelTab : undefined], ['bStyle', typeof bStyle !== 'undefined' ? bStyle : undefined], ['guideScroll', typeof guideScroll !== 'undefined' ? guideScroll : undefined], ['openLightbox', typeof openLightbox !== 'undefined' ? openLightbox : undefined], ['cmsGoto', typeof cmsGoto !== 'undefined' ? cmsGoto : undefined], ['cmsGotoArt', typeof cmsGotoArt !== 'undefined' ? cmsGotoArt : undefined], ['buildRichArticleView', typeof buildRichArticleView !== 'undefined' ? buildRichArticleView : undefined], ['scrollToHeadingText', typeof scrollToHeadingText !== 'undefined' ? scrollToHeadingText : undefined], ['cmsPrev', typeof cmsPrev !== 'undefined' ? cmsPrev : undefined], ['addArtFaqRow', typeof addArtFaqRow !== 'undefined' ? addArtFaqRow : undefined], ['delArtFaqRow', typeof delArtFaqRow !== 'undefined' ? delArtFaqRow : undefined], ['renderArtFaqsUI', typeof renderArtFaqsUI !== 'undefined' ? renderArtFaqsUI : undefined], ['toggleRelatedArtPick', typeof toggleRelatedArtPick !== 'undefined' ? toggleRelatedArtPick : undefined], ['renderCmsEditor', typeof renderCmsEditor !== 'undefined' ? renderCmsEditor : undefined], ['saveCms', typeof saveCms !== 'undefined' ? saveCms : undefined], ['closeCmsEditor', typeof closeCmsEditor !== 'undefined' ? closeCmsEditor : undefined], ['openCmsEditorForArt', typeof openCmsEditorForArt !== 'undefined' ? openCmsEditorForArt : undefined], ['addArticleToCategory', typeof addArticleToCategory !== 'undefined' ? addArticleToCategory : undefined], ['renderGuideCategoriesTree', typeof renderGuideCategoriesTree !== 'undefined' ? renderGuideCategoriesTree : undefined], ['switchCheckSubTab', typeof switchCheckSubTab !== 'undefined' ? switchCheckSubTab : undefined], ['switchSettingsTab', typeof switchSettingsTab !== 'undefined' ? switchSettingsTab : undefined], ['showCronLog', typeof showCronLog !== 'undefined' ? showCronLog : undefined], ['renderRouteRows', typeof renderRouteRows !== 'undefined' ? renderRouteRows : undefined], ['saveRouting', typeof saveRouting !== 'undefined' ? saveRouting : undefined], ['checkBlurValidity', typeof checkBlurValidity !== 'undefined' ? checkBlurValidity : undefined], ['renderBlurRows', typeof renderBlurRows !== 'undefined' ? renderBlurRows : undefined], ['renderVerifyRows', typeof renderVerifyRows !== 'undefined' ? renderVerifyRows : undefined], ['saveBlur', typeof saveBlur !== 'undefined' ? saveBlur : undefined], ['saveVerifyConfig', typeof saveVerifyConfig !== 'undefined' ? saveVerifyConfig : undefined], ['renderDockRows', typeof renderDockRows !== 'undefined' ? renderDockRows : undefined], ['dockPv', typeof dockPv !== 'undefined' ? dockPv : undefined], ['readDockRows', typeof readDockRows !== 'undefined' ? readDockRows : undefined], ['addDockIcon', typeof addDockIcon !== 'undefined' ? addDockIcon : undefined], ['removeDockIcon', typeof removeDockIcon !== 'undefined' ? removeDockIcon : undefined], ['saveDock', typeof saveDock !== 'undefined' ? saveDock : undefined], ['loadAdminFaqs', typeof loadAdminFaqs !== 'undefined' ? loadAdminFaqs : undefined], ['renderFaqAdmin', typeof renderFaqAdmin !== 'undefined' ? renderFaqAdmin : undefined], ['addNewFaq', typeof addNewFaq !== 'undefined' ? addNewFaq : undefined], ['delFaq', typeof delFaq !== 'undefined' ? delFaq : undefined], ['moveFaq', typeof moveFaq !== 'undefined' ? moveFaq : undefined], ['saveFaqs', typeof saveFaqs !== 'undefined' ? saveFaqs : undefined], ['switchFaqSubTab', typeof switchFaqSubTab !== 'undefined' ? switchFaqSubTab : undefined], ['normRouteInput', typeof normRouteInput !== 'undefined' ? normRouteInput : undefined], ['loadRoutesConfigUI', typeof loadRoutesConfigUI !== 'undefined' ? loadRoutesConfigUI : undefined], ['saveRoutesConfig', typeof saveRoutesConfig !== 'undefined' ? saveRoutesConfig : undefined], ['ftColsFromDb', typeof ftColsFromDb !== 'undefined' ? ftColsFromDb : undefined], ['renderFtCols', typeof renderFtCols !== 'undefined' ? renderFtCols : undefined], ['ftAddCol', typeof ftAddCol !== 'undefined' ? ftAddCol : undefined], ['ftDelCol', typeof ftDelCol !== 'undefined' ? ftDelCol : undefined], ['ftAddLink', typeof ftAddLink !== 'undefined' ? ftAddLink : undefined], ['ftDelLink', typeof ftDelLink !== 'undefined' ? ftDelLink : undefined], ['loadFooterConfigUI', typeof loadFooterConfigUI !== 'undefined' ? loadFooterConfigUI : undefined], ['saveFooterConfig', typeof saveFooterConfig !== 'undefined' ? saveFooterConfig : undefined], ['ftToggleColVis', typeof ftToggleColVis !== 'undefined' ? ftToggleColVis : undefined], ['ftAddBackup', typeof ftAddBackup !== 'undefined' ? ftAddBackup : undefined], ['ftDelBackup', typeof ftDelBackup !== 'undefined' ? ftDelBackup : undefined], ['ftMoveBackup', typeof ftMoveBackup !== 'undefined' ? ftMoveBackup : undefined], ['ftAddSupportBtn', typeof ftAddSupportBtn !== 'undefined' ? ftAddSupportBtn : undefined], ['ftDelSupportBtn', typeof ftDelSupportBtn !== 'undefined' ? ftDelSupportBtn : undefined], ['ftMoveSupportBtn', typeof ftMoveSupportBtn !== 'undefined' ? ftMoveSupportBtn : undefined], ['toggleFaqVisibility', typeof toggleFaqVisibility !== 'undefined' ? toggleFaqVisibility : undefined], ['switchFaqFooterPane', typeof switchFaqFooterPane !== 'undefined' ? switchFaqFooterPane : undefined], ['mcSelectBlock', typeof mcSelectBlock !== 'undefined' ? mcSelectBlock : undefined], ['saveQrExpireSeconds', typeof saveQrExpireSeconds !== 'undefined' ? saveQrExpireSeconds : undefined], ['switchWebAdminTab', typeof switchWebAdminTab !== 'undefined' ? switchWebAdminTab : undefined], ['loadWebAdminUI', typeof loadWebAdminUI !== 'undefined' ? loadWebAdminUI : undefined], ['loadSettingsUI', typeof loadSettingsUI !== 'undefined' ? loadSettingsUI : undefined], ['saveEmailPerm', typeof saveEmailPerm !== 'undefined' ? saveEmailPerm : undefined], ['initAdminNotifyUI', typeof initAdminNotifyUI !== 'undefined' ? initAdminNotifyUI : undefined], ['updateAdminNotifyStatusUI', typeof updateAdminNotifyStatusUI !== 'undefined' ? updateAdminNotifyStatusUI : undefined], ['saveAdminNotifyPerm', typeof saveAdminNotifyPerm !== 'undefined' ? saveAdminNotifyPerm : undefined], ['saveCronCfg', typeof saveCronCfg !== 'undefined' ? saveCronCfg : undefined], ['runCronNow', typeof runCronNow !== 'undefined' ? runCronNow : undefined], ['loadStatus', typeof loadStatus !== 'undefined' ? loadStatus : undefined], ['qBar', typeof qBar !== 'undefined' ? qBar : undefined], ['mailProvCard', typeof mailProvCard !== 'undefined' ? mailProvCard : undefined], ['selectMailProvider', typeof selectMailProvider !== 'undefined' ? selectMailProvider : undefined], ['saveMailProvider', typeof saveMailProvider !== 'undefined' ? saveMailProvider : undefined], ['renderMailProvCards', typeof renderMailProvCards !== 'undefined' ? renderMailProvCards : undefined], ['loadQuota', typeof loadQuota !== 'undefined' ? loadQuota : undefined], ['loadLogs', typeof loadLogs !== 'undefined' ? loadLogs : undefined], ['renderLogs', typeof renderLogs !== 'undefined' ? renderLogs : undefined], ['renderDev', typeof renderDev !== 'undefined' ? renderDev : undefined], ['delDev', typeof delDev !== 'undefined' ? delDev : undefined], ['migrateDates', typeof migrateDates !== 'undefined' ? migrateDates : undefined], ['migratePkg', typeof migratePkg !== 'undefined' ? migratePkg : undefined], ['loadFulfillmentConfig', typeof loadFulfillmentConfig !== 'undefined' ? loadFulfillmentConfig : undefined], ['renderFulfillmentUI', typeof renderFulfillmentUI !== 'undefined' ? renderFulfillmentUI : undefined], ['selectFailoverPolicy', typeof selectFailoverPolicy !== 'undefined' ? selectFailoverPolicy : undefined], ['updateFailoverPolicyUI', typeof updateFailoverPolicyUI !== 'undefined' ? updateFailoverPolicyUI : undefined], ['saveFulfillmentMapping', typeof saveFulfillmentMapping !== 'undefined' ? saveFulfillmentMapping : undefined], ['saveFailoverPolicy', typeof saveFailoverPolicy !== 'undefined' ? saveFailoverPolicy : undefined], ['startApp', typeof startApp !== 'undefined' ? startApp : undefined], ['restoreAdminScroll', typeof restoreAdminScroll !== 'undefined' ? restoreAdminScroll : undefined], ['updateTestModeUI', typeof updateTestModeUI !== 'undefined' ? updateTestModeUI : undefined], ['testPingProd', typeof testPingProd !== 'undefined' ? testPingProd : undefined], ['testTelegramBot', typeof testTelegramBot !== 'undefined' ? testTelegramBot : undefined], ['triggerTelegramKvBackupNow', typeof triggerTelegramKvBackupNow !== 'undefined' ? triggerTelegramKvBackupNow : undefined], ['resetTelegramStt', typeof resetTelegramStt !== 'undefined' ? resetTelegramStt : undefined], ['triggerTelegramBackupNow', typeof triggerTelegramBackupNow !== 'undefined' ? triggerTelegramBackupNow : undefined], ['SITE_KEY', typeof SITE_KEY !== 'undefined' ? SITE_KEY : undefined], ['API', typeof API !== 'undefined' ? API : undefined], ['PDS', typeof PDS !== 'undefined' ? PDS : undefined], ['PD', typeof PD !== 'undefined' ? PD : undefined], ['GH_REPO', typeof GH_REPO !== 'undefined' ? GH_REPO : undefined], ['PKG_LIST', typeof PKG_LIST !== 'undefined' ? PKG_LIST : undefined], ['TABS', typeof TABS !== 'undefined' ? TABS : undefined], ['PKG_DB', typeof PKG_DB !== 'undefined' ? PKG_DB : undefined], ['$', typeof $ !== 'undefined' ? $ : undefined], ['arr', typeof arr !== 'undefined' ? arr : undefined], ['esc', typeof esc !== 'undefined' ? esc : undefined], ['q', typeof q !== 'undefined' ? q : undefined], ['cm', typeof closeAdminModal !== 'undefined' ? closeAdminModal : undefined], ['genId', typeof genId !== 'undefined' ? genId : undefined], ['genHex', typeof genHex !== 'undefined' ? genHex : undefined], ['normId', typeof normId !== 'undefined' ? normId : undefined], ['isLife', typeof isLife !== 'undefined' ? isLife : undefined], ['normSt', typeof normSt !== 'undefined' ? normSt : undefined], ['getT', typeof getT !== 'undefined' ? getT : undefined], ['trimNum', typeof trimNum !== 'undefined' ? trimNum : undefined], ['VND_SEP', typeof VND_SEP !== 'undefined' ? VND_SEP : undefined], ['fmtVnd', typeof fmtVnd !== 'undefined' ? fmtVnd : undefined], ['Toast', typeof Toast !== 'undefined' ? Toast : undefined], ['cp', typeof cp !== 'undefined' ? cp : undefined], ['sleep', typeof sleep !== 'undefined' ? sleep : undefined], ['off', typeof off !== 'undefined' ? off : undefined], ['TZN', typeof TZN !== 'undefined' ? TZN : undefined], ['nowMs', typeof nowMs !== 'undefined' ? nowMs : undefined], ['fmtBank', typeof fmtBank !== 'undefined' ? fmtBank : undefined], ['oTs', typeof oTs !== 'undefined' ? oTs : undefined], ['dmyOf', typeof dmyOf !== 'undefined' ? dmyOf : undefined], ['parseDmy', typeof parseDmy !== 'undefined' ? parseDmy : undefined], ['expEnd', typeof expEnd !== 'undefined' ? expEnd : undefined], ['monthInfo', typeof monthInfo !== 'undefined' ? monthInfo : undefined], ['fmtFull', typeof fmtFull !== 'undefined' ? fmtFull : undefined], ['OLD_BY_DATA', typeof OLD_BY_DATA !== 'undefined' ? OLD_BY_DATA : undefined], ['pkgLabel', typeof pkgLabel !== 'undefined' ? pkgLabel : undefined], ['fmtMonths', typeof fmtMonths !== 'undefined' ? fmtMonths : undefined], ['myWebIndex', typeof myWebIndex !== 'undefined' ? myWebIndex : undefined], ['payOf', typeof payOf !== 'undefined' ? payOf : undefined], ['TOKEN', typeof TOKEN !== 'undefined' ? TOKEN : undefined], ['myDev', typeof myDev !== 'undefined' ? myDev : undefined], ['aj', typeof aj !== 'undefined' ? aj : undefined], ['logEvent', typeof logEvent !== 'undefined' ? logEvent : undefined], ['ordersDb', typeof ordersDb !== 'undefined' ? ordersDb : undefined], ['curOrdTab', typeof curOrdTab !== 'undefined' ? curOrdTab : undefined], ['isMailMaster', typeof isMailMaster !== 'undefined' ? isMailMaster : undefined], ['expLocked', typeof expLocked !== 'undefined' ? expLocked : undefined], ['lockFulfillOn', typeof lockFulfillOn !== 'undefined' ? lockFulfillOn : undefined], ['mailOnSaveOn', typeof mailOnSaveOn !== 'undefined' ? mailOnSaveOn : undefined], ['manualEditOn', typeof manualEditOn !== 'undefined' ? manualEditOn : undefined], ['tombGet', typeof tombGet !== 'undefined' ? tombGet : undefined], ['tombSet', typeof tombSet !== 'undefined' ? tombSet : undefined], ['addTomb', typeof addTomb !== 'undefined' ? addTomb : undefined], ['rmTomb', typeof rmTomb !== 'undefined' ? rmTomb : undefined], ['isDeleted', typeof isDeleted !== 'undefined' ? isDeleted : undefined], ['isLockedPoolUrl', typeof isLockedPoolUrl !== 'undefined' ? isLockedPoolUrl : undefined], ['ordAmountTxt', typeof ordAmountTxt !== 'undefined' ? ordAmountTxt : undefined], ['curUpg', typeof curUpg !== 'undefined' ? curUpg : undefined], ['healAllMissing', typeof healAllMissing !== 'undefined' ? healAllMissing : undefined], ['htmlEscape', typeof htmlEscape !== 'undefined' ? htmlEscape : undefined], ['sendMailClient', typeof sendMailClient !== 'undefined' ? sendMailClient : undefined], ['mailGrad', typeof mailGrad !== 'undefined' ? mailGrad : undefined], ['mailShell', typeof mailShell !== 'undefined' ? mailShell : undefined], ['mailIdBox', typeof mailIdBox !== 'undefined' ? mailIdBox : undefined], ['mailPortal', typeof mailPortal !== 'undefined' ? mailPortal : undefined], ['mailBtn', typeof mailBtn !== 'undefined' ? mailBtn : undefined], ['mailSupport', typeof mailSupport !== 'undefined' ? mailSupport : undefined], ['TPL_THEME', typeof TPL_THEME !== 'undefined' ? TPL_THEME : undefined], ['P0', typeof P0 !== 'undefined' ? P0 : undefined], ['SYS_TPL', typeof SYS_TPL !== 'undefined' ? SYS_TPL : undefined], ['getTpl', typeof getTpl !== 'undefined' ? getTpl : undefined], ['subjVars', typeof subjVars !== 'undefined' ? subjVars : undefined], ['mailKeyOf', typeof mailKeyOf !== 'undefined' ? mailKeyOf : undefined], ['mailSuccess', typeof mailSuccess !== 'undefined' ? mailSuccess : undefined], ['mailFailed', typeof mailFailed !== 'undefined' ? mailFailed : undefined], ['mailExp', typeof mailExp !== 'undefined' ? mailExp : undefined], ['mailZalo', typeof mailZalo !== 'undefined' ? mailZalo : undefined], ['dataVars', typeof dataVars !== 'undefined' ? dataVars : undefined], ['mailData', typeof mailData !== 'undefined' ? mailData : undefined], ['revTab', typeof revTab !== 'undefined' ? revTab : undefined], ['REV_TABS', typeof REV_TABS !== 'undefined' ? REV_TABS : undefined], ['setRevTab', typeof setRevTab !== 'undefined' ? setRevTab : undefined], ['setRevPayView', typeof setRevPayView !== 'undefined' ? setRevPayView : undefined], ['setRevMonth', typeof setRevMonth !== 'undefined' ? setRevMonth : undefined], ['mcToHtml', typeof mcToHtml !== 'undefined' ? mcToHtml : undefined], ['addFaqRow', typeof addFaqRow !== 'undefined' ? addFaqRow : undefined], ['saveFaqAdmin', typeof saveFaqAdmin !== 'undefined' ? saveFaqAdmin : undefined], ['addFooterColumn', typeof addFooterColumn !== 'undefined' ? addFooterColumn : undefined], ['ftAddCol', typeof ftAddCol !== 'undefined' ? ftAddCol : undefined], ['ftDelCol', typeof ftDelCol !== 'undefined' ? ftDelCol : undefined], ['ftAddLink', typeof ftAddLink !== 'undefined' ? ftAddLink : undefined], ['ftDelLink', typeof ftDelLink !== 'undefined' ? ftDelLink : undefined], ['customCmsImageHandler', typeof customCmsImageHandler !== 'undefined' ? customCmsImageHandler : undefined], ['customCmsVideoHandler', typeof customCmsVideoHandler !== 'undefined' ? customCmsVideoHandler : undefined], ['recordAdminNav', typeof recordAdminNav !== 'undefined' ? recordAdminNav : undefined], ['closeCmsEditor', typeof closeCmsEditor !== 'undefined' ? closeCmsEditor : undefined], ['cnyRate', typeof cnyRate !== 'undefined' ? cnyRate : undefined], ['curVal', typeof curVal !== 'undefined' ? curVal : undefined], ['shortN', typeof shortN !== 'undefined' ? shortN : undefined], ['monthLbl', typeof monthLbl !== 'undefined' ? monthLbl : undefined], ['kpi', typeof kpi !== 'undefined' ? kpi : undefined], ['box', typeof box !== 'undefined' ? box : undefined], ['chartRevStacked', typeof revMod !== 'undefined' ? revMod.getChartRevStacked() : undefined], ['PAYLBL', typeof PAYLBL !== 'undefined' ? PAYLBL : undefined], ['MC_COLORS', typeof MC_COLORS !== 'undefined' ? MC_COLORS : undefined], ['MC_BT', typeof MC_BT !== 'undefined' ? MC_BT : undefined], ['MC_VARS_BASE', typeof MC_VARS_BASE !== 'undefined' ? MC_VARS_BASE : undefined], ['MC_VARS_SYS', typeof MC_VARS_SYS !== 'undefined' ? MC_VARS_SYS : undefined], ['MC_SYS_KEYS', typeof MC_SYS_KEYS !== 'undefined' ? MC_SYS_KEYS : undefined], ['MC_SYS_NAMES', typeof MC_SYS_NAMES !== 'undefined' ? MC_SYS_NAMES : undefined], ['MC_PRESETS', typeof MC_PRESETS !== 'undefined' ? MC_PRESETS : undefined], ['mc', typeof mailMod !== 'undefined' ? mailMod.getMc() : undefined], ['mcColorName', typeof mcColorName !== 'undefined' ? mcColorName : undefined], ['mcClone', typeof mcClone !== 'undefined' ? mcClone : undefined], ['mcToTpl', typeof mcToTpl !== 'undefined' ? mcToTpl : undefined], ['extractOrder', typeof extractOrder !== 'undefined' ? extractOrder : undefined], ['delBtn', typeof delBtn !== 'undefined' ? delBtn : undefined], ['saveLinks', typeof saveLinks !== 'undefined' ? saveLinks : undefined], ['FIXED_PKG_IDS', typeof FIXED_PKG_IDS !== 'undefined' ? FIXED_PKG_IDS : undefined], ['adminPkgsList', typeof adminPkgsList !== 'undefined' ? adminPkgsList : undefined], ['sortablePkgsInstance', typeof sortablePkgsInstance !== 'undefined' ? sortablePkgsInstance : undefined], ['delCustomPkg', typeof delCustomPkg !== 'undefined' ? delCustomPkg : undefined], ['rsItems', typeof rsItems !== 'undefined' ? rsItems : undefined], ['rlPicks', typeof rlPicks !== 'undefined' ? rlPicks : undefined], ['rlAll', typeof rlAll !== 'undefined' ? rlAll : undefined], ['deadLive', typeof deadLive !== 'undefined' ? deadLive : undefined], ['DEF_TABS', typeof DEF_TABS !== 'undefined' ? DEF_TABS : undefined], ['toSlug', typeof toSlug !== 'undefined' ? toSlug : undefined], ['guideTabList', typeof guideTabList !== 'undefined' ? guideTabList : undefined], ['artsOf', typeof artsOf !== 'undefined' ? artsOf : undefined], ['safeUrl', typeof safeUrl !== 'undefined' ? safeUrl : undefined], ['saveCmsDb', typeof saveCmsDb !== 'undefined' ? saveCmsDb : undefined], ['curCheckSubTab', typeof curCheckSubTab !== 'undefined' ? curCheckSubTab : undefined], ['BLUR_RULES', typeof BLUR_RULES !== 'undefined' ? BLUR_RULES : undefined], ['DEFAULT_FAQS', typeof DEFAULT_FAQS !== 'undefined' ? DEFAULT_FAQS : undefined], ['DEFAULT_SYS_ROUTES', typeof DEFAULT_SYS_ROUTES !== 'undefined' ? DEFAULT_SYS_ROUTES : undefined], ['FT_TEMPLATE', typeof FT_TEMPLATE !== 'undefined' ? FT_TEMPLATE : undefined], ['ftClone', typeof ftClone !== 'undefined' ? ftClone : undefined], ['yn', typeof yn !== 'undefined' ? yn : undefined], ['QL', typeof QL !== 'undefined' ? QL : undefined], ['MAIL_PROV_META', typeof MAIL_PROV_META !== 'undefined' ? MAIL_PROV_META : undefined], ['mailProvQuota', typeof mailProvQuota !== 'undefined' ? mailProvQuota : undefined], ['pickMailProvider', typeof pickMailProvider !== 'undefined' ? pickMailProvider : undefined], ['currentFulfillmentConfig', typeof currentFulfillmentConfig !== 'undefined' ? currentFulfillmentConfig : undefined], ['started', typeof started !== 'undefined' ? started : undefined], ['adminScrollTimer', typeof adminScrollTimer !== 'undefined' ? adminScrollTimer : undefined], ['isTestModeActive', typeof isTestModeActive !== 'undefined' ? isTestModeActive : undefined], ['toggleTestMode', typeof toggleTestMode !== 'undefined' ? toggleTestMode : undefined], ['testPingTest', typeof testPingTest !== 'undefined' ? testPingTest : undefined], ['createFakeTestOrder', typeof createFakeTestOrder !== 'undefined' ? createFakeTestOrder : undefined], ['cloneProdOrdersToTest', typeof cloneProdOrdersToTest !== 'undefined' ? cloneProdOrdersToTest : undefined], ['clearTestOrders', typeof clearTestOrders !== 'undefined' ? clearTestOrders : undefined], ['lastTxError', typeof lastTxError !== 'undefined' ? lastTxError : undefined],];
-  _exposed.push(['toggleHideDpPkg', typeof toggleHideDpPkg !== 'undefined' ? toggleHideDpPkg : undefined], ['openOrdSafeguardsQuick', typeof openOrdSafeguardsQuick !== 'undefined' ? openOrdSafeguardsQuick : undefined], ['normalizePkgOrder', typeof normalizePkgOrder !== 'undefined' ? normalizePkgOrder : undefined], ['movePkgToPosition', typeof movePkgToPosition !== 'undefined' ? movePkgToPosition : undefined], ['moveGuideCatToPosition', typeof moveGuideCatToPosition !== 'undefined' ? moveGuideCatToPosition : undefined], ['moveFaqToPosition', typeof moveFaqToPosition !== 'undefined' ? moveFaqToPosition : undefined], ['moveFtColToPosition', typeof moveFtColToPosition !== 'undefined' ? moveFtColToPosition : undefined], ['moveFtLinkToPosition', typeof moveFtLinkToPosition !== 'undefined' ? moveFtLinkToPosition : undefined], ['quickToggleOrdSetting', typeof quickToggleOrdSetting !== 'undefined' ? quickToggleOrdSetting : undefined], ['mcNewTemplate', typeof mcNewTemplate !== 'undefined' ? mcNewTemplate : undefined], ['cmsUpdateArtFaq', typeof cmsUpdateArtFaq !== 'undefined' ? cmsUpdateArtFaq : undefined], ['getRelinkBackupEnabled', typeof getRelinkBackupEnabled !== 'undefined' ? getRelinkBackupEnabled : undefined], ['toggleRelinkBackup', typeof toggleRelinkBackup !== 'undefined' ? toggleRelinkBackup : undefined], ['adminBackFromDeepTab', typeof adminBackFromDeepTab !== 'undefined' ? adminBackFromDeepTab : undefined], ['MOBILE_MAIN_TABS', typeof MOBILE_MAIN_TABS !== 'undefined' ? MOBILE_MAIN_TABS : undefined], ['MORE_SUB_TABS', typeof MORE_SUB_TABS !== 'undefined' ? MORE_SUB_TABS : undefined], ['getAdminSwipeTargetTab', typeof getAdminSwipeTargetTab !== 'undefined' ? getAdminSwipeTargetTab : undefined], ['updateFooterDisplayBadge', typeof updateFooterDisplayBadge !== 'undefined' ? updateFooterDisplayBadge : undefined], ['saveFooterDisplayToggle', typeof saveFooterDisplayToggle !== 'undefined' ? saveFooterDisplayToggle : undefined], ['updateOneClickImportBadge', typeof updateOneClickImportBadge !== 'undefined' ? updateOneClickImportBadge : undefined], ['saveOneClickImportToggle', typeof saveOneClickImportToggle !== 'undefined' ? saveOneClickImportToggle : undefined], ['updateShowSubLinkInputBadge', typeof updateShowSubLinkInputBadge !== 'undefined' ? updateShowSubLinkInputBadge : undefined], ['saveShowSubLinkInputToggle', typeof saveShowSubLinkInputToggle !== 'undefined' ? saveShowSubLinkInputToggle : undefined], ['updateCollapseSubSlotsUI', typeof updateCollapseSubSlotsUI !== 'undefined' ? updateCollapseSubSlotsUI : undefined], ['saveCollapseSubSlotsSetting', typeof saveCollapseSubSlotsSetting !== 'undefined' ? saveCollapseSubSlotsSetting : undefined], ['fmtModalPkgLabel', typeof fmtModalPkgLabel !== 'undefined' ? fmtModalPkgLabel : undefined], ['fmtPkgOptionFormat', typeof fmtPkgOptionFormat !== 'undefined' ? fmtPkgOptionFormat : undefined], ['getOrdPkgEntries', typeof getOrdPkgEntries !== 'undefined' ? getOrdPkgEntries : undefined], ['evaluateOrdersImportJson', typeof evaluateOrdersImportJson !== 'undefined' ? evaluateOrdersImportJson : undefined], ['handleProdJsonSelect', typeof handleProdJsonSelect !== 'undefined' ? handleProdJsonSelect : undefined], ['clearProdJsonSelection', typeof clearProdJsonSelection !== 'undefined' ? clearProdJsonSelection : undefined], ['selectCostQuickSource', typeof selectCostQuickSource !== 'undefined' ? selectCostQuickSource : undefined], ['toggleCostCustomSource', typeof toggleCostCustomSource !== 'undefined' ? toggleCostCustomSource : undefined], ['toggleCostGear', typeof toggleCostGear !== 'undefined' ? toggleCostGear : undefined], ['saveCostGear', typeof saveCostGear !== 'undefined' ? saveCostGear : undefined], ['toggleCostCommissionMode', typeof toggleCostCommissionMode !== 'undefined' ? toggleCostCommissionMode : undefined], ['useCommissionForSource', typeof useCommissionForSource !== 'undefined' ? useCommissionForSource : undefined], ['saveSourceCommission', typeof saveSourceCommission !== 'undefined' ? saveSourceCommission : undefined], ['delCostCapPreset', typeof delCostCapPreset !== 'undefined' ? delCostCapPreset : undefined], ['editCost', typeof editCost !== 'undefined' ? editCost : undefined], ['cancelEditCost', typeof cancelEditCost !== 'undefined' ? cancelEditCost : undefined], ['exportCostCsvToTelegram', typeof exportCostCsvToTelegram !== 'undefined' ? exportCostCsvToTelegram : undefined], ['overwriteProdFromJson', typeof overwriteProdFromJson !== 'undefined' ? overwriteProdFromJson : undefined], ['exportProdToJson', typeof exportProdToJson !== 'undefined' ? exportProdToJson : undefined], ['sanitizeProdOrderForExport', typeof sanitizeProdOrderForExport !== 'undefined' ? sanitizeProdOrderForExport : undefined], ['onLinkModalSyncChange', typeof onLinkModalSyncChange !== 'undefined' ? onLinkModalSyncChange : undefined], ['applyOrderToLinkModal', typeof applyOrderToLinkModal !== 'undefined' ? applyOrderToLinkModal : undefined], ['unlinkOrderFromLinkModal', typeof unlinkOrderFromLinkModal !== 'undefined' ? unlinkOrderFromLinkModal : undefined], ['openPrismThemeQuick', typeof openPrismThemeQuick !== 'undefined' ? openPrismThemeQuick : undefined], ['loadPrismTheme', typeof loadPrismTheme !== 'undefined' ? loadPrismTheme : undefined], ['applyPrismTheme', typeof applyPrismTheme !== 'undefined' ? applyPrismTheme : undefined], ['savePrismTheme', typeof savePrismTheme !== 'undefined' ? savePrismTheme : undefined], ['updatePrismSetting', typeof updatePrismSetting !== 'undefined' ? updatePrismSetting : undefined], ['setPrismTextScaleEnabled', typeof setPrismTextScaleEnabled !== 'undefined' ? setPrismTextScaleEnabled : undefined], ['setPrismTextScaleValue', typeof setPrismTextScaleValue !== 'undefined' ? setPrismTextScaleValue : undefined], ['resetPrismThemeColors', typeof resetPrismThemeColors !== 'undefined' ? resetPrismThemeColors : undefined], ['resetPrismTextScale', typeof resetPrismTextScale !== 'undefined' ? resetPrismTextScale : undefined], ['renderPrismThemeSettings', typeof renderPrismThemeSettings !== 'undefined' ? renderPrismThemeSettings : undefined], ['setPrismPreviewTab', typeof setPrismPreviewTab !== 'undefined' ? setPrismPreviewTab : undefined], ['openPrismColorSheet', typeof openPrismColorSheet !== 'undefined' ? openPrismColorSheet : undefined], ['prismSetColorSheetMode', typeof prismSetColorSheetMode !== 'undefined' ? prismSetColorSheetMode : undefined], ['prismUpdateSheetHex', typeof prismUpdateSheetHex !== 'undefined' ? prismUpdateSheetHex : undefined], ['prismUpdateFromHsl', typeof prismUpdateFromHsl !== 'undefined' ? prismUpdateFromHsl : undefined], ['savePrismCustomColor', typeof savePrismCustomColor !== 'undefined' ? savePrismCustomColor : undefined], ['deletePrismCustomColor', typeof deletePrismCustomColor !== 'undefined' ? deletePrismCustomColor : undefined]);
-  _exposed.forEach(([k, v]) => {
-    if (v !== undefined) window[k] = v;
+  Object.assign(window, {
+  mcSetMobilePane, closeAdminModal, renderGiftRulesAdmin, openAddGiftRuleModal, closeGiftRuleModal, saveGiftRuleModal,
+  toggleGiftRuleStatus, deleteGiftRuleItem, updateGiftRulePkgCheckboxes, renderFlashSaleAdmin, saveFlashSaleConfig, renderCouponAdmin,
+  toggleCouponStatus, deleteCouponItem, openAddCouponModal, closeCouponModal, saveCouponModal, saveRevRates,
+  syncPublicPackagesPayload, renderExceptionsTab, manualMatchTx, rejectTxItem, toast,
+  autoGrow, parseAny, tickClocks, paintTimeUI, pickTz, applySim,
+  clearSim, pkgOf, ordMonths, webLabel, getMe, linkBottom,
+  api, toLogin, doLogin, doLogout, resetAndHardReload, healLinks,
+  applyPoll, fetchAll, pollMain, switchPkgSubTab, buildTabs, go,
+  switchOrdTab, ordCard, renderOrd, updateOrderTogglesUI, autoFillNickname, updMonths,
+  updAmountUi, fillAmount, getOrderAnchorTs, autoFillDays, onPkgChange, onMethodChange,
+  recalcExpFromDays, recalcDaysFromExp, togSF, syncUpg, readModal, openOrdModal,
+  saveOrd, delOrd, getMissingOrders, updateCheckBadge, renderCheckTab, saveCheckManual,
+  healSingleOrder, healAllMissingWithProgress, mailRender, orderVars, sendExpMail, sendZaloMail,
+  revList, costSum, monthTotals, renderRevenue, revOver, revPay,
+  revPayDetail, revCost, addCost, delCost, tplToMc, mcSampleVars,
+  mcRenderTabs, mcRenderPresetOptions, mcLoadPreset, mcSwitchTab, renderMailComposer, mcInsertVar,
+  mcRenderEditor, mcPreview, mcSet, mcAdd, mcMove, mcDel,
+  mcPickColor, mcColorInput, mcGrad, mcSaveTemplate, mcExtraAction, mcScan,
+  mcRenderRecs, mcSend, dataPriceLabel, renderDataRequests, sendDataReport, delDataRequest,
+  clearDataRequests, toggleDataRequestSeen, markAllDataRequestsSeen, switchTxTab, mergeTx, loadTx,
+  deleteTx, renderTransactions, approveTransaction, detectProvider, buildMasked, openRootEditModal,
+  toggleClusterSpecs, renderLinks, saveRootEdit, createLink, openLnkModal, saveLnkEdit,
+  toggleLock, delLink, sortAllLinks, triggerGitHub, runGC, rebuildAllMAP,
+  getDefaultAdminPkgs, hydrateTopNoticeForm, renderTopNoticeAdminPreview, onTopNoticeToggle, saveTopNotice, loadAdminPkgs,
+  toggleHidePkg, renderPkgAdmin, addPkgFeature, updatePkgFeature, delPkgFeature, toggleLifetimePkg,
+  togglePkgCat, addNewCustomPkg, delPkg, saveAllPkgs, relinkScanRun, relinkMapRun,
+  relinkApply, switchDeadSubTab, renderDead, renderDeadSources, hardDeleteSource, cleanUnusedSources,
+  restoreLink, clearDeadLinks, cmsEnsureTabs, ensureArts, initGuides, renderGuideAll,
+  copyArtDeepLink, getEditorHtml, commitCms, setCms, openArt, artAdd,
+  artDel, cmsAddTab, cmsDelTab, guideScroll, openLightbox,
+  cmsGoto, cmsGotoArt, buildRichArticleView, scrollToHeadingText, cmsPrev, addArtFaqRow,
+  delArtFaqRow, renderArtFaqsUI, toggleRelatedArtPick, renderCmsEditor, saveCms, closeCmsEditor,
+  openCmsEditorForArt, addArticleToCategory, renderGuideCategoriesTree, switchCheckSubTab, switchSettingsTab, showCronLog,
+  renderRouteRows, saveRouting, checkBlurValidity, renderBlurRows, renderVerifyRows, saveBlur,
+  saveVerifyConfig, renderDockRows, dockPv, readDockRows, addDockIcon, removeDockIcon,
+  saveDock, loadAdminFaqs, renderFaqAdmin, addNewFaq, delFaq, moveFaq,
+  saveFaqs, switchFaqSubTab, normRouteInput, loadRoutesConfigUI, saveRoutesConfig, ftColsFromDb,
+  renderFtCols, ftAddCol, ftDelCol, ftAddLink, ftDelLink, loadFooterConfigUI,
+  saveFooterConfig, ftToggleColVis, ftAddBackup, ftDelBackup, ftMoveBackup, ftAddSupportBtn,
+  ftDelSupportBtn, ftMoveSupportBtn, toggleFaqVisibility, switchFaqFooterPane, mcSelectBlock, saveQrExpireSeconds,
+  switchWebAdminTab, loadWebAdminUI, loadSettingsUI, saveEmailPerm, initAdminNotifyUI, updateAdminNotifyStatusUI,
+  saveAdminNotifyPerm, saveCronCfg, runCronNow, loadStatus, qBar, mailProvCard,
+  selectMailProvider, saveMailProvider, renderMailProvCards, loadQuota, loadLogs, renderLogs,
+  renderDev, delDev, migrateDates, migratePkg, loadFulfillmentConfig, renderFulfillmentUI,
+  selectFailoverPolicy, updateFailoverPolicyUI, saveFulfillmentMapping, saveFailoverPolicy, startApp, restoreAdminScroll,
+  updateTestModeUI, testPingProd, testTelegramBot, triggerTelegramKvBackupNow, resetTelegramStt, triggerTelegramBackupNow,
+  SITE_KEY, API, PDS, PD, GH_REPO, PKG_LIST,
+  TABS, PKG_DB, $, arr, esc, q,
+  cm: typeof closeAdminModal !== 'undefined' ? closeAdminModal : undefined, genId, genHex, normId, isLife, normSt,
+  getT, trimNum, VND_SEP, fmtVnd, cp,
+  sleep, off, TZN, nowMs, fmtBank, oTs,
+  dmyOf, parseDmy, expEnd, monthInfo, fmtFull, OLD_BY_DATA,
+  pkgLabel, fmtMonths, payOf, TOKEN, myDev, aj,
+  logEvent, curOrdTab, isMailMaster, expLocked, lockFulfillOn, mailOnSaveOn,
+  manualEditOn, tombGet, tombSet, addTomb, rmTomb, isDeleted,
+  isLockedPoolUrl, ordAmountTxt, curUpg, healAllMissing, htmlEscape, sendMailClient,
+  mailGrad, mailShell, mailIdBox, mailPortal, mailBtn, mailSupport,
+  TPL_THEME, P0, SYS_TPL, getTpl, subjVars, mailKeyOf,
+  mailSuccess, mailFailed, mailExp, mailZalo, dataVars, mailData,
+  REV_TABS, setRevTab, setRevPayView, setRevMonth, mcToHtml,
+  addFaqRow, saveFaqAdmin, addFooterColumn, customCmsImageHandler, customCmsVideoHandler, recordAdminNav,
+  cnyRate, curVal, shortN, monthLbl, kpi, box,
+  chartRevStacked: typeof revMod !== 'undefined' ? revMod.getChartRevStacked() : undefined, PAYLBL, MC_COLORS, MC_BT, MC_VARS_BASE, MC_VARS_SYS,
+  MC_SYS_KEYS, MC_SYS_NAMES, MC_PRESETS, mc: typeof mailMod !== 'undefined' ? mailMod.getMc() : undefined, mcColorName, mcClone,
+  mcToTpl, extractOrder, delBtn, saveLinks, FIXED_PKG_IDS, sortablePkgsInstance,
+  rsItems, rlPicks, rlAll, deadLive, DEF_TABS,
+  toSlug, guideTabList, artsOf, safeUrl, saveCmsDb, curCheckSubTab,
+  BLUR_RULES, DEFAULT_FAQS, DEFAULT_SYS_ROUTES, FT_TEMPLATE, ftClone, yn,
+  QL, MAIL_PROV_META, mailProvQuota, pickMailProvider, currentFulfillmentConfig, started,
+  adminScrollTimer, toggleTestMode, testPingTest, createFakeTestOrder, cloneProdOrdersToTest, clearTestOrders,
+  lastTxError, toggleHideDpPkg, openOrdSafeguardsQuick, normalizePkgOrder, movePkgToPosition, moveGuideCatToPosition,
+  moveFaqToPosition, moveFtColToPosition, moveFtLinkToPosition, quickToggleOrdSetting, mcNewTemplate, cmsUpdateArtFaq,
+  getRelinkBackupEnabled, toggleRelinkBackup, adminBackFromDeepTab, MOBILE_MAIN_TABS, MORE_SUB_TABS, getAdminSwipeTargetTab,
+  updateFooterDisplayBadge, saveFooterDisplayToggle, updateOneClickImportBadge, saveOneClickImportToggle, updateShowSubLinkInputBadge, saveShowSubLinkInputToggle,
+  updateCollapseSubSlotsUI, saveCollapseSubSlotsSetting, fmtModalPkgLabel, fmtPkgOptionFormat, getOrdPkgEntries, evaluateOrdersImportJson,
+  handleProdJsonSelect, clearProdJsonSelection, selectCostQuickSource, toggleCostCustomSource, toggleCostGear, saveCostGear,
+  toggleCostCommissionMode, useCommissionForSource, saveSourceCommission, delCostCapPreset, editCost, cancelEditCost,
+  exportCostCsvToTelegram, overwriteProdFromJson, exportProdToJson, sanitizeProdOrderForExport, onLinkModalSyncChange, applyOrderToLinkModal,
+  unlinkOrderFromLinkModal, openPrismThemeQuick, loadPrismTheme, applyPrismTheme, savePrismTheme, updatePrismSetting,
+  setPrismTextScaleEnabled, setPrismTextScaleValue, resetPrismThemeColors, resetPrismTextScale, renderPrismThemeSettings, setPrismPreviewTab,
+  openPrismColorSheet, prismSetColorSheetMode, prismUpdateSheetHex, prismUpdateFromHsl, savePrismCustomColor
   });
   Object.defineProperty(window, 'adminPkgsList', {
     configurable: true,

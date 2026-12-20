@@ -1635,7 +1635,7 @@ function renderWpFooterWidget(w, ft) {
       ? `<div class="inline-flex items-center gap-1.5 font-bold px-2.5 py-1 rounded-full border ${theme.wrap}"><span class="w-2 h-2 rounded-full ${theme.dot} animate-pulse"></span><span>${esc(trCms(d.statusText || '', lang))}</span></div>`
       : '';
     return `<div class="space-y-2.5">
-      <div class="flex items-center gap-2">${logoHtml}<div class="font-extrabold text-lg text-indigo-700 dark:text-indigo-400">${esc(trCms(d.name || 'VPN Trinh Hg', lang))}</div></div>
+      <div class="flex items-center gap-2">${logoHtml}<div class="font-extrabold text-lg text-indigo-700 dark:text-indigo-400">${esc(trCms(d.name || 'VPNTrinhHg', lang))}</div></div>
       ${d.desc ? `<p class="text-slate-500 dark:text-slate-400 leading-relaxed">${esc(trCms(d.desc, lang))}</p>` : ''}
       ${badgeHtml}
     </div>`;
@@ -1852,9 +1852,48 @@ function renderDynamicFooter(ft) {
   if (bc) bc.style.display = 'none';
 }
 
-let topNoticeDetailOpen = false;
 let topHeaderObserverBound = false;
 let topNoticeCountdownTimer = null;
+
+function buildCountdownBoxesHtml(ms) {
+  const secTotal = Math.max(0, Math.floor(ms / 1000));
+  const totalHours = Math.floor(secTotal / 3600);
+  const pad = n => String(n).padStart(2, '0');
+  const box = ch => `<span class="tn-cd-digit">${ch}</span>`;
+  const m = Math.floor((secTotal % 3600) / 60);
+  const s = secTotal % 60;
+  const msStr = pad(m), ssStr = pad(s);
+  if (totalHours >= 100) {
+    const d = Math.floor(secTotal / 86400);
+    const h = Math.floor((secTotal % 86400) / 3600);
+    const dStr = String(d);
+    const hStr = pad(h);
+    return `${dStr.split('').map(box).join('')}<span class="tn-cd-unit">d</span>${box(hStr[0])}${box(hStr[1])}<span class="tn-cd-sep">:</span>${box(msStr[0])}${box(msStr[1])}<span class="tn-cd-sep">:</span>${box(ssStr[0])}${box(ssStr[1])}`;
+  }
+  const hStr = pad(totalHours);
+  return `${box(hStr[0])}${box(hStr[1])}<span class="tn-cd-sep">:</span>${box(msStr[0])}${box(msStr[1])}<span class="tn-cd-sep">:</span>${box(ssStr[0])}${box(ssStr[1])}`;
+}
+
+function renderTopNoticeFx(layerEl, effect) {
+  if (!layerEl) return;
+  const glyphMap = {
+    christmas: ['❄', '❅', '•', '❄', '•', '❅', '❄'],
+    tet: ['🌸', '🌼', '✨', '🌸', '🌼', '✨', '🌸'],
+    flash: ['⚡', '✦', '⚡', '✦', '⚡'],
+    cyber: ['·', '▪', '·', '▫', '·']
+  };
+  const glyphs = glyphMap[effect];
+  if (!glyphs) {
+    layerEl.innerHTML = '';
+    return;
+  }
+  layerEl.innerHTML = glyphs.map((g, idx) => {
+    const left = Math.round(((idx + 0.5) / glyphs.length) * 96);
+    const dur = (3.4 + (idx % 3) * 1.1).toFixed(1);
+    const delay = (idx * 0.55).toFixed(2);
+    return `<span class="tn-fx-dot" style="left:${left}%;animation-duration:${dur}s;animation-delay:${delay}s;">${g}</span>`;
+  }).join('');
+}
 
 function clearTopNoticeCountdown() {
   if (topNoticeCountdownTimer) {
@@ -1894,23 +1933,8 @@ function dismissTopNoticeBar() {
     sessionStorage.setItem(getTopNoticeSig(cfg), '1');
   } catch (e) {}
   clearTopNoticeCountdown();
-  topNoticeDetailOpen = false;
   $('topNoticeBar')?.classList.add('hidden');
-  $('topNoticeDetail')?.classList.add('hidden');
   syncTopHeaderSpacer();
-}
-
-function toggleTopNoticeDetail() {
-  const det = $('topNoticeDetail');
-  const btn = $('topNoticeExpandBtn');
-  if (!det) return;
-  topNoticeDetailOpen = !topNoticeDetailOpen;
-  det.classList.toggle('hidden', !topNoticeDetailOpen);
-  if (btn) {
-    btn.setAttribute('aria-expanded', topNoticeDetailOpen ? 'true' : 'false');
-    btn.textContent = t(topNoticeDetailOpen ? 'top_notice_collapse' : 'top_notice_expand', lang);
-  }
-  requestAnimationFrame(syncTopHeaderSpacer);
 }
 
 const TOP_NOTICE_PALETTES = {
@@ -2000,15 +2024,19 @@ function resolveTopNoticeStyleAndAccent(cfg) {
   const accent = validAccents.includes(cfg.accent)
     ? cfg.accent
     : (style === 'alert' ? 'amber' : (style === 'countdown' ? 'rose' : (style === 'floating' ? 'slate' : 'indigo')));
+  const validEffects = ['basic', 'christmas', 'tet', 'flash', 'cyber'];
+  const effect = validEffects.includes(cfg.effect) ? cfg.effect : 'basic';
   const groupKey = (style === 'glass' || style === 'alert') ? 'glass' : 'aurora';
   const pal = (TOP_NOTICE_PALETTES[groupKey] && TOP_NOTICE_PALETTES[groupKey][accent]) || TOP_NOTICE_PALETTES.aurora.indigo;
-  const icon = style === 'alert' || type === 'warning'
-    ? 'fas fa-triangle-exclamation text-[9px]'
-    : (style === 'countdown' ? 'fas fa-stopwatch text-[9px]' : (style === 'glass' || type === 'info' ? 'fas fa-circle-info text-[9px]' : 'fas fa-bolt text-[9px]'));
+  const icon = effect === 'christmas'
+    ? 'fas fa-snowflake text-[9.5px]'
+    : (effect === 'tet' ? 'fas fa-fan text-[9.5px]' : (style === 'alert' || type === 'warning'
+      ? 'fas fa-triangle-exclamation text-[9px]'
+      : (style === 'countdown' ? 'fas fa-stopwatch text-[9px]' : (style === 'glass' || type === 'info' ? 'fas fa-circle-info text-[9px]' : 'fas fa-bolt text-[9px]'))));
   const defaultLabel = style === 'alert' || type === 'warning'
     ? t('top_notice_badge_warning', lang)
     : (style === 'glass' || type === 'info' ? t('top_notice_badge_info', lang) : t('top_notice_badge_promo', lang));
-  return { type, style, accent, pal, icon, defaultLabel };
+  return { type, style, accent, effect, pal, icon, defaultLabel };
 }
 
 function renderTopNoticeBar(noticeCfg) {
@@ -2044,7 +2072,7 @@ function renderTopNoticeBar(noticeCfg) {
     return;
   }
 
-  const { type, style, pal, icon, defaultLabel } = resolveTopNoticeStyleAndAccent(cfg);
+  const { type, style, effect, pal, icon, defaultLabel } = resolveTopNoticeStyleAndAccent(cfg);
   const placement = cfg.placement === 'bottom' ? 'bottom' : 'top';
   const floatingCls = placement === 'bottom'
     ? 'top-notice-bottom'
@@ -2052,46 +2080,32 @@ function renderTopNoticeBar(noticeCfg) {
 
   bar.setAttribute('data-notice-type', type);
   bar.setAttribute('data-notice-style', style);
+  bar.setAttribute('data-notice-effect', effect);
   bar.setAttribute('data-notice-placement', placement);
   bar.className = `top-notice-bar relative w-full overflow-hidden border-b transition-colors duration-200 ${floatingCls} ${pal.bar}`;
+  renderTopNoticeFx($('topNoticeFxLayer'), effect);
 
   const badgeEl = $('topNoticeBadge');
   const badgeIcon = $('topNoticeBadgeIcon');
   const badgeLabel = $('topNoticeBadgeLabel');
   const headlineEl = $('topNoticeHeadline');
   const countdownEl = $('topNoticeCountdown');
-  const detailEl = $('topNoticeDetail');
-  const expandBtn = $('topNoticeExpandBtn');
   const ctaEl = $('topNoticeCta');
   const ctaTextEl = $('topNoticeCtaText');
   const closeBtn = $('topNoticeCloseBtn');
 
   const customBadge = trCms(String(cfg.badgeText || '').trim(), lang);
-  if (badgeEl) badgeEl.className = `inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-[0.05em] shrink-0 mt-0.5 sm:mt-0 leading-none ${pal.badge}`;
+  const effBadgeCls = effect !== 'basic' ? 'bg-white/22 text-white border border-white/35 shadow-xs' : pal.badge;
+  if (badgeEl) badgeEl.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-[0.06em] shrink-0 leading-none ${effBadgeCls}`;
   if (badgeIcon) badgeIcon.className = icon;
   if (badgeLabel) badgeLabel.textContent = customBadge || defaultLabel;
 
-  const hasSeparateDetail = !!(title && text && title !== text);
   if (headlineEl) headlineEl.textContent = title || text;
-  if (detailEl) {
-    detailEl.textContent = hasSeparateDetail ? text : '';
-    if (!hasSeparateDetail) {
-      topNoticeDetailOpen = false;
-      detailEl.classList.add('hidden');
-    } else {
-      detailEl.classList.toggle('hidden', !topNoticeDetailOpen);
-    }
-  }
-  if (expandBtn) {
-    expandBtn.classList.toggle('hidden', !hasSeparateDetail);
-    expandBtn.setAttribute('aria-expanded', topNoticeDetailOpen ? 'true' : 'false');
-    expandBtn.textContent = t(topNoticeDetailOpen ? 'top_notice_collapse' : 'top_notice_expand', lang);
-  }
 
   const wantsCountdown = (cfg.showCountdown === true || style === 'countdown') && !isNaN(endT) && endT > Date.now();
   if (countdownEl) {
     if (wantsCountdown) {
-      countdownEl.className = `inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-[11px] font-bold tabular-nums tracking-tight shrink-0 leading-none ${pal.timer}`;
+      countdownEl.className = 'tn-cd-wrap shrink-0';
       const updateTick = () => {
         const diff = endT - Date.now();
         if (diff <= 0) {
@@ -2100,13 +2114,13 @@ function renderTopNoticeBar(noticeCfg) {
           syncTopHeaderSpacer();
           return;
         }
-        countdownEl.innerHTML = `<i class="fas fa-clock text-[9px] opacity-80" aria-hidden="true"></i><span>${formatNoticeCountdown(diff)}</span>`;
+        countdownEl.innerHTML = buildCountdownBoxesHtml(diff);
       };
       updateTick();
       topNoticeCountdownTimer = setInterval(updateTick, 1000);
     } else {
       countdownEl.className = 'hidden';
-      countdownEl.textContent = '';
+      countdownEl.innerHTML = '';
     }
   }
 
@@ -2114,7 +2128,8 @@ function renderTopNoticeBar(noticeCfg) {
   if (ctaEl) {
     if (hasCta) {
       const rawLink = String(cfg.link || '#packages').trim() || '#packages';
-      ctaEl.className = `group inline-flex items-center gap-1.5 h-7 px-3 rounded-full text-[11.5px] font-bold tracking-[-0.005em] whitespace-nowrap transition active:scale-95 ${pal.cta}`;
+      const effCtaCls = effect !== 'basic' ? 'bg-white text-slate-900 hover:bg-amber-50 shadow-sm' : pal.cta;
+      ctaEl.className = `group inline-flex items-center gap-1.5 h-6 sm:h-7 px-2.5 sm:px-3 rounded-full text-[11px] sm:text-[11.5px] font-extrabold whitespace-nowrap transition active:scale-95 ${effCtaCls}`;
       if (ctaTextEl) ctaTextEl.textContent = trCms(cfg.btnText.trim(), lang);
       ctaEl.href = rawLink;
       ctaEl.onclick = (e) => {
@@ -2136,7 +2151,7 @@ function renderTopNoticeBar(noticeCfg) {
   }
 
   if (closeBtn) {
-    closeBtn.className = `sm:absolute sm:right-3 sm:top-1/2 sm:-translate-y-1/2 w-6 h-6 sm:w-7 sm:h-7 rounded-full inline-flex items-center justify-center transition shrink-0 ${pal.close}`;
+    closeBtn.className = `absolute top-1.5 right-1.5 sm:static w-6 h-6 sm:w-7 sm:h-7 rounded-full inline-flex items-center justify-center transition shrink-0 ${effect !== 'basic' ? 'text-white/85 hover:text-white hover:bg-white/20' : pal.close}`;
     closeBtn.classList.toggle('hidden', cfg.closeable === false);
   }
   bar.classList.remove('hidden');
@@ -3807,7 +3822,40 @@ async function ensureWebpushrSw() {
   }
 }
 
-async function triggerPushSubscribe() {
+function openPushOptinModal() {
+  const m = $('pushOptinModal');
+  if (!m) return;
+  m.classList.remove('hidden');
+  lockBodyScroll();
+  pushOverlayState('push_optin');
+}
+
+function closePushOptinModal(fromPop) {
+  const m = $('pushOptinModal');
+  if (!m || m.classList.contains('hidden')) return;
+  m.classList.add('hidden');
+  try { sessionStorage.setItem('vpn_push_modal_dismissed', '1'); } catch (e) {}
+  unlockBodyScroll();
+  if (!fromPop && history.state && history.state.modal === 'push_optin') history.back();
+}
+
+function maybeShowPushOptinModal() {
+  try {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    if (Notification.permission !== 'default') return;
+    if (sessionStorage.getItem('vpn_push_modal_dismissed') === '1') return;
+    const inPortal = $('view-portal') && $('view-portal').classList.contains('active');
+    if (!inPortal) return;
+    setTimeout(() => {
+      if (Notification.permission === 'default' && sessionStorage.getItem('vpn_push_modal_dismissed') !== '1') {
+        openPushOptinModal();
+      }
+    }, 1600);
+  } catch (e) {}
+}
+
+async function triggerPushSubscribe(fromModal = false) {
+  if (fromModal) closePushOptinModal();
   if (isIosSafariNonStandalone()) {
     const tip = $('pwaPushIosTip');
     if (tip) tip.classList.remove('hidden');
@@ -3893,10 +3941,13 @@ function updatePwaVisibility() {
   const pushMob = $('pushHeaderBtnMobile');
   const pushDesk = $('pushHeaderBtnDesktop');
   const portalBox = $('pwaPortalInstallBox');
+  const pushBanner = $('pushOptinBanner');
   const pwaPortalBtn = $('pwaPortalBtn');
   const pushPortalBtn = $('pushPortalBtn');
   const canShowPush = typeof window !== 'undefined' && ('Notification' in window || isIosSafariNonStandalone());
   const pushGranted = typeof Notification !== 'undefined' && Notification.permission === 'granted';
+  const lblNotify = (typeof t === 'function' ? t('btn_notify', lang) : 'Thông báo') || 'Thông báo';
+  const lblNotifyOn = (typeof t === 'function' ? t('btn_notify_on', lang) : 'Đã bật thông báo') || 'Đã bật thông báo';
 
   if (btnMob) btnMob.classList.toggle('hidden', installed || inPortal);
   if (btnDesk) btnDesk.classList.toggle('hidden', installed || inPortal);
@@ -3904,34 +3955,28 @@ function updatePwaVisibility() {
   if (pushMob) {
     pushMob.classList.toggle('hidden', !canShowPush);
     pushMob.className = pushGranted
-      ? 'w-9 h-9 rounded-full flex items-center justify-center text-sm shrink-0 transition bg-emerald-50 text-emerald-600 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-700/40'
-      : 'w-9 h-9 rounded-full flex items-center justify-center text-sm shrink-0 transition bg-gradient-to-r from-indigo-600 via-violet-600 to-blue-600 hover:brightness-110 text-white shadow-sm btn-push-heartbeat';
-    pushMob.innerHTML = pushGranted
-      ? '<i class="fas fa-bell" aria-hidden="true"></i>'
-      : '<i class="fas fa-bell push-bell-anim" aria-hidden="true"></i>';
+      ? 'w-8 h-8 rounded-full flex items-center justify-center text-xs shrink-0 transition bg-emerald-50 text-emerald-600 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-700/40 btn-push-heartbeat-ok'
+      : 'w-8 h-8 rounded-full flex items-center justify-center text-xs shrink-0 transition bg-orange-500 hover:bg-orange-600 text-white shadow-sm btn-push-heartbeat';
+    pushMob.innerHTML = '<i class="fas fa-bell push-bell-anim" aria-hidden="true"></i>';
+    pushMob.title = pushGranted ? lblNotifyOn : lblNotify;
+    pushMob.setAttribute('aria-label', pushGranted ? lblNotifyOn : lblNotify);
   }
   if (pushDesk) {
     pushDesk.classList.toggle('hidden', !canShowPush);
     pushDesk.className = pushGranted
-      ? 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-700/40 rounded-xl px-2.5 lg:px-3 py-2 text-xs font-extrabold flex items-center gap-1.5 transition shrink-0 whitespace-nowrap'
-      : 'bg-gradient-to-r from-indigo-600 via-violet-600 to-blue-600 hover:brightness-110 text-white shadow-sm btn-push-heartbeat rounded-xl px-2.5 lg:px-3 py-2 text-xs font-extrabold flex items-center gap-1.5 transition shrink-0 whitespace-nowrap';
+      ? 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-700/40 rounded-xl h-9 px-2.5 lg:px-3 text-xs font-extrabold flex items-center gap-1.5 transition shrink-0 whitespace-nowrap btn-push-heartbeat-ok'
+      : 'bg-orange-500 hover:bg-orange-600 text-white shadow-sm btn-push-heartbeat rounded-xl h-9 px-2.5 lg:px-3 text-xs font-extrabold flex items-center gap-1.5 transition shrink-0 whitespace-nowrap';
     pushDesk.innerHTML = pushGranted
-      ? '<i class="fas fa-circle-check text-xs" aria-hidden="true"></i><span>Đã bật</span>'
-      : '<i class="fas fa-bell text-xs push-bell-anim" aria-hidden="true"></i><span>Thông báo</span>';
+      ? `<i class="fas fa-bell text-xs push-bell-anim" aria-hidden="true"></i><span>${esc(lblNotifyOn)}</span>`
+      : `<i class="fas fa-bell text-xs push-bell-anim" aria-hidden="true"></i><span>${esc(lblNotify)}</span>`;
   }
   if (pwaPortalBtn) pwaPortalBtn.classList.toggle('hidden', installed);
-  if (pushPortalBtn) {
-    pushPortalBtn.classList.toggle('hidden', !canShowPush);
-    pushPortalBtn.className = pushGranted
-      ? 'h-8 min-h-[32px] bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold px-2.5 sm:px-3 rounded-lg text-[11px] transition shadow-xs whitespace-nowrap inline-flex items-center justify-center gap-1'
-      : 'h-8 min-h-[32px] bg-gradient-to-r from-indigo-600 via-violet-600 to-blue-600 hover:brightness-110 text-white font-extrabold px-2.5 sm:px-3 rounded-lg text-[11px] transition shadow-sm btn-push-heartbeat whitespace-nowrap inline-flex items-center justify-center gap-1';
-    pushPortalBtn.innerHTML = pushGranted
-      ? '<i class="fas fa-check text-[10px]" aria-hidden="true"></i><span>Đã bật</span>'
-      : '<i class="fas fa-bell text-[10px] push-bell-anim" aria-hidden="true"></i><span>Thông báo</span>';
+  if (pushPortalBtn) pushPortalBtn.classList.toggle('hidden', !canShowPush || pushGranted);
+  if (pushBanner) {
+    pushBanner.classList.toggle('hidden', !inPortal || !canShowPush || pushGranted);
   }
   if (portalBox) {
-    const hideBox = !inPortal || (installed && (!canShowPush || pushGranted));
-    portalBox.classList.toggle('hidden', hideBox);
+    portalBox.classList.toggle('hidden', !inPortal || installed);
   }
 }
 
@@ -4304,7 +4349,7 @@ async function preparePaymentCardSnapshot(expectedKey) {
       mockupCard.style.cssText = `position:fixed;left:-99999px;top:0;width:${cardW}px;box-sizing:border-box;background:${bgCard};color:${txtMain};font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;border-radius:20px;border:1px solid ${cardOuterBorder};padding:22px 22px 24px;display:flex;flex-direction:column;align-items:center;pointer-events:none;`;
       mockupCard.innerHTML = `
         <div style="width:100%;display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
-          <span style="font-size:12px;font-weight:900;letter-spacing:0.5px;color:${isDark ? '#818cf8' : '#4f46e5'};">VPN TRINH HG</span>
+          <span style="font-size:12px;font-weight:900;letter-spacing:0.5px;color:${isDark ? '#818cf8' : '#4f46e5'};">VPNTRINHHG</span>
           <span style="font-size:11px;font-weight:700;color:${txtMuted};">${m === 'bank' ? 'MB BANK · VIETQR' : (m === 'alipay' ? 'ALIPAY' : 'WECHAT PAY')}</span>
         </div>
         <div style="background:${qrBoxBg};padding:10px;border-radius:14px;border:1px solid ${qrBoxBorder};box-shadow:0 2px 8px rgba(15,23,42,0.04);margin-bottom:16px;display:inline-flex;align-items:center;justify-content:center;">
@@ -5692,6 +5737,7 @@ function enterPortal(o, auto) {
   pollLoop();
   document.body.classList.remove('checkout-active');
   updatePwaVisibility();
+  maybeShowPushOptinModal();
 }
 
 async function openPortalByOrderId(rawId, pushUrl = false) {
@@ -6119,6 +6165,11 @@ window.addEventListener('popstate', () => {
   if ($('emailVerifyModal') && !$('emailVerifyModal').classList.contains('hidden')) {
     isPopstateNav = false;
     closeEmailVerifyModal(true);
+    return;
+  }
+  if ($('pushOptinModal') && !$('pushOptinModal').classList.contains('hidden')) {
+    isPopstateNav = false;
+    closePushOptinModal(true);
     return;
   }
   if ($('pwaInstallGuideModal') && !$('pwaInstallGuideModal').classList.contains('hidden')) {
@@ -6567,7 +6618,6 @@ const EXPOSED_FNS = {
   closeGuideArticle: typeof closeGuideArticle !== 'undefined' ? closeGuideArticle : undefined,
   closeGuideAuthModal: typeof closeGuideAuthModal !== 'undefined' ? closeGuideAuthModal : undefined,
   dismissTopNoticeBar: typeof dismissTopNoticeBar !== 'undefined' ? dismissTopNoticeBar : undefined,
-  toggleTopNoticeDetail: typeof toggleTopNoticeDetail !== 'undefined' ? toggleTopNoticeDetail : undefined,
   closePolicyModal: typeof closePolicyModal !== 'undefined' ? closePolicyModal : undefined,
   applyCouponCode: typeof applyCouponCode !== 'undefined' ? applyCouponCode : undefined,
   closeQrModal: typeof closeQrModal !== 'undefined' ? closeQrModal : undefined,
@@ -6619,6 +6669,8 @@ const EXPOSED_FNS = {
   retryPortalOrderLoad: typeof retryPortalOrderLoad !== 'undefined' ? retryPortalOrderLoad : undefined,
   triggerPwaInstall: typeof triggerPwaInstall !== 'undefined' ? triggerPwaInstall : undefined,
   triggerPushSubscribe: typeof triggerPushSubscribe !== 'undefined' ? triggerPushSubscribe : undefined,
+  openPushOptinModal: typeof openPushOptinModal !== 'undefined' ? openPushOptinModal : undefined,
+  closePushOptinModal: typeof closePushOptinModal !== 'undefined' ? closePushOptinModal : undefined,
   closePwaInstallGuideModal: typeof closePwaInstallGuideModal !== 'undefined' ? closePwaInstallGuideModal : undefined,
   showPolicyPage: typeof showPolicyPage !== 'undefined' ? showPolicyPage : undefined,
   updatePortalInfo: typeof updatePortalInfo !== 'undefined' ? updatePortalInfo : undefined,
@@ -6726,7 +6778,7 @@ if (typeof window !== 'undefined') {
 // Bind Vaul Bottom Sheet gestures + Escape-to-close + aria-modal across all Customer dialogs
 (function initCustomerModalAccessibility() {
   if (typeof document === 'undefined') return;
-  const MODAL_CLOSE_MAP = [['imgLightboxModal', () => closeImageLightbox()], ['qrSubModal', () => closeQrModal()], ['emailVerifyModal', () => closeEmailVerifyModal()], ['appImportModal', () => closeAppImportModal()], ['wechatModal', () => closeWechatModal()], ['guideAuthModal', () => closeGuideAuthModal()], ['pwaInstallGuideModal', () => closePwaInstallGuideModal()], ['policyModal', () => closePolicyModal()]];
+  const MODAL_CLOSE_MAP = [['imgLightboxModal', () => closeImageLightbox()], ['qrSubModal', () => closeQrModal()], ['emailVerifyModal', () => closeEmailVerifyModal()], ['appImportModal', () => closeAppImportModal()], ['wechatModal', () => closeWechatModal()], ['guideAuthModal', () => closeGuideAuthModal()], ['pushOptinModal', () => closePushOptinModal()], ['pwaInstallGuideModal', () => closePwaInstallGuideModal()], ['policyModal', () => closePolicyModal()]];
 
   const bindAll = () => {
     bindVaulDialog('qrSubModal', { closeFn: () => closeQrModal() });
@@ -6734,7 +6786,8 @@ if (typeof window !== 'undefined') {
     bindVaulDialog('appImportModal', { closeFn: () => closeAppImportModal() });
     bindVaulDialog('wechatModal', { closeFn: () => closeWechatModal() });
     bindVaulDialog('guideAuthModal', { closeFn: () => closeGuideAuthModal() });
-    bindVaulDialog('pwaInstallGuideModal', { closeFn: () => closePwaInstallGuideModal() });
+    bindVaulDialog('pushOptinModal', { closeFn: () => closePushOptinModal() });
+bindVaulDialog('pwaInstallGuideModal', { closeFn: () => closePwaInstallGuideModal() });
     bindVaulDialog('policyModal', {
       closeFn: () => closePolicyModal(),
       scrollableSelector: '#policyModalContent'

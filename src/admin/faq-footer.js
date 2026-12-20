@@ -31,7 +31,7 @@ export function createFaqFooterModule(deps) {
 
   const DEFAULT_BRAND = {
     visible: true,
-    name: "VPN Trinh Hg",
+    name: "VPNTrinhHg",
     desc: "Chặn thì vượt. Lướt mượt như gió. Hệ thống hạ tầng VPN tự động hóa 100%, bảo mật & ẩn danh tuyệt đối.",
     showStatusBadge: true,
     statusText: "Hệ thống trực tuyến 24/7",
@@ -579,7 +579,7 @@ export function createFaqFooterModule(deps) {
     if ($("ftBrandBadgeShow")) $("ftBrandBadgeShow").checked = br.showStatusBadge !== false;
     if ($("ftBrandBadgeText")) $("ftBrandBadgeText").value = br.statusText || "";
     if ($("ftBrandBadgeColor")) $("ftBrandBadgeColor").value = br.statusColor || "emerald";
-    if ($("ftCopyright")) $("ftCopyright").value = ft.copyright !== undefined ? ft.copyright : "© 2026 VPN Trinh Hg. All rights reserved.";
+    if ($("ftCopyright")) $("ftCopyright").value = ft.copyright !== undefined ? ft.copyright : "© 2026 VPNTrinhHg. All rights reserved.";
     if ($("ftBottomNote")) $("ftBottomNote").value = ft.bottomNote || "";
 
     const bkSec = ft.backupsSection && typeof ft.backupsSection === "object" ? ft.backupsSection : {};
@@ -986,7 +986,7 @@ export function createFaqFooterModule(deps) {
       return `
         <div>
           <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Tên thương hiệu:</label>
-          <input type="text" value="${esc(d.name || "")}" oninput="${onFld("name")}" placeholder="VPN Trinh Hg" class="w-full p-1.5 border border-slate-200 rounded-lg text-xs font-bold bg-white">
+          <input type="text" value="${esc(d.name || "")}" oninput="${onFld("name")}" placeholder="VPNTrinhHg" class="w-full p-1.5 border border-slate-200 rounded-lg text-xs font-bold bg-white">
         </div>
         <div>
           <label class="block text-[10px] font-bold text-slate-500 mb-0.5">URL Logo (tuỳ chọn):</label>
@@ -1397,7 +1397,7 @@ export function createFaqFooterModule(deps) {
       const title = d.title ? `<div class="font-extrabold text-[11px] uppercase tracking-wider mb-1 ${isDark && !txtHex ? "text-white" : ""}">${esc(d.title)}</div>` : "";
       let inner = "";
       if (w.type === "brand") {
-        inner = `<div class="space-y-1">${d.logoUrl ? `<img src="${esc(d.logoUrl)}" alt="" class="h-6 w-auto rounded object-contain mb-1">` : ""}<div class="font-extrabold text-sm ${isDark && !txtHex ? "text-indigo-400" : "text-indigo-600"}">${esc(d.name || "VPN Trinh Hg")}</div><div class="text-[10px] opacity-80">${esc(d.desc || "")}</div>${d.showStatusBadge !== false && d.statusText ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 text-[9px] font-bold">● ${esc(d.statusText)}</span>` : ""}</div>`;
+        inner = `<div class="space-y-1">${d.logoUrl ? `<img src="${esc(d.logoUrl)}" alt="" class="h-6 w-auto rounded object-contain mb-1">` : ""}<div class="font-extrabold text-sm ${isDark && !txtHex ? "text-indigo-400" : "text-indigo-600"}">${esc(d.name || "VPNTrinhHg")}</div><div class="text-[10px] opacity-80">${esc(d.desc || "")}</div>${d.showStatusBadge !== false && d.statusText ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 text-[9px] font-bold">● ${esc(d.statusText)}</span>` : ""}</div>`;
       } else if (w.type === "menu") {
         inner = `<div>${title}<ul class="space-y-0.5 opacity-85">${(d.links || []).map(l => `<li>› ${esc(l.title)}${Array.isArray(l.subLinks) && l.subLinks.length ? `<ul class="pl-3 mt-0.5 space-y-0.5 opacity-80 border-l border-current/20">${l.subLinks.map(sl => `<li>· ${esc(sl.title)}</li>`).join("")}</ul>` : ""}</li>`).join("")}</ul></div>`;
       } else if (w.type === "text_html") {
@@ -1439,7 +1439,7 @@ export function createFaqFooterModule(deps) {
         }).join("") || '<div class="text-center text-xs opacity-50 py-6">Chưa có hàng widget nào — bấm "+ Hàng" hoặc chọn Mẫu</div>'}
         <div class="pt-2.5 border-t ${isDark ? "border-white/10" : "border-slate-200"} flex ${ftWpBuilder.bottomBar?.layout === "centered" || isMob ? "flex-col text-center" : "justify-between"} items-center gap-2 text-[10px] opacity-80">
           ${ftWpBuilder.bottomBar?.showSupportBtns !== false ? `<div class="flex flex-wrap gap-1 justify-center">${(ftSupportBtns || []).map(b => `<span class="px-2 py-0.5 rounded bg-indigo-500/15 font-bold">${esc(b.label)}</span>`).join("")}</div>` : "<span></span>"}
-          ${ftWpBuilder.bottomBar?.showCopyright !== false ? `<div>${esc($("ftCopyright")?.value || "© 2026 VPN Trinh Hg")}</div>` : ""}
+          ${ftWpBuilder.bottomBar?.showCopyright !== false ? `<div>${esc($("ftCopyright")?.value || "© 2026 VPNTrinhHg")}</div>` : ""}
         </div>
       </div>`;
   }

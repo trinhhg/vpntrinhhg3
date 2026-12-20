@@ -392,7 +392,7 @@ export function renderPrismThemeSettings() {
         <div class="flex items-center justify-between gap-3 p-3 rounded-2xl" style="background:var(--surface-block)">
           <div class="flex items-center gap-2.5 min-w-0">
             <span class="text-xl font-black" style="font-family:${esc(curFont.stack)}">Aa</span>
-            <span class="text-xs font-semibold truncate">VPN Trinh Hg Admin — ${scalePct}%</span>
+            <span class="text-xs font-semibold truncate">VPNTrinhHg Admin — ${scalePct}%</span>
           </div>
           <span class="px-2.5 py-1 rounded-full text-[11px] font-black tabular-nums shrink-0" style="background:var(--surface-inset)">${scalePct}%</span>
         </div>
