@@ -1855,6 +1855,13 @@ function renderDynamicFooter(ft) {
 let topHeaderObserverBound = false;
 let topNoticeCountdownTimer = null;
 
+function clearTopNoticeCountdown() {
+  if (topNoticeCountdownTimer) {
+    clearInterval(topNoticeCountdownTimer);
+    topNoticeCountdownTimer = null;
+  }
+}
+
 function buildCountdownBoxesHtml(ms) {
   const secTotal = Math.max(0, Math.floor(ms / 1000));
   const totalHours = Math.floor(secTotal / 3600);
@@ -1868,7 +1875,7 @@ function buildCountdownBoxesHtml(ms) {
     const h = Math.floor((secTotal % 86400) / 3600);
     const dStr = String(d);
     const hStr = pad(h);
-    return `${dStr.split('').map(box).join('')}<span class="tn-cd-unit">d</span>${box(hStr[0])}${box(hStr[1])}<span class="tn-cd-sep">:</span>${box(msStr[0])}${box(msStr[1])}<span class="tn-cd-sep">:</span>${box(ssStr[0])}${box(ssStr[1])}`;
+    return `${dStr.split('').map(box).join('')}<span class="tn-cd-unit">D</span>${box(hStr[0])}${box(hStr[1])}<span class="tn-cd-sep">:</span>${box(msStr[0])}${box(msStr[1])}<span class="tn-cd-sep">:</span>${box(ssStr[0])}${box(ssStr[1])}`;
   }
   const hStr = pad(totalHours);
   return `${box(hStr[0])}${box(hStr[1])}<span class="tn-cd-sep">:</span>${box(msStr[0])}${box(msStr[1])}<span class="tn-cd-sep">:</span>${box(ssStr[0])}${box(ssStr[1])}`;
@@ -1879,8 +1886,8 @@ function renderTopNoticeFx(layerEl, effect) {
   const glyphMap = {
     christmas: ['❄', '❅', '•', '❄', '•', '❅', '❄'],
     tet: ['🌸', '🌼', '✨', '🌸', '🌼', '✨', '🌸'],
-    flash: ['⚡', '✦', '⚡', '✦', '⚡'],
-    cyber: ['·', '▪', '·', '▫', '·']
+    luxury: ['✦', '·', '✦', '·', '✦'],
+    flash: ['⚡', '✦', '⚡', '✦', '⚡']
   };
   const glyphs = glyphMap[effect];
   if (!glyphs) {
@@ -1889,27 +1896,23 @@ function renderTopNoticeFx(layerEl, effect) {
   }
   layerEl.innerHTML = glyphs.map((g, idx) => {
     const left = Math.round(((idx + 0.5) / glyphs.length) * 96);
-    const dur = (3.4 + (idx % 3) * 1.1).toFixed(1);
+    const dur = (3.8 + (idx % 3) * 1.1).toFixed(1);
     const delay = (idx * 0.55).toFixed(2);
     return `<span class="tn-fx-dot" style="left:${left}%;animation-duration:${dur}s;animation-delay:${delay}s;">${g}</span>`;
   }).join('');
 }
 
-function clearTopNoticeCountdown() {
-  if (topNoticeCountdownTimer) {
-    clearInterval(topNoticeCountdownTimer);
-    topNoticeCountdownTimer = null;
+function updateBottomNoticeClearance(bar) {
+  if (typeof document === 'undefined') return;
+  const isBottom = !!(bar && !bar.classList.contains('hidden') && bar.classList.contains('top-notice-bottom'));
+  document.body.classList.toggle('has-bottom-notice', isBottom);
+  if (isBottom) {
+    const rectH = bar.getBoundingClientRect ? bar.getBoundingClientRect().height : 0;
+    const h = Math.max(44, Math.ceil(rectH || bar.offsetHeight || 68));
+    document.documentElement.style.setProperty('--bottom-notice-h', h + 'px');
+  } else {
+    document.documentElement.style.removeProperty('--bottom-notice-h');
   }
-}
-
-function formatNoticeCountdown(ms) {
-  const secTotal = Math.max(0, Math.floor(ms / 1000));
-  const d = Math.floor(secTotal / 86400);
-  const h = Math.floor((secTotal % 86400) / 3600);
-  const m = Math.floor((secTotal % 3600) / 60);
-  const s = secTotal % 60;
-  const pad = n => String(n).padStart(2, '0');
-  return d > 0 ? `${d}d ${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(h)}:${pad(m)}:${pad(s)}`;
 }
 
 function syncTopHeaderSpacer() {
@@ -1918,11 +1921,12 @@ function syncTopHeaderSpacer() {
   if (!hdr || !sp) return;
   const h = hdr.offsetHeight;
   if (h > 0) sp.style.height = h + 'px';
+  updateBottomNoticeClearance($('topNoticeBar'));
 }
 
 function getTopNoticeSig(cfg) {
   const t = String(cfg?.title || '').trim();
-  const m = String(cfg?.text || '').trim();
+  const m = String(cfg?.marqueeItems || cfg?.text || '').trim();
   const tp = String(cfg?.style || cfg?.type || 'promo');
   return 'top_notice_closed_' + tp + '_' + t.slice(0, 40) + '_' + m.slice(0, 60);
 }
@@ -1933,110 +1937,133 @@ function dismissTopNoticeBar() {
     sessionStorage.setItem(getTopNoticeSig(cfg), '1');
   } catch (e) {}
   clearTopNoticeCountdown();
-  $('topNoticeBar')?.classList.add('hidden');
+  const bar = $('topNoticeBar');
+  if (bar) {
+    bar.classList.add('hidden');
+    bar.classList.remove('top-notice-floating', 'top-notice-bottom');
+  }
   syncTopHeaderSpacer();
 }
 
 const TOP_NOTICE_PALETTES = {
   aurora: {
     indigo: {
-      bar: 'bg-gradient-to-r from-indigo-600 via-indigo-500 to-violet-600 dark:from-[#17193a] dark:via-[#1e1b4b] dark:to-[#13152a] text-white dark:text-indigo-50 border-white/15 dark:border-indigo-400/25 shadow-[0_6px_20px_-14px_rgba(79,70,229,0.55)]',
-      badge: 'bg-white/18 dark:bg-indigo-400/20 text-white dark:text-indigo-100 border border-white/25 dark:border-indigo-300/30',
-      timer: 'bg-slate-950/25 dark:bg-black/35 text-white border border-white/20',
-      cta: 'bg-white text-indigo-700 hover:bg-indigo-50 dark:bg-indigo-500 dark:hover:bg-indigo-400 dark:text-white shadow-xs',
-      close: 'text-white/75 hover:text-white hover:bg-white/15'
+      bar: 'bg-gradient-to-r from-[#312e81] via-[#4f46e5] to-[#6d28d9] text-white border-white/15',
+      badge: 'bg-white/18 text-white border border-white/28',
+      cta: 'bg-white text-indigo-700 hover:bg-indigo-50 shadow-xs'
     },
     rose: {
-      bar: 'bg-gradient-to-r from-rose-600 via-rose-500 to-pink-600 dark:from-[#2c101b] dark:via-[#3b1123] dark:to-[#1e1021] text-white dark:text-rose-50 border-white/15 dark:border-rose-400/25 shadow-[0_6px_20px_-14px_rgba(225,29,72,0.5)]',
-      badge: 'bg-white/18 text-white border border-white/25',
-      timer: 'bg-slate-950/25 text-white border border-white/20',
-      cta: 'bg-white text-rose-700 hover:bg-rose-50 dark:bg-rose-500 dark:text-white shadow-xs',
-      close: 'text-white/75 hover:text-white hover:bg-white/15'
+      bar: 'bg-gradient-to-r from-[#881337] via-[#be123c] to-[#e11d48] text-white border-white/15',
+      badge: 'bg-white/18 text-white border border-white/28',
+      cta: 'bg-white text-rose-700 hover:bg-rose-50 shadow-xs'
     },
     emerald: {
-      bar: 'bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 dark:from-[#0a2720] dark:via-[#0c312b] dark:to-[#0c1c26] text-white dark:text-emerald-50 border-white/15 dark:border-emerald-400/25 shadow-[0_6px_20px_-14px_rgba(5,150,105,0.45)]',
-      badge: 'bg-white/18 text-white border border-white/25',
-      timer: 'bg-slate-950/25 text-white border border-white/20',
-      cta: 'bg-white text-emerald-700 hover:bg-emerald-50 dark:bg-emerald-500 dark:text-white shadow-xs',
-      close: 'text-white/75 hover:text-white hover:bg-white/15'
+      bar: 'bg-gradient-to-r from-[#064e3b] via-[#047857] to-[#0f766e] text-white border-white/15',
+      badge: 'bg-white/18 text-white border border-white/28',
+      cta: 'bg-white text-emerald-800 hover:bg-emerald-50 shadow-xs'
     },
     amber: {
-      bar: 'bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 dark:from-[#2e1b08] dark:via-[#3b2209] dark:to-[#1c130b] text-white dark:text-amber-50 border-white/15 dark:border-amber-400/25 shadow-sm',
-      badge: 'bg-white/20 text-white border border-white/25',
-      timer: 'bg-slate-950/25 text-white border border-white/20',
-      cta: 'bg-white text-amber-800 hover:bg-amber-50 dark:bg-amber-500 dark:text-slate-950 shadow-xs',
-      close: 'text-white/80 hover:text-white hover:bg-white/15'
+      bar: 'bg-gradient-to-r from-[#78350f] via-[#b45309] to-[#d97706] text-amber-50 border-amber-200/30',
+      badge: 'bg-white/18 text-white border border-white/28',
+      cta: 'bg-white text-amber-900 hover:bg-amber-50 shadow-xs'
     },
-    slate: {
-      bar: 'bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 text-slate-50 border-white/10 shadow-sm',
-      badge: 'bg-white/12 text-slate-100 border border-white/20',
-      timer: 'bg-white/10 text-amber-300 border border-white/15',
-      cta: 'bg-white text-slate-900 hover:bg-slate-100 shadow-xs',
-      close: 'text-slate-300 hover:text-white hover:bg-white/15'
+    ocean: {
+      bar: 'bg-gradient-to-r from-[#0c4a6e] via-[#0369a1] to-[#0e7490] text-sky-50 border-sky-200/25',
+      badge: 'bg-white/18 text-white border border-white/28',
+      cta: 'bg-white text-sky-900 hover:bg-sky-50 shadow-xs'
+    },
+    obsidian: {
+      bar: 'bg-gradient-to-r from-[#09090b] via-[#18181b] to-[#1e1b4b] text-slate-50 border-white/15',
+      badge: 'bg-white/12 text-amber-200 border border-amber-300/30',
+      cta: 'bg-white text-slate-900 hover:bg-amber-50 shadow-xs'
     }
   },
   glass: {
     indigo: {
-      bar: 'bg-white/95 dark:bg-[#0d1020]/95 text-slate-800 dark:text-slate-100 border-indigo-200/75 dark:border-indigo-400/25 backdrop-blur-md shadow-xs',
-      badge: 'bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-200 border border-indigo-200/80 dark:border-indigo-400/30',
-      timer: 'bg-indigo-50 dark:bg-indigo-400/15 text-indigo-700 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-400/30',
-      cta: 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs',
-      close: 'text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10'
+      bar: 'bg-white/92 dark:bg-[#0d1020]/95 text-slate-800 dark:text-slate-100 border-indigo-200/80 dark:border-indigo-400/25',
+      badge: 'bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-400/30',
+      cta: 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs'
     },
     rose: {
-      bar: 'bg-white/95 dark:bg-[#190c14]/95 text-slate-800 dark:text-slate-100 border-rose-200/75 dark:border-rose-400/25 backdrop-blur-md shadow-xs',
-      badge: 'bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-200 border border-rose-200/80 dark:border-rose-400/30',
-      timer: 'bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-200 border border-rose-200 dark:border-rose-400/30',
-      cta: 'bg-rose-600 text-white hover:bg-rose-700 shadow-xs',
-      close: 'text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10'
+      bar: 'bg-white/92 dark:bg-[#190c14]/95 text-slate-800 dark:text-slate-100 border-rose-200/80 dark:border-rose-400/25',
+      badge: 'bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-200 border border-rose-200 dark:border-rose-400/30',
+      cta: 'bg-rose-600 text-white hover:bg-rose-700 shadow-xs'
     },
     emerald: {
-      bar: 'bg-white/95 dark:bg-[#081915]/95 text-slate-800 dark:text-slate-100 border-emerald-200/75 dark:border-emerald-400/25 backdrop-blur-md shadow-xs',
-      badge: 'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-200 border border-emerald-200/80 dark:border-emerald-400/30',
-      timer: 'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-400/30',
-      cta: 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs',
-      close: 'text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10'
+      bar: 'bg-white/92 dark:bg-[#081915]/95 text-slate-800 dark:text-slate-100 border-emerald-200/80 dark:border-emerald-400/25',
+      badge: 'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-400/30',
+      cta: 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs'
     },
     amber: {
-      bar: 'bg-gradient-to-r from-amber-50/95 to-orange-50/95 dark:from-[#1f1608]/95 dark:to-[#24180a]/95 text-amber-950 dark:text-amber-100 border-amber-300/80 dark:border-amber-500/30 backdrop-blur-md shadow-xs',
-      badge: 'bg-amber-500 text-white dark:bg-amber-500/25 dark:text-amber-200 dark:border dark:border-amber-400/35',
-      timer: 'bg-amber-500/15 text-amber-900 dark:text-amber-100 border border-amber-300 dark:border-amber-500/35',
-      cta: 'bg-amber-600 text-white hover:bg-amber-700 dark:bg-amber-500 dark:text-slate-950 shadow-xs',
-      close: 'text-amber-700/75 hover:bg-amber-200/40 dark:text-amber-300/80 dark:hover:bg-white/10'
+      bar: 'bg-[#fffbeb]/95 dark:bg-[#1f1608]/95 text-amber-950 dark:text-amber-100 border-amber-300/80 dark:border-amber-500/30',
+      badge: 'bg-amber-500 text-white border border-amber-600/20',
+      cta: 'bg-amber-600 text-white hover:bg-amber-700 shadow-xs'
     },
-    slate: {
-      bar: 'bg-slate-50/95 dark:bg-[#0e1017]/95 text-slate-800 dark:text-slate-100 border-slate-200 dark:border-white/15 backdrop-blur-md shadow-xs',
-      badge: 'bg-slate-800 dark:bg-white/15 text-white border border-slate-700 dark:border-white/20',
-      timer: 'bg-slate-200/80 dark:bg-white/10 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-white/15',
-      cta: 'bg-slate-900 text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900 shadow-xs',
-      close: 'text-slate-400 hover:bg-slate-200/60 dark:hover:bg-white/10'
+    ocean: {
+      bar: 'bg-white/92 dark:bg-[#081826]/95 text-slate-800 dark:text-sky-50 border-sky-200/80 dark:border-sky-400/25',
+      badge: 'bg-sky-50 dark:bg-sky-500/20 text-sky-700 dark:text-sky-200 border border-sky-200 dark:border-sky-400/30',
+      cta: 'bg-sky-600 text-white hover:bg-sky-700 shadow-xs'
+    },
+    obsidian: {
+      bar: 'bg-slate-50/95 dark:bg-[#0e1017]/95 text-slate-800 dark:text-slate-100 border-slate-200 dark:border-white/15',
+      badge: 'bg-slate-900 dark:bg-white/15 text-white border border-slate-700 dark:border-white/20',
+      cta: 'bg-slate-900 text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900 shadow-xs'
     }
   }
 };
 
 function resolveTopNoticeStyleAndAccent(cfg) {
   const type = cfg.type === 'warning' || cfg.type === 'info' ? cfg.type : 'promo';
-  const validStyles = ['aurora', 'countdown', 'glass', 'floating', 'alert'];
+  const validStyles = ['aurora', 'marquee', 'countdown', 'glass', 'floating', 'alert'];
   const style = validStyles.includes(cfg.style)
     ? cfg.style
     : (type === 'warning' ? 'alert' : (type === 'info' ? 'glass' : 'aurora'));
-  const validAccents = ['indigo', 'rose', 'emerald', 'amber', 'slate'];
-  const accent = validAccents.includes(cfg.accent)
-    ? cfg.accent
-    : (style === 'alert' ? 'amber' : (style === 'countdown' ? 'rose' : (style === 'floating' ? 'slate' : 'indigo')));
-  const validEffects = ['basic', 'christmas', 'tet', 'flash', 'cyber'];
-  const effect = validEffects.includes(cfg.effect) ? cfg.effect : 'basic';
-  const groupKey = (style === 'glass' || style === 'alert') ? 'glass' : 'aurora';
-  const pal = (TOP_NOTICE_PALETTES[groupKey] && TOP_NOTICE_PALETTES[groupKey][accent]) || TOP_NOTICE_PALETTES.aurora.indigo;
+  const validAccents = ['indigo', 'rose', 'emerald', 'amber', 'ocean', 'obsidian', 'custom'];
+  const rawAcc = cfg.accent === 'slate' ? 'obsidian' : cfg.accent;
+  const accent = validAccents.includes(rawAcc)
+    ? rawAcc
+    : (style === 'alert' ? 'amber' : (style === 'countdown' ? 'rose' : (style === 'floating' || style === 'marquee' ? 'obsidian' : 'indigo')));
+  const validEffects = ['basic', 'tet', 'christmas', 'luxury', 'ocean', 'flash'];
+  const rawEff = cfg.effect === 'cyber' ? 'flash' : cfg.effect;
+  const effect = validEffects.includes(rawEff) ? rawEff : 'basic';
+  const groupKey = (style === 'glass' || style === 'alert') && effect === 'basic' && accent !== 'custom' ? 'glass' : 'aurora';
+  const pal = (TOP_NOTICE_PALETTES[groupKey] && TOP_NOTICE_PALETTES[groupKey][accent === 'custom' ? 'obsidian' : accent]) || TOP_NOTICE_PALETTES.aurora.indigo;
+  const isLightBar = groupKey === 'glass';
   const icon = effect === 'christmas'
     ? 'fas fa-snowflake text-[9.5px]'
-    : (effect === 'tet' ? 'fas fa-fan text-[9.5px]' : (style === 'alert' || type === 'warning'
+    : (effect === 'tet' ? 'fas fa-fan text-[9.5px]' : (effect === 'luxury' ? 'fas fa-crown text-[9px]' : (style === 'alert' || type === 'warning'
       ? 'fas fa-triangle-exclamation text-[9px]'
-      : (style === 'countdown' ? 'fas fa-stopwatch text-[9px]' : (style === 'glass' || type === 'info' ? 'fas fa-circle-info text-[9px]' : 'fas fa-bolt text-[9px]'))));
+      : (style === 'countdown' ? 'fas fa-stopwatch text-[9px]' : (style === 'glass' || type === 'info' ? 'fas fa-circle-info text-[9px]' : 'fas fa-bolt text-[9px]')))));
   const defaultLabel = style === 'alert' || type === 'warning'
     ? t('top_notice_badge_warning', lang)
     : (style === 'glass' || type === 'info' ? t('top_notice_badge_info', lang) : t('top_notice_badge_promo', lang));
-  return { type, style, accent, effect, pal, icon, defaultLabel };
+  return { type, style, accent, effect, pal, isLightBar, icon, defaultLabel };
+}
+
+function bindTopNoticeCta(ctaEl, ctaTextEl, cfg, cls) {
+  if (!ctaEl) return;
+  const hasCta = cfg.showCta !== false && String(cfg.btnText || '').trim() !== '';
+  if (!hasCta) {
+    ctaEl.className = 'hidden';
+    return;
+  }
+  const rawLink = String(cfg.link || '#packages').trim() || '#packages';
+  ctaEl.className = cls;
+  if (ctaTextEl) ctaTextEl.textContent = trCms(cfg.btnText.trim(), lang);
+  ctaEl.href = rawLink;
+  ctaEl.onclick = (e) => {
+    if (rawLink.startsWith('#')) {
+      e.preventDefault();
+      $(rawLink.slice(1))?.scrollIntoView({ behavior: 'smooth' });
+    } else if (rawLink.startsWith('/')) {
+      e.preventDefault();
+      if (typeof router !== 'undefined') router.navigate(rawLink);
+      else location.pathname = rawLink;
+    } else {
+      ctaEl.target = '_blank';
+      ctaEl.rel = 'noopener noreferrer';
+    }
+  };
 }
 
 function renderTopNoticeBar(noticeCfg) {
@@ -2044,22 +2071,28 @@ function renderTopNoticeBar(noticeCfg) {
   if (!bar) return;
   clearTopNoticeCountdown();
 
-  if (!topHeaderObserverBound && typeof ResizeObserver !== 'undefined' && $('siteTopHeader')) {
+  if (!topHeaderObserverBound && typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(syncTopHeaderSpacer);
+    if ($('siteTopHeader')) ro.observe($('siteTopHeader'));
+    ro.observe(bar);
     topHeaderObserverBound = true;
-    new ResizeObserver(syncTopHeaderSpacer).observe($('siteTopHeader'));
   }
 
   const cfg = noticeCfg || (cfgCache && (cfgCache.headerDrawer || (cfgCache.settings && cfgCache.settings.headerDrawer))) || {};
   const title = trCms(String(cfg.title || '').trim(), lang);
   const text = trCms(String(cfg.text || '').trim(), lang);
+  const rawMarquee = String(cfg.marqueeItems || '').trim();
+  const marqueeList = rawMarquee
+    ? rawMarquee.split(/\r?\n|\s*\|\s*/).map(s => trCms(s.trim(), lang)).filter(Boolean)
+    : ([title, text].filter(Boolean));
   let dismissed = false;
-  try {
-    dismissed = sessionStorage.getItem(getTopNoticeSig(cfg)) === '1';
-  } catch (e) {}
+  try { dismissed = sessionStorage.getItem(getTopNoticeSig(cfg)) === '1'; } catch (e) {}
 
-  if (!cfg.enabled || (!title && !text) || dismissed) {
+  if (!cfg.enabled || (!title && !text && !marqueeList.length) || dismissed) {
     bar.classList.add('hidden');
     bar.classList.remove('top-notice-floating', 'top-notice-bottom');
+    bar.style.backgroundImage = '';
+    bar.style.color = '';
     syncTopHeaderSpacer();
     return;
   }
@@ -2072,34 +2105,76 @@ function renderTopNoticeBar(noticeCfg) {
     return;
   }
 
-  const { type, style, effect, pal, icon, defaultLabel } = resolveTopNoticeStyleAndAccent(cfg);
+  const { type, style, accent, effect, pal, isLightBar, icon, defaultLabel } = resolveTopNoticeStyleAndAccent(cfg);
   const placement = cfg.placement === 'bottom' ? 'bottom' : 'top';
-  const floatingCls = placement === 'bottom'
-    ? 'top-notice-bottom'
-    : (style === 'floating' ? 'top-notice-floating' : '');
+  const floatingCls = placement === 'bottom' ? 'top-notice-bottom' : (style === 'floating' ? 'top-notice-floating' : '');
 
   bar.setAttribute('data-notice-type', type);
   bar.setAttribute('data-notice-style', style);
   bar.setAttribute('data-notice-effect', effect);
   bar.setAttribute('data-notice-placement', placement);
   bar.className = `top-notice-bar relative w-full overflow-hidden border-b transition-colors duration-200 ${floatingCls} ${pal.bar}`;
+
+  if (effect === 'basic' && accent === 'custom' && /^#[0-9a-f]{6}$/i.test(String(cfg.c1 || '')) && /^#[0-9a-f]{6}$/i.test(String(cfg.c2 || ''))) {
+    bar.style.backgroundImage = `linear-gradient(115deg, ${cfg.c1}, ${cfg.c2}, ${cfg.c1})`;
+    bar.style.backgroundSize = '240% 240%';
+    bar.style.color = '#ffffff';
+  } else {
+    bar.style.backgroundImage = '';
+    bar.style.color = '';
+  }
+
   renderTopNoticeFx($('topNoticeFxLayer'), effect);
+
+  const isMarquee = style === 'marquee';
+  const stdWrap = $('topNoticeStandardWrap');
+  const mqWrap = $('topNoticeMarqueeWrap');
+  if (stdWrap) stdWrap.classList.toggle('hidden', isMarquee);
+  if (mqWrap) mqWrap.classList.toggle('hidden', !isMarquee);
+
+  const effCtaCls = effect === 'luxury'
+    ? 'bg-amber-300 text-slate-950 hover:bg-amber-200 shadow-sm'
+    : ((effect !== 'basic' || accent === 'custom') ? 'bg-white text-slate-900 hover:bg-slate-50 shadow-sm' : pal.cta);
+  const closeCls = isLightBar ? 'tn-close-light' : 'tn-close-dark';
+
+  if (isMarquee) {
+    const vp = $('topNoticeMarqueeViewport');
+    if (vp) {
+      const sep = String(cfg.marqueeSep || '✦').trim() || '✦';
+      const dur = cfg.marqueeSpeed === 'slow' ? '34s' : (cfg.marqueeSpeed === 'fast' ? '14s' : '22s');
+      const items = marqueeList.length ? marqueeList : ['VPNTrinhHg'];
+      const repeatCount = items.length < 3 ? 3 : (items.length < 5 ? 2 : 1);
+      const groupHtml = Array.from({ length: repeatCount }).map(() =>
+        items.map(txt => `<span class="tn-marquee-item">${esc(txt)}</span><span class="tn-marquee-sep" aria-hidden="true">${esc(sep)}</span>`).join('')
+      ).join('');
+      vp.innerHTML = `<div class="tn-marquee-track" style="--tn-marquee-dur:${dur}"><div class="tn-marquee-group">${groupHtml}</div><div class="tn-marquee-group" aria-hidden="true">${groupHtml}</div></div>`;
+    }
+    bindTopNoticeCta($('topNoticeMarqueeCta'), $('topNoticeMarqueeCtaText'), cfg, `group inline-flex items-center gap-1 h-6 px-2.5 rounded-full text-[11px] font-extrabold whitespace-nowrap transition active:scale-95 ${effCtaCls}`);
+    const mqClose = $('topNoticeMarqueeCloseBtn');
+    if (mqClose) {
+      mqClose.className = `tn-close-btn ${closeCls}`;
+      mqClose.classList.toggle('hidden', cfg.closeable === false);
+    }
+    bar.classList.remove('hidden');
+    syncTopHeaderSpacer();
+    requestAnimationFrame(syncTopHeaderSpacer);
+    return;
+  }
 
   const badgeEl = $('topNoticeBadge');
   const badgeIcon = $('topNoticeBadgeIcon');
   const badgeLabel = $('topNoticeBadgeLabel');
   const headlineEl = $('topNoticeHeadline');
   const countdownEl = $('topNoticeCountdown');
-  const ctaEl = $('topNoticeCta');
-  const ctaTextEl = $('topNoticeCtaText');
   const closeBtn = $('topNoticeCloseBtn');
 
   const customBadge = trCms(String(cfg.badgeText || '').trim(), lang);
-  const effBadgeCls = effect !== 'basic' ? 'bg-white/22 text-white border border-white/35 shadow-xs' : pal.badge;
+  const effBadgeCls = effect === 'luxury'
+    ? 'bg-amber-300/18 text-amber-200 border border-amber-300/45'
+    : ((effect !== 'basic' || accent === 'custom') ? 'bg-white/20 text-white border border-white/32 shadow-xs' : pal.badge);
   if (badgeEl) badgeEl.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-[0.06em] shrink-0 leading-none ${effBadgeCls}`;
   if (badgeIcon) badgeIcon.className = icon;
   if (badgeLabel) badgeLabel.textContent = customBadge || defaultLabel;
-
   if (headlineEl) headlineEl.textContent = title || text;
 
   const wantsCountdown = (cfg.showCountdown === true || style === 'countdown') && !isNaN(endT) && endT > Date.now();
@@ -2124,40 +2199,19 @@ function renderTopNoticeBar(noticeCfg) {
     }
   }
 
-  const hasCta = cfg.showCta !== false && String(cfg.btnText || '').trim() !== '';
-  if (ctaEl) {
-    if (hasCta) {
-      const rawLink = String(cfg.link || '#packages').trim() || '#packages';
-      const effCtaCls = effect !== 'basic' ? 'bg-white text-slate-900 hover:bg-amber-50 shadow-sm' : pal.cta;
-      ctaEl.className = `group inline-flex items-center gap-1.5 h-6 sm:h-7 px-2.5 sm:px-3 rounded-full text-[11px] sm:text-[11.5px] font-extrabold whitespace-nowrap transition active:scale-95 ${effCtaCls}`;
-      if (ctaTextEl) ctaTextEl.textContent = trCms(cfg.btnText.trim(), lang);
-      ctaEl.href = rawLink;
-      ctaEl.onclick = (e) => {
-        if (rawLink.startsWith('#')) {
-          e.preventDefault();
-          $(rawLink.slice(1))?.scrollIntoView({ behavior: 'smooth' });
-        } else if (rawLink.startsWith('/')) {
-          e.preventDefault();
-          if (typeof router !== 'undefined') router.navigate(rawLink);
-          else location.pathname = rawLink;
-        } else {
-          ctaEl.target = '_blank';
-          ctaEl.rel = 'noopener noreferrer';
-        }
-      };
-    } else {
-      ctaEl.className = 'hidden';
-    }
-  }
+  bindTopNoticeCta($('topNoticeCta'), $('topNoticeCtaText'), cfg, `group inline-flex items-center gap-1.5 h-6 sm:h-7 px-2.5 sm:px-3 rounded-full text-[11px] sm:text-[11.5px] font-extrabold whitespace-nowrap transition active:scale-95 ${effCtaCls}`);
 
   if (closeBtn) {
-    closeBtn.className = `absolute top-1.5 right-1.5 sm:static w-6 h-6 sm:w-7 sm:h-7 rounded-full inline-flex items-center justify-center transition shrink-0 ${effect !== 'basic' ? 'text-white/85 hover:text-white hover:bg-white/20' : pal.close}`;
+    closeBtn.className = `tn-close-btn ${closeCls} absolute top-1.5 right-2 sm:static`;
     closeBtn.classList.toggle('hidden', cfg.closeable === false);
   }
   bar.classList.remove('hidden');
+  syncTopHeaderSpacer();
   requestAnimationFrame(syncTopHeaderSpacer);
 }
 window.addEventListener('resize', syncTopHeaderSpacer);
+window.addEventListener('load', syncTopHeaderSpacer);
+if (typeof document !== 'undefined' && document.fonts?.ready) document.fonts.ready.then(syncTopHeaderSpacer).catch(() => {});
 
 // Network and toast helpers imported from ./api.js and ./shared.js
 
@@ -3734,9 +3788,8 @@ function closeQrModal(fromPop) {
   if (!fromPop && history.state && history.state.modal === 'qr') history.back();
 }
 
-// ==================== QUẢN LÝ CÀI ĐẶT ỨNG DỤNG PWA & WEBPUSHR ====================
+// ==================== QUẢN LÝ CÀI ĐẶT ỨNG DỤNG PWA ====================
 let deferredPwaPrompt = null;
-let pendingWebpushrAttrs = null;
 
 function isPwaInstalled() {
   try {
@@ -3746,238 +3799,17 @@ function isPwaInstalled() {
   return false;
 }
 
-function isIosSafariNonStandalone() {
-  try {
-    const ua = String(navigator.userAgent || '');
-    const isIos = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    return isIos && !isPwaInstalled();
-  } catch (e) {}
-  return false;
-}
-
-function flushWebpushrAttributes() {
-  if (!pendingWebpushrAttrs || typeof window === 'undefined') return;
-  try {
-    const hasEndpoint = !!(window.WebPushr && window.WebPushr.endpoint);
-    if (!hasEndpoint || typeof window.webpushr !== 'function') return;
-    const serialized = JSON.stringify(pendingWebpushrAttrs);
-    try {
-      if (localStorage.getItem('_webpushrCustomAttribute') !== serialized) {
-        localStorage.removeItem('_webpushrCustomAttribute');
-      }
-    } catch (e) {}
-    window.webpushr('attributes', pendingWebpushrAttrs);
-  } catch (e) {}
-}
-
-function syncWebpushrAttributes(orderId, email) {
-  const oid = String(orderId || '').trim();
-  if (!oid) return;
-  pendingWebpushrAttrs = {
-    order_id: oid,
-    email: String(email || '').trim()
-  };
-  flushWebpushrAttributes();
-}
-
-function bindWebpushrLifecycleHooks() {
-  if (typeof window === 'undefined' || window.__vpnWpHooksBound) return;
-  window.__vpnWpHooksBound = true;
-  const prevReady = window._webpushrScriptReady;
-  window._webpushrScriptReady = function (...args) {
-    if (typeof prevReady === 'function') {
-      try { prevReady.apply(this, args); } catch (e) {}
-    }
-    flushWebpushrAttributes();
-    updatePwaVisibility();
-  };
-  const prevPerm = window.webpushrPermissionAction;
-  window.webpushrPermissionAction = function (state, ...rest) {
-    if (typeof prevPerm === 'function') {
-      try { prevPerm.call(this, state, ...rest); } catch (e) {}
-    }
-    updatePwaVisibility();
-    if (state === 'granted') {
-      setTimeout(() => {
-        flushWebpushrAttributes();
-        updatePwaVisibility();
-      }, 600);
-      toast('Đã bật thông báo đẩy thành công!');
-    } else if (state === 'denied') {
-      toast('Bạn đã chặn quyền thông báo. Vui lòng bật lại trong cài đặt trình duyệt.', 'warn');
-    }
-  };
-}
-bindWebpushrLifecycleHooks();
-
-async function ensureWebpushrSw() {
-  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null;
-  try {
-    if (window.WebPushr && window.WebPushr.swRegistration) return window.WebPushr.swRegistration;
-    const reg = await navigator.serviceWorker.register('/webpushr-sw.js', { scope: '/' });
-    if (window.WebPushr && reg) window.WebPushr.swRegistration = reg;
-    return reg;
-  } catch (e) {
-    return null;
-  }
-}
-
-function openPushOptinModal() {
-  const m = $('pushOptinModal');
-  if (!m) return;
-  m.classList.remove('hidden');
-  lockBodyScroll();
-  pushOverlayState('push_optin');
-}
-
-function closePushOptinModal(fromPop) {
-  const m = $('pushOptinModal');
-  if (!m || m.classList.contains('hidden')) return;
-  m.classList.add('hidden');
-  try { sessionStorage.setItem('vpn_push_modal_dismissed', '1'); } catch (e) {}
-  unlockBodyScroll();
-  if (!fromPop && history.state && history.state.modal === 'push_optin') history.back();
-}
-
-function maybeShowPushOptinModal() {
-  try {
-    if (typeof window === 'undefined' || !('Notification' in window)) return;
-    if (Notification.permission !== 'default') return;
-    if (sessionStorage.getItem('vpn_push_modal_dismissed') === '1') return;
-    const inPortal = $('view-portal') && $('view-portal').classList.contains('active');
-    if (!inPortal) return;
-    setTimeout(() => {
-      if (Notification.permission === 'default' && sessionStorage.getItem('vpn_push_modal_dismissed') !== '1') {
-        openPushOptinModal();
-      }
-    }, 1600);
-  } catch (e) {}
-}
-
-async function triggerPushSubscribe(fromModal = false) {
-  if (fromModal) closePushOptinModal();
-  if (isIosSafariNonStandalone()) {
-    const tip = $('pwaPushIosTip');
-    if (tip) tip.classList.remove('hidden');
-    const m = $('pwaInstallGuideModal');
-    if (m) {
-      m.classList.remove('hidden');
-      lockBodyScroll();
-      pushOverlayState('pwa_guide');
-    }
-    return;
-  }
-  if (typeof window === 'undefined' || !('Notification' in window)) {
-    toast('Trình duyệt hiện tại chưa hỗ trợ thông báo đẩy.', 'warn');
-    return;
-  }
-  if (Notification.permission === 'denied') {
-    toast('Quyền thông báo đang bị chặn. Bấm biểu tượng ổ khóa / cài đặt cạnh thanh địa chỉ, chọn Cho phép Thông báo rồi tải lại trang.', 'warn');
-    return;
-  }
-  try {
-    localStorage.removeItem('_webpushrPromptAction');
-    localStorage.removeItem('_webpushrCustomAttribute');
-  } catch (e) {}
-
-  await ensureWebpushrSw();
-
-  if (oCache && oCache.id) {
-    pendingWebpushrAttrs = {
-      order_id: String(oCache.id).trim(),
-      email: String(oCache.email || '').trim()
-    };
-  }
-
-  if (Notification.permission === 'granted') {
-    try {
-      if (window.WebPushr && !window.WebPushr.endpoint && typeof window._webpushrSubscribeNow === 'function') {
-        await window._webpushrSubscribeNow();
-      }
-    } catch (e) {}
-    flushWebpushrAttributes();
-    updatePwaVisibility();
-    toast('Thông báo đẩy đang bật trên thiết bị này!');
-    return;
-  }
-
-  // Trigger trực tiếp hộp thoại cấp quyền native thông qua handler chính thức của Webpushr SDK
-  if (typeof window._webpushrRequestPermission === 'function') {
-    try {
-      window._webpushrRequestPermission();
-      setTimeout(() => {
-        updatePwaVisibility();
-        if (Notification.permission === 'granted') flushWebpushrAttributes();
-      }, 1500);
-      return;
-    } catch (e) {}
-  }
-
-  // Fallback khi CDN Webpushr chưa tải kịp hoặc bị chặn
-  try {
-    const perm = await Notification.requestPermission();
-    updatePwaVisibility();
-    if (perm === 'granted') {
-      if (typeof window._webpushrSubscribeNow === 'function') {
-        try { await window._webpushrSubscribeNow(); } catch (e) {}
-      }
-      flushWebpushrAttributes();
-      toast('Đã bật thông báo đẩy thành công!');
-    } else if (perm === 'denied') {
-      toast('Bạn đã từ chối quyền thông báo. Vui lòng bật lại trong cài đặt trình duyệt.', 'warn');
-    } else {
-      toast('Vui lòng tắt trình chặn quảng cáo (AdBlock) hoặc thử lại sau vài giây.', 'warn');
-    }
-  } catch (e) {
-    toast('Vui lòng tắt trình chặn quảng cáo (AdBlock) hoặc thử lại sau vài giây.', 'warn');
-  }
-}
-
 function updatePwaVisibility() {
   const installed = isPwaInstalled();
   const inPortal = $('view-portal') && $('view-portal').classList.contains('active');
   const btnMob = $('pwaHeaderBtnMobile');
   const btnDesk = $('pwaHeaderBtnDesktop');
-  const pushMob = $('pushHeaderBtnMobile');
-  const pushDesk = $('pushHeaderBtnDesktop');
   const portalBox = $('pwaPortalInstallBox');
-  const pushBanner = $('pushOptinBanner');
   const pwaPortalBtn = $('pwaPortalBtn');
-  const pushPortalBtn = $('pushPortalBtn');
-  const canShowPush = typeof window !== 'undefined' && ('Notification' in window || isIosSafariNonStandalone());
-  const pushGranted = typeof Notification !== 'undefined' && Notification.permission === 'granted';
-  const lblNotify = (typeof t === 'function' ? t('btn_notify', lang) : 'Thông báo') || 'Thông báo';
-  const lblNotifyOn = (typeof t === 'function' ? t('btn_notify_on', lang) : 'Đã bật thông báo') || 'Đã bật thông báo';
-
   if (btnMob) btnMob.classList.toggle('hidden', installed || inPortal);
   if (btnDesk) btnDesk.classList.toggle('hidden', installed || inPortal);
-
-  if (pushMob) {
-    pushMob.classList.toggle('hidden', !canShowPush);
-    pushMob.className = pushGranted
-      ? 'w-8 h-8 rounded-full flex items-center justify-center text-xs shrink-0 transition bg-emerald-50 text-emerald-600 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-700/40 btn-push-heartbeat-ok'
-      : 'w-8 h-8 rounded-full flex items-center justify-center text-xs shrink-0 transition bg-orange-500 hover:bg-orange-600 text-white shadow-sm btn-push-heartbeat';
-    pushMob.innerHTML = '<i class="fas fa-bell push-bell-anim" aria-hidden="true"></i>';
-    pushMob.title = pushGranted ? lblNotifyOn : lblNotify;
-    pushMob.setAttribute('aria-label', pushGranted ? lblNotifyOn : lblNotify);
-  }
-  if (pushDesk) {
-    pushDesk.classList.toggle('hidden', !canShowPush);
-    pushDesk.className = pushGranted
-      ? 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-700/40 rounded-xl h-9 px-2.5 lg:px-3 text-xs font-extrabold flex items-center gap-1.5 transition shrink-0 whitespace-nowrap btn-push-heartbeat-ok'
-      : 'bg-orange-500 hover:bg-orange-600 text-white shadow-sm btn-push-heartbeat rounded-xl h-9 px-2.5 lg:px-3 text-xs font-extrabold flex items-center gap-1.5 transition shrink-0 whitespace-nowrap';
-    pushDesk.innerHTML = pushGranted
-      ? `<i class="fas fa-bell text-xs push-bell-anim" aria-hidden="true"></i><span>${esc(lblNotifyOn)}</span>`
-      : `<i class="fas fa-bell text-xs push-bell-anim" aria-hidden="true"></i><span>${esc(lblNotify)}</span>`;
-  }
   if (pwaPortalBtn) pwaPortalBtn.classList.toggle('hidden', installed);
-  if (pushPortalBtn) pushPortalBtn.classList.toggle('hidden', !canShowPush || pushGranted);
-  if (pushBanner) {
-    pushBanner.classList.toggle('hidden', !inPortal || !canShowPush || pushGranted);
-  }
-  if (portalBox) {
-    portalBox.classList.toggle('hidden', !inPortal || installed);
-  }
+  if (portalBox) portalBox.classList.toggle('hidden', !inPortal || installed);
 }
 
 function updatePwaManifest(orderId, isTest) {
@@ -5070,7 +4902,6 @@ async function confirmPaid() {
     return;
   }
   const o = res.data.order;
-  syncWebpushrAttributes(o.id, o.email || $('cusEmail')?.value?.trim() || '');
   const wasInActiveSuccessPortal = !isUpgradeMode && oCache && normSt(oCache.status) === 'success' && $('view-portal')?.classList.contains('active');
   showToast(t('order_recorded_toast', lang, { id: o.id }));
   $('checkoutSection').classList.add('hidden');
@@ -5206,7 +5037,6 @@ function ensureNotFoundView() {
 function updatePortalInfo(o) {
   ensurePortalStatusDom();
   oCache = o;
-  syncWebpushrAttributes(o?.id, o?.email);
   skew = (o.serverTime || Date.now()) - Date.now();
   if (typeof document !== 'undefined') document.documentElement.classList.remove('portal-boot-route');
   ['portalContentPending', 'portalContentManual', 'pendingActiveState', 'pendingTimeoutState', 'portalContentSuccess', 'portalContentFailed', 'portalContentLoadError', 'portalContentLoading'].forEach(id => {
@@ -5737,7 +5567,6 @@ function enterPortal(o, auto) {
   pollLoop();
   document.body.classList.remove('checkout-active');
   updatePwaVisibility();
-  maybeShowPushOptinModal();
 }
 
 async function openPortalByOrderId(rawId, pushUrl = false) {
@@ -6165,11 +5994,6 @@ window.addEventListener('popstate', () => {
   if ($('emailVerifyModal') && !$('emailVerifyModal').classList.contains('hidden')) {
     isPopstateNav = false;
     closeEmailVerifyModal(true);
-    return;
-  }
-  if ($('pushOptinModal') && !$('pushOptinModal').classList.contains('hidden')) {
-    isPopstateNav = false;
-    closePushOptinModal(true);
     return;
   }
   if ($('pwaInstallGuideModal') && !$('pwaInstallGuideModal').classList.contains('hidden')) {
@@ -6668,9 +6492,6 @@ const EXPOSED_FNS = {
   copyCurrentOrderId: typeof copyCurrentOrderId !== 'undefined' ? copyCurrentOrderId : undefined,
   retryPortalOrderLoad: typeof retryPortalOrderLoad !== 'undefined' ? retryPortalOrderLoad : undefined,
   triggerPwaInstall: typeof triggerPwaInstall !== 'undefined' ? triggerPwaInstall : undefined,
-  triggerPushSubscribe: typeof triggerPushSubscribe !== 'undefined' ? triggerPushSubscribe : undefined,
-  openPushOptinModal: typeof openPushOptinModal !== 'undefined' ? openPushOptinModal : undefined,
-  closePushOptinModal: typeof closePushOptinModal !== 'undefined' ? closePushOptinModal : undefined,
   closePwaInstallGuideModal: typeof closePwaInstallGuideModal !== 'undefined' ? closePwaInstallGuideModal : undefined,
   showPolicyPage: typeof showPolicyPage !== 'undefined' ? showPolicyPage : undefined,
   updatePortalInfo: typeof updatePortalInfo !== 'undefined' ? updatePortalInfo : undefined,
@@ -6778,7 +6599,7 @@ if (typeof window !== 'undefined') {
 // Bind Vaul Bottom Sheet gestures + Escape-to-close + aria-modal across all Customer dialogs
 (function initCustomerModalAccessibility() {
   if (typeof document === 'undefined') return;
-  const MODAL_CLOSE_MAP = [['imgLightboxModal', () => closeImageLightbox()], ['qrSubModal', () => closeQrModal()], ['emailVerifyModal', () => closeEmailVerifyModal()], ['appImportModal', () => closeAppImportModal()], ['wechatModal', () => closeWechatModal()], ['guideAuthModal', () => closeGuideAuthModal()], ['pushOptinModal', () => closePushOptinModal()], ['pwaInstallGuideModal', () => closePwaInstallGuideModal()], ['policyModal', () => closePolicyModal()]];
+  const MODAL_CLOSE_MAP = [['imgLightboxModal', () => closeImageLightbox()], ['qrSubModal', () => closeQrModal()], ['emailVerifyModal', () => closeEmailVerifyModal()], ['appImportModal', () => closeAppImportModal()], ['wechatModal', () => closeWechatModal()], ['guideAuthModal', () => closeGuideAuthModal()], ['pwaInstallGuideModal', () => closePwaInstallGuideModal()], ['policyModal', () => closePolicyModal()]];
 
   const bindAll = () => {
     bindVaulDialog('qrSubModal', { closeFn: () => closeQrModal() });
@@ -6786,8 +6607,7 @@ if (typeof window !== 'undefined') {
     bindVaulDialog('appImportModal', { closeFn: () => closeAppImportModal() });
     bindVaulDialog('wechatModal', { closeFn: () => closeWechatModal() });
     bindVaulDialog('guideAuthModal', { closeFn: () => closeGuideAuthModal() });
-    bindVaulDialog('pushOptinModal', { closeFn: () => closePushOptinModal() });
-bindVaulDialog('pwaInstallGuideModal', { closeFn: () => closePwaInstallGuideModal() });
+    bindVaulDialog('pwaInstallGuideModal', { closeFn: () => closePwaInstallGuideModal() });
     bindVaulDialog('policyModal', {
       closeFn: () => closePolicyModal(),
       scrollableSelector: '#policyModalContent'
@@ -6841,7 +6661,6 @@ export {
   renderDynamicFooter,
   renderTopNoticeBar,
   dismissTopNoticeBar,
-  triggerPushSubscribe,
   extractGuideExcerpt,
   buildRelatedArticlesHtml,
   setTR,

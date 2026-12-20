@@ -225,27 +225,12 @@
             <div class="font-extrabold text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5"><i class="fab fa-apple text-sm"></i><span data-i18n="pwa_ios_title">Trên iPhone / iPad (Safari):</span></div>
             <p class="leading-relaxed" data-i18n-html="pwa_ios_steps">1. Bấm nút <b>Chia sẻ (Share <i class="fas fa-arrow-up-from-bracket"></i>)</b> ở thanh công cụ dưới đáy trình duyệt.<br>2. Cuộn xuống và chọn <b>"Thêm vào MH chính" (Add to Home Screen)</b>.<br>3. Bấm <b>Thêm (Add)</b> ở góc phải trên cùng.</p>
           </div>
-          <div id="pwaPushIosTip" class="hidden p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-700/40 text-amber-900 dark:text-amber-200 leading-relaxed">
-            <i class="fas fa-bell mr-1 text-amber-600 dark:text-amber-400"></i><b>Bật thông báo trên iPhone:</b> Safari chỉ cho phép nhận thông báo nhắc hạn sau khi bạn đã <b>Thêm vào Màn hình chính</b> rồi mở App từ biểu tượng vừa cài.
-          </div>
           <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#111111] border border-slate-200 dark:border-white/10 space-y-1.5">
             <div class="font-extrabold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5"><i class="fab fa-android text-sm"></i><span data-i18n="pwa_android_title">Trên Android / Máy tính (Chrome, Edge):</span></div>
             <p class="leading-relaxed" data-i18n-html="pwa_android_steps">1. Bấm biểu tượng <b>Menu (⋮)</b> ở góc phải trình duyệt.<br>2. Chọn <b>"Cài đặt ứng dụng" (Install app)</b> hoặc <b>"Thêm vào màn hình chính"</b>.</p>
           </div>
         </div>
         <button type="button" onclick="closePwaInstallGuideModal()" class="mt-5 w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl text-xs uppercase transition" data-i18n="understood">Đã hiểu</button>
-      </div>
-    </div>
-    <!-- MODAL NHẮC BẬT THÔNG BÁO ĐẨY (CHỈ 1 NÚT BẬT + NÚT X ĐÓNG) -->
-    <div id="pushOptinModal" class="hidden fixed inset-0 z-[99905] bg-black/75 flex items-center justify-center p-4 backdrop-blur-sm transition-all" onclick="closePushOptinModal()" role="dialog" aria-modal="true" aria-labelledby="pushOptinModalTitle">
-      <div class="bg-white dark:bg-[#0a0a0a] border border-orange-200/80 dark:border-orange-500/30 p-6 rounded-3xl max-w-sm w-full shadow-2xl relative text-center" onclick="event.stopPropagation()">
-        <button type="button" onclick="closePushOptinModal()" title="Đóng" aria-label="Đóng" data-i18n-title="close" data-i18n-aria="close" class="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-white flex items-center justify-center transition"><i class="fas fa-times text-sm" aria-hidden="true"></i></button>
-        <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-orange-500 text-white flex items-center justify-center text-2xl shadow-lg btn-push-heartbeat">
-          <i class="fas fa-bell push-bell-anim" aria-hidden="true"></i>
-        </div>
-        <h3 id="pushOptinModalTitle" class="font-extrabold text-lg text-slate-800 dark:text-white mb-2" data-i18n="push_modal_title">Đừng bỏ lỡ thông báo quan trọng!</h3>
-        <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed mb-5" data-i18n="push_modal_desc">Bật thông báo đẩy để nhận nhắc hạn gói VPN, kết quả dung lượng và ưu đãi khuyến mãi sớm nhất ngay trên thiết bị của bạn.</p>
-        <button type="button" onclick="triggerPushSubscribe(true)" class="w-full h-11 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-sm shadow-md transition active:scale-95 flex items-center justify-center gap-2 btn-push-heartbeat"><i class="fas fa-bell push-bell-anim" aria-hidden="true"></i><span data-i18n="push_modal_cta">Bật thông báo ngay</span></button>
       </div>
     </div>
     <!-- MODAL WECHAT (LAYER z-[99900] - DƯỚI TOAST) -->
@@ -283,7 +268,8 @@
     <header id="siteTopHeader" class="fixed top-0 inset-x-0 z-[70] flex flex-col transition-transform duration-300">
       <div id="topNoticeBar" class="hidden top-notice-bar relative w-full overflow-hidden border-b transition-colors duration-200" role="region" aria-label="Thông báo hệ thống" data-i18n-aria="top_notice_region_aria">
         <div id="topNoticeFxLayer" class="tn-fx-layer" aria-hidden="true"></div>
-        <div class="relative z-[2] max-w-[1400px] mx-auto pl-3 pr-9 sm:px-5 min-h-[42px] py-1.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-4">
+        <!-- Chế độ chuẩn: 1 hàng 2 bên trên Desktop, 2 hàng gọn trên Mobile -->
+        <div id="topNoticeStandardWrap" class="relative z-[2] w-full pl-3 pr-10 sm:px-6 min-h-[42px] py-1.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-4">
           <div class="flex items-center gap-2 sm:gap-2.5 min-w-0 sm:flex-1">
             <span id="topNoticeBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-[0.06em] shrink-0 leading-none">
               <i id="topNoticeBadgeIcon" class="fas fa-bolt text-[9px]" aria-hidden="true"></i>
@@ -297,8 +283,21 @@
               <span id="topNoticeCtaText" data-i18n="top_notice_cta_default">Xem ngay</span>
               <i class="fas fa-arrow-right text-[9px] transition-transform group-hover:translate-x-0.5" aria-hidden="true"></i>
             </a>
-            <button type="button" id="topNoticeCloseBtn" onclick="dismissTopNoticeBar()" title="Đóng thông báo" aria-label="Đóng thông báo" data-i18n-title="top_notice_close_aria" data-i18n-aria="top_notice_close_aria" class="absolute top-1.5 right-1.5 sm:static w-6 h-6 sm:w-7 sm:h-7 rounded-full inline-flex items-center justify-center opacity-80 hover:opacity-100 transition shrink-0">
-              <i class="fas fa-xmark text-xs" aria-hidden="true"></i>
+            <button type="button" id="topNoticeCloseBtn" onclick="dismissTopNoticeBar()" title="Đóng thông báo" aria-label="Đóng thông báo" data-i18n-title="top_notice_close_aria" data-i18n-aria="top_notice_close_aria" class="tn-close-btn tn-close-dark absolute top-1.5 right-2 sm:static">
+              <i class="fas fa-xmark text-[11px]" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+        <!-- Chế độ Full-Bleed chạy chữ ngang vô hạn (Marquee Ticker) -->
+        <div id="topNoticeMarqueeWrap" class="hidden relative z-[2] w-full min-h-[38px] py-1.5 pl-3 pr-2 sm:px-4 flex items-center gap-2.5 sm:gap-3">
+          <div id="topNoticeMarqueeViewport" class="tn-marquee-viewport"></div>
+          <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <a id="topNoticeMarqueeCta" href="#packages" class="hidden group inline-flex items-center gap-1 h-6 px-2.5 rounded-full text-[11px] font-extrabold whitespace-nowrap transition active:scale-95">
+              <span id="topNoticeMarqueeCtaText" data-i18n="top_notice_cta_default">Xem ngay</span>
+              <i class="fas fa-arrow-right text-[8.5px] transition-transform group-hover:translate-x-0.5" aria-hidden="true"></i>
+            </a>
+            <button type="button" id="topNoticeMarqueeCloseBtn" onclick="dismissTopNoticeBar()" title="Đóng thông báo" aria-label="Đóng thông báo" data-i18n-title="top_notice_close_aria" data-i18n-aria="top_notice_close_aria" class="tn-close-btn tn-close-dark">
+              <i class="fas fa-xmark text-[11px]" aria-hidden="true"></i>
             </button>
           </div>
         </div>
@@ -318,7 +317,7 @@
                 <button type="button" onclick="toggleLangMenu('mobile', event)" id="langBtnMobile" aria-label="Chọn ngôn ngữ" title="Ngôn ngữ" data-i18n-aria="lang_choose_aria" data-i18n-title="lang_label" class="h-8 bg-indigo-50 dark:bg-[#0a0a0a] text-indigo-700 dark:text-white border border-indigo-100 dark:border-white/10 rounded-full px-2 text-[11px] font-bold flex items-center gap-1 outline-none shrink-0"></button>
                 <div id="langMenuMobile" class="hidden absolute right-0 mt-1.5 w-36 bg-white dark:bg-[#14151a] border border-slate-200 dark:border-white/15 rounded-xl shadow-xl py-1 z-[100]"><button type="button" onclick="pickLangOption('vi')" class="w-full px-3 py-2 text-left text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-white/10 flex items-center gap-2"><img src="https://flagcdn.com/w40/vn.png" alt="VN" width="16" height="12" class="w-4 h-3 object-cover rounded-[2px]"><span>Tiếng Việt</span></button> <button type="button" onclick="pickLangOption('en')" class="w-full px-3 py-2 text-left text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-white/10 flex items-center gap-2"><img src="https://flagcdn.com/w40/gb.png" alt="EN" width="16" height="12" class="w-4 h-3 object-cover rounded-[2px]"><span>English</span></button> <button type="button" onclick="pickLangOption('zh')" class="w-full px-3 py-2 text-left text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-white/10 flex items-center gap-2"><img src="https://flagcdn.com/w40/cn.png" alt="ZH" width="16" height="12" class="w-4 h-3 object-cover rounded-[2px]"><span>中文</span></button></div>
               </div>
-              <button type="button" id="pushHeaderBtnMobile" onclick="triggerPushSubscribe()" title="Bật thông báo đơn hàng &amp; hạn dùng" aria-label="Bật thông báo" class="w-8 h-8 rounded-full flex items-center justify-center text-xs shrink-0 transition bg-orange-500 hover:bg-orange-600 text-white shadow-sm btn-push-heartbeat"><i class="fas fa-bell push-bell-anim" aria-hidden="true"></i></button> <button type="button" id="pwaHeaderBtnMobile" onclick="triggerPwaInstall()" title="Cài ứng dụng" aria-label="Cài ứng dụng" data-i18n-title="install_app_title" data-i18n-aria="install_app_title" class="w-8 h-8 rounded-full flex items-center justify-center text-xs shrink-0 transition bg-indigo-50 text-indigo-600 hover:bg-indigo-100 dark:bg-[#0a0a0a] dark:text-indigo-400 border border-indigo-100 dark:border-white/10"><i class="fas fa-download" aria-hidden="true"></i></button> <button type="button" id="themeToggleMobile" onclick="toggleTheme()" title="Sáng / Tối" aria-label="Chuyển giao diện Sáng hoặc Tối" data-i18n-title="theme_toggle_title" data-i18n-aria="theme_toggle_aria" class="w-8 h-8 rounded-full flex items-center justify-center text-sm shrink-0 transition bg-indigo-50 text-indigo-600 hover:bg-indigo-100 dark:bg-[#0a0a0a] dark:text-indigo-400 dark:hover:bg-[#111111]"></button>
+              <button type="button" id="pwaHeaderBtnMobile" onclick="triggerPwaInstall()" title="Cài ứng dụng" aria-label="Cài ứng dụng" data-i18n-title="install_app_title" data-i18n-aria="install_app_title" class="w-8 h-8 rounded-full flex items-center justify-center text-xs shrink-0 transition bg-indigo-50 text-indigo-600 hover:bg-indigo-100 dark:bg-[#0a0a0a] dark:text-indigo-400 border border-indigo-100 dark:border-white/10"><i class="fas fa-download" aria-hidden="true"></i></button> <button type="button" id="themeToggleMobile" onclick="toggleTheme()" title="Sáng / Tối" aria-label="Chuyển giao diện Sáng hoặc Tối" data-i18n-title="theme_toggle_title" data-i18n-aria="theme_toggle_aria" class="w-8 h-8 rounded-full flex items-center justify-center text-sm shrink-0 transition bg-indigo-50 text-indigo-600 hover:bg-indigo-100 dark:bg-[#0a0a0a] dark:text-indigo-400 dark:hover:bg-[#111111]"></button>
               <div id="userMenuMobile" class="hidden"><button type="button" onclick="logout()" title="Thoát" aria-label="Thoát khỏi cổng đơn hàng" data-i18n-title="btn_logout" data-i18n-aria="logout_aria" class="w-8 h-8 rounded-full bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 flex items-center justify-center text-xs shadow-sm"><i class="fas fa-sign-out-alt" aria-hidden="true"></i></button></div>
             </div>
           </div>
@@ -337,7 +336,7 @@
               <button type="button" onclick="toggleLangMenu('desktop', event)" id="langBtnDesktop" class="bg-indigo-50 dark:bg-[#0a0a0a] text-indigo-700 dark:text-white border border-indigo-100 dark:border-white/10 rounded-xl px-2.5 lg:px-3 py-2 text-xs lg:text-sm font-bold flex items-center gap-1.5 lg:gap-2 outline-none hover:border-indigo-300 transition shrink-0 whitespace-nowrap"></button>
               <div id="langMenuDesktop" class="hidden absolute right-0 top-full mt-2 w-40 bg-white dark:bg-[#14151a] border border-slate-200 dark:border-white/15 rounded-xl shadow-2xl py-1 z-[100] origin-top-right"><button type="button" onclick="pickLangOption('vi')" class="w-full px-3.5 py-2 text-left text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-white/10 flex items-center gap-2.5"><img src="https://flagcdn.com/w40/vn.png" alt="VN" width="20" height="14" class="w-5 h-3.5 object-cover rounded-[2px] shadow-sm"><span>Tiếng Việt</span></button> <button type="button" onclick="pickLangOption('en')" class="w-full px-3.5 py-2 text-left text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-white/10 flex items-center gap-2.5"><img src="https://flagcdn.com/w40/gb.png" alt="EN" width="20" height="14" class="w-5 h-3.5 object-cover rounded-[2px] shadow-sm"><span>English</span></button> <button type="button" onclick="pickLangOption('zh')" class="w-full px-3.5 py-2 text-left text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-white/10 flex items-center gap-2.5"><img src="https://flagcdn.com/w40/cn.png" alt="ZH" width="20" height="14" class="w-5 h-3.5 object-cover rounded-[2px] shadow-sm"><span>中文</span></button></div>
             </div>
-            <button type="button" id="pushHeaderBtnDesktop" onclick="triggerPushSubscribe()" title="Bật thông báo đơn hàng &amp; hạn dùng" aria-label="Bật thông báo" class="bg-orange-500 hover:bg-orange-600 text-white shadow-sm btn-push-heartbeat rounded-xl h-9 px-2.5 lg:px-3 text-xs font-extrabold flex items-center gap-1.5 transition shrink-0 whitespace-nowrap"><i class="fas fa-bell text-xs push-bell-anim" aria-hidden="true"></i><span data-i18n="btn_notify">Thông báo</span></button> <button type="button" id="pwaHeaderBtnDesktop" onclick="triggerPwaInstall()" title="Cài ứng dụng VPNTrinhHg" data-i18n-title="install_app_title_full" class="bg-indigo-50 hover:bg-indigo-100 dark:bg-[#0a0a0a] dark:hover:bg-[#14151a] text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-white/10 rounded-xl h-9 px-2.5 lg:px-3 text-xs font-extrabold flex items-center gap-1.5 transition shrink-0 whitespace-nowrap"><i class="fas fa-download text-xs" aria-hidden="true"></i><span data-i18n="btn_install_app">Cài App</span></button> <button type="button" id="themeToggleDesktop" onclick="toggleTheme()" title="Sáng / Tối" aria-label="Chuyển giao diện Sáng hoặc Tối" data-i18n-title="theme_toggle_title" data-i18n-aria="theme_toggle_aria" class="w-9 h-9 lg:w-9 lg:h-9 rounded-full flex items-center justify-center text-base shrink-0 transition bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-[#0a0a0a] dark:text-yellow-400 dark:hover:bg-[#111111]"></button>
+            <button type="button" id="pwaHeaderBtnDesktop" onclick="triggerPwaInstall()" title="Cài ứng dụng VPNTrinhHg" data-i18n-title="install_app_title_full" class="bg-indigo-50 hover:bg-indigo-100 dark:bg-[#0a0a0a] dark:hover:bg-[#14151a] text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-white/10 rounded-xl h-9 px-2.5 lg:px-3 text-xs font-extrabold flex items-center gap-1.5 transition shrink-0 whitespace-nowrap"><i class="fas fa-download text-xs" aria-hidden="true"></i><span data-i18n="btn_install_app">Cài App</span></button> <button type="button" id="themeToggleDesktop" onclick="toggleTheme()" title="Sáng / Tối" aria-label="Chuyển giao diện Sáng hoặc Tối" data-i18n-title="theme_toggle_title" data-i18n-aria="theme_toggle_aria" class="w-9 h-9 lg:w-9 lg:h-9 rounded-full flex items-center justify-center text-base shrink-0 transition bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-[#0a0a0a] dark:text-yellow-400 dark:hover:bg-[#111111]"></button>
             <div id="userMenu" class="hidden shrink-0"><button type="button" onclick="logout()" class="text-xs lg:text-sm bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 font-bold px-2.5 lg:px-4 py-2 rounded-xl hover:bg-red-100 dark:hover:bg-red-900/50 transition shadow-sm flex items-center justify-center whitespace-nowrap"><i class="fas fa-sign-out-alt md:mr-1" aria-hidden="true"></i><span class="hidden lg:inline" data-i18n="btn_logout">Thoát</span></button></div>
           </div>
         </div>
@@ -367,6 +366,16 @@
               <div class="text-xs font-medium text-slate-400 dark:text-slate-500" data-i18n="loading_order_desc">Vui lòng đợi trong giây lát</div>
             </div>
             <div id="portalContentSuccess" class="hidden w-full">
+              <!-- BANNER NHẮC CÀI APP PWA TRỞ LẠI ĐẦU PORTAL (TRÊN CẢNH BÁO BẢO MẬT) -->
+              <div id="pwaPortalInstallBox" class="mb-2.5 w-full">
+                <div class="bg-gradient-to-r from-indigo-50/90 via-purple-50/80 to-blue-50/70 dark:from-indigo-950/30 dark:via-purple-950/20 dark:to-blue-950/15 border border-indigo-200/80 dark:border-white/10 px-3 py-2 rounded-xl shadow-xs flex items-center justify-between gap-2.5 text-left">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs"><i class="fas fa-mobile-screen-button text-xs" aria-hidden="true"></i></div>
+                    <p class="text-slate-700 dark:text-slate-200 font-bold text-[11px] sm:text-xs leading-snug truncate" data-i18n="pwa_portal_desc">Cài ứng dụng VPNTrinhHg ra màn hình chính để mở nhanh và tra cứu đơn tiện hơn.</p>
+                  </div>
+                  <button type="button" id="pwaPortalBtn" onclick="triggerPwaInstall()" class="h-8 min-h-[32px] bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-3 rounded-lg text-[11px] transition shadow-xs whitespace-nowrap inline-flex items-center justify-center gap-1 shrink-0"><i class="fas fa-download text-[10px]" aria-hidden="true"></i><span data-i18n="pwa_install_now">Cài App</span></button>
+                </div>
+              </div>
               <!-- BẢNG CẢNH BÁO BẢO MẬT THU GỌN - ICON CĂN TRÁI PHỦ 2 DÒNG -->
               <div class="mb-3.5 flex justify-center w-full">
                 <div class="bg-gradient-to-r from-rose-50/90 to-amber-50/90 dark:from-rose-950/30 dark:to-amber-950/30 border-l-4 border-l-rose-500 border border-rose-200/80 dark:border-rose-900/40 px-3 py-2.5 rounded-xl shadow-xs flex items-center gap-3 w-full text-left">
@@ -397,29 +406,6 @@
               <div class="bg-green-50/70 dark:bg-green-950/20 border-2 border-dashed border-green-500 dark:border-green-800 p-3 sm:p-4 rounded-2xl w-full space-y-2.5 relative" id="linkBoxes"></div>
               <!-- BLOCK 2: CONTAINER ĐỘC LẬP CHỨA 2 NÚT NÂNG GÓI VÀ GIA HẠN (TÁCH BIỆT KHỎI KHỐI LINK SUB) -->
               <div id="portalActionButtons" class="mt-4 grid grid-cols-2 gap-3 w-full"></div>
-              <!-- BLOCK 3: BANNER BẬT THÔNG BÁO ĐẨY RIÊNG (ĐẶT DƯỚI LINK ĐỂ MOBILE KHÔNG BỊ CHE FIRST-FOLD) -->
-              <div id="pushOptinBanner" class="mt-3.5 w-full">
-                <div class="bg-gradient-to-r from-orange-50/95 via-amber-50/90 to-rose-50/70 dark:from-orange-950/35 dark:via-amber-950/20 dark:to-rose-950/15 border border-orange-200/90 dark:border-orange-500/30 px-3.5 py-3 rounded-2xl shadow-xs flex items-center justify-between gap-3 text-left">
-                  <div class="flex items-center gap-3 min-w-0">
-                    <div class="w-9 h-9 rounded-xl bg-orange-500 text-white flex items-center justify-center shrink-0 shadow-sm btn-push-heartbeat"><i class="fas fa-bell text-sm push-bell-anim" aria-hidden="true"></i></div>
-                    <div class="min-w-0">
-                      <div class="font-extrabold text-xs sm:text-sm text-orange-900 dark:text-orange-200 leading-tight" data-i18n="push_banner_title">Bật thông báo đẩy</div>
-                      <p class="text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 font-medium leading-snug mt-0.5" data-i18n="push_banner_desc">Bật thông báo để nhận các thông báo hết hạn, ưu đãi khuyến mãi ngay nhé.</p>
-                    </div>
-                  </div>
-                  <button type="button" id="pushPortalBtn" onclick="triggerPushSubscribe()" class="h-9 min-h-[36px] bg-orange-500 hover:bg-orange-600 text-white font-extrabold px-3.5 rounded-xl text-xs transition shadow-sm btn-push-heartbeat whitespace-nowrap inline-flex items-center justify-center gap-1.5 shrink-0"><i class="fas fa-bell text-[11px] push-bell-anim" aria-hidden="true"></i><span data-i18n="push_banner_cta">Bật ngay</span></button>
-                </div>
-              </div>
-              <!-- BLOCK 4: BANNER CÀI APP PWA RIÊNG (TỰ ẨN KHI ĐÃ CÀI) -->
-              <div id="pwaPortalInstallBox" class="mt-2.5 w-full">
-                <div class="bg-gradient-to-r from-indigo-50/90 via-purple-50/80 to-blue-50/70 dark:from-indigo-950/30 dark:via-purple-950/20 dark:to-blue-950/15 border border-indigo-200/80 dark:border-white/10 px-3.5 py-2.5 rounded-2xl shadow-xs flex items-center justify-between gap-3 text-left">
-                  <div class="flex items-center gap-3 min-w-0">
-                    <div class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs"><i class="fas fa-mobile-screen-button text-xs" aria-hidden="true"></i></div>
-                    <p class="text-slate-700 dark:text-slate-200 font-bold text-[11px] sm:text-xs leading-snug" data-i18n="pwa_portal_desc">Cài ứng dụng VPNTrinhHg ra màn hình chính để mở nhanh và tra cứu đơn tiện hơn.</p>
-                  </div>
-                  <button type="button" id="pwaPortalBtn" onclick="triggerPwaInstall()" class="h-8 min-h-[32px] bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-3 rounded-xl text-[11px] transition shadow-xs whitespace-nowrap inline-flex items-center justify-center gap-1 shrink-0"><i class="fas fa-download text-[10px]" aria-hidden="true"></i><span data-i18n="pwa_install_now">Cài App</span></button>
-                </div>
-              </div>
             </div>
           </div>
           <div class="flex justify-center mt-6 mb-8"><button onclick="switchPortalTab('p-guide')" class="bg-gradient-to-r from-blue-500 to-indigo-600 dark:from-blue-400 dark:to-indigo-500 text-white font-black py-3 px-6 rounded-full shadow-lg dark:shadow-[0_0_20px_rgba(99,102,241,0.5)] hover:scale-105 transition-transform flex items-center gap-2 text-xs md:text-sm max-w-[90vw] text-center"><i class="fas fa-question-circle text-lg"></i><span data-i18n="btn_watch_guide">Chưa biết sử dụng? Xem hướng dẫn ngay!</span></button></div>
@@ -676,6 +662,5 @@
     <script type="module" src="/src/customer.js"></script>
     <!-- MODAL PHÓNG TO ẢNH HƯỚNG DẪN (LIGHTBOX ZOOM) -->
     <div id="imgLightboxModal" class="hidden fixed inset-0 z-[99999] bg-white/40 dark:bg-slate-900/60 backdrop-blur-xl flex items-center justify-center p-4 transition-all duration-200 cursor-zoom-out" onclick="closeImageLightbox()"><button type="button" onclick="closeImageLightbox()" title="Đóng zoom ảnh (Escape)" aria-label="Đóng phóng to ảnh" data-i18n-title="lightbox_close_title" data-i18n-aria="lightbox_close_aria" class="fixed top-5 right-5 z-[100000] w-10 h-10 rounded-full bg-slate-200/80 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-white flex items-center justify-center text-xl transition active:scale-95 shadow-lg border border-slate-300/60 dark:border-white/10"> <i class="fas fa-times" aria-hidden="true"></i> </button> <img id="imgLightboxTarget" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="800" height="600" alt="Ảnh hướng dẫn phóng to" data-i18n-alt="lightbox_img_alt" class="min-w-[280px] sm:min-w-[420px] max-w-[95vw] max-h-[90vh] rounded-2xl shadow-2xl object-contain select-none transition-transform duration-300 scale-95 hover:scale-100 cursor-zoom-out border border-slate-200/50 dark:border-white/10" onclick="closeImageLightbox()"></div>
-    <!-- start webpushr code --> <script>(function(w,d, s, id) {if(typeof(w.webpushr)!=='undefined') return;w.webpushr=w.webpushr||function(){(w.webpushr.q=w.webpushr.q||[]).push(arguments)};var js, fjs = d.getElementsByTagName(s)[0];js = d.createElement(s); js.id = id;js.async=1;js.src = "https://cdn.webpushr.com/app.min.js";fjs.parentNode.appendChild(js);}(window,document, 'script', 'webpushr-jssdk'));webpushr('setup',{'key':'BIskLuT2yzv8XZKR-zsmrGfCZHf1cQUBNLciv0BVk2l0QvG18Atgp_Bt6Qwv1JueDaWlRhm2WP7GtJ7rOKpVaR8' });</script><!-- end webpushr code -->
   </body>
 </html>

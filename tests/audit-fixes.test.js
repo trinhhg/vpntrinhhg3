@@ -178,36 +178,79 @@ describe('Audit & Redesign Fixes Verification', () => {
     expect(bar.getAttribute('data-notice-style')).toBe('floating');
     expect(bar.classList.contains('top-notice-floating')).toBe(true);
     mod.dismissTopNoticeBar();
+
+    // Full-bleed Marquee style
+    sessionStorage.clear();
+    mod.renderTopNoticeBar({
+      enabled: true,
+      type: 'promo',
+      style: 'marquee',
+      placement: 'top',
+      accent: 'obsidian',
+      marqueeItems: 'Giảm 20% gói năm\nTặng 7 ngày khi gia hạn',
+      marqueeSep: '✦',
+      marqueeSpeed: 'fast',
+      btnText: 'Xem ngay',
+      link: '#packages',
+      closeable: true
+    });
+    expect(bar.getAttribute('data-notice-style')).toBe('marquee');
+    expect(document.getElementById('topNoticeMarqueeWrap').classList.contains('hidden')).toBe(false);
+    expect(document.getElementById('topNoticeStandardWrap').classList.contains('hidden')).toBe(true);
+    expect(document.getElementById('topNoticeMarqueeViewport').querySelectorAll('.tn-marquee-group').length).toBe(2);
+    expect(document.getElementById('topNoticeMarqueeViewport').textContent).toContain('Giảm 20% gói năm');
+    mod.dismissTopNoticeBar();
   });
 
-  it('Editorial Top Notice Bar, Puck 3-Pane Footer Builder, Webpushr Studio và nút Thông báo heartbeat', () => {
+  it('Gỡ sạch Web Push/Webpushr, lưu trữ archive doc, khôi phục PWA banner ở đầu Portal và nâng cấp Notice Studio', () => {
     const indexHtml = readSrc('index.html');
     const adminHtml = readSrc('admin.html');
+    const workerJs = readSrc('worker.js');
     const customerCss = readSrc('src/customer.css');
     const customerJs = readSrc('src/customer.js');
-    const webpushrSw = readSrc('public/webpushr-sw.js');
+    const adminJs = readSrc('src/admin.js');
 
+    // Archive doc & removed files
+    expect(fs.existsSync(path.resolve(process.cwd(), 'docs/WEB_PUSH_ARCHIVE.md'))).toBe(true);
+    expect(fs.existsSync(path.resolve(process.cwd(), 'public/webpushr-sw.js'))).toBe(false);
+    expect(fs.existsSync(path.resolve(process.cwd(), 'tests/webpushr.test.js'))).toBe(false);
+
+    // Zero Web Push remnants
+    for (const tok of ['webpushr', 'pushHeaderBtnMobile', 'pushHeaderBtnDesktop', 'pushPortalBtn', 'pushOptinBanner', 'pushOptinModal', 'pwaPushIosTip', 'btn-push-heartbeat', 'mcPushBox', 'mcSendChannel']) {
+      expect(indexHtml).not.toContain(tok);
+      expect(adminHtml).not.toContain(tok);
+      expect(workerJs).not.toContain(tok);
+      expect(customerJs).not.toContain(tok);
+      expect(adminJs).not.toContain(tok);
+    }
+
+    // PWA install banner back at top of Portal (above Security Alert)
+    const pwaPos = indexHtml.indexOf('id="pwaPortalInstallBox"');
+    const secPos = indexHtml.indexOf('id="securityAlertTitle"');
+    expect(pwaPos).toBeGreaterThan(-1);
+    expect(secPos).toBeGreaterThan(-1);
+    expect(pwaPos).toBeLessThan(secPos);
+
+    // Full-bleed marquee, framed close, uppercase D countdown, mobile bottom clearance
     expect(indexHtml).toContain('id="topNoticeFxLayer"');
+    expect(indexHtml).toContain('id="topNoticeStandardWrap"');
+    expect(indexHtml).toContain('id="topNoticeMarqueeWrap"');
+    expect(indexHtml).toContain('id="topNoticeMarqueeViewport"');
+    expect(indexHtml).toContain('id="topNoticeMarqueeCta"');
+    expect(indexHtml).toContain('id="topNoticeMarqueeCloseBtn"');
     expect(indexHtml).toContain('sm:justify-between gap-1.5 sm:gap-4');
     expect(indexHtml).not.toContain('id="topNoticeDetail"');
     expect(indexHtml).not.toContain('id="topNoticeExpandBtn"');
-    expect(indexHtml).toContain('id="pushHeaderBtnMobile"');
-    expect(indexHtml).toContain('id="pushHeaderBtnDesktop"');
-    expect(indexHtml).toContain('id="pushPortalBtn"');
-    expect(indexHtml).toContain('id="pushOptinBanner"');
-    expect(indexHtml).toContain('id="pushOptinModal"');
-    expect(indexHtml).toContain('id="pwaPushIosTip"');
-    expect(indexHtml).toContain('data-i18n="btn_notify"');
-    expect(indexHtml).toContain('btn-push-heartbeat');
-    expect(indexHtml).toContain('https://cdn.webpushr.com/app.min.js');
-    expect(indexHtml).toContain("webpushr('setup'");
 
-    expect(customerCss).toContain('.btn-push-heartbeat');
-    expect(customerCss).toContain('.btn-push-heartbeat-ok');
-    expect(customerCss).toContain('@keyframes pushHeartbeatPulse');
-    expect(customerJs).toContain("localStorage.removeItem('_webpushrPromptAction')");
-    expect(customerJs).toContain('window._webpushrRequestPermission');
+    expect(customerCss).toContain('.tn-marquee-track');
+    expect(customerCss).toContain('.tn-close-btn');
+    expect(customerCss).toContain('.tn-cd-unit');
+    expect(customerCss).toContain('text-transform: uppercase');
+    expect(customerCss).toContain('body.has-bottom-notice #mobileBottomGroup');
+    expect(customerCss).toContain('body.has-bottom-notice #floatingSocials');
+    expect(customerJs).toContain('updateBottomNoticeClearance(');
 
+    // Puck 3-Pane Footer Builder & Announcement Studio controls
     expect(adminHtml).toContain('id="ftWpLeftPane"');
     expect(adminHtml).toContain('id="ftWpCenterPane"');
     expect(adminHtml).toContain('id="ftWpRightPane"');
@@ -215,12 +258,10 @@ describe('Audit & Redesign Fixes Verification', () => {
     expect(adminHtml).toContain('id="btnFtPvTablet"');
     expect(adminHtml).toContain('id="topNoticePlacementPills"');
     expect(adminHtml).toContain('id="topNoticeEffectPills"');
-    expect(adminHtml).toContain('id="mcPushBox"');
-    expect(adminHtml).toContain('id="mcSendChannel"');
+    expect(adminHtml).toContain('id="topNoticeMarqueeBox"');
+    expect(adminHtml).toContain('id="topNoticeC1"');
+    expect(adminHtml).toContain('id="topNoticeC2"');
     expect(adminHtml).not.toContain('id="mcTab-push"');
     expect(adminHtml).not.toContain('id="mailPushStudioPane"');
-    expect(adminHtml).toContain('https://cdn.webpushr.com/app.min.js');
-
-    expect(webpushrSw).toContain('sw-server.min.js');
   });
 });

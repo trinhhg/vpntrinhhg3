@@ -2276,18 +2276,16 @@ function sendExpMail(id) {
   const lockTs = parseDmy(o.expDate), dl = lockTs > nowMs() ? Math.floor((lockTs - nowMs()) / 864e5) : 0;
   const msg = dl <= 1 ? "**ngày mai hết hạn**" : `còn **${dl} ngày** (hết hạn **${o.expDate}**)`;
   sendMailClient(o.email, subjVars(getTpl("exp").subject, orderVars(o, { expText: msg.replace(/\*\*/g, "") })), mailExp(o, msg));
-  aj("/api/admin/push/send", { method: "POST", soft: true, body: { mode: "order", orderId: o.id, eventKey: "exp", vars: { id: o.id, pkg: pkgLabel(o), expDate: o.expDate || "", daysLeft: dl } } }).catch(() => {});
   logEvent("ok", "Gửi mail", "Nhắc hết hạn (thủ công) → " + o.email, o.id);
-  toast("Đã gửi mail + Push nhắc hết hạn");
+  toast("Đã gửi mail nhắc hết hạn");
 }
 function sendZaloMail(id) {
   if (!isMailMaster()) return toast("Đang ở chế độ SLAVE Email", "err");
   const o = ordersDb.find(x => x.id === id);
   if (!o?.email) return toast("Chưa có email", "err");
   sendMailClient(o.email, subjVars(getTpl("support").subject, orderVars(o)), mailZalo(o));
-  aj("/api/admin/push/send", { method: "POST", soft: true, body: { mode: "order", orderId: o.id, eventKey: "support", vars: { id: o.id, pkg: pkgLabel(o) } } }).catch(() => {});
   logEvent("ok", "Gửi mail", "Hỗ trợ cài đặt → " + o.email, o.id);
-  toast("Đã gửi mail + Push nhắc hỗ trợ cài đặt");
+  toast("Đã gửi mail nhắc hỗ trợ cài đặt");
 }
 
 
@@ -2356,33 +2354,16 @@ function renderDataRequests() {
 async function sendDataReport(i) {
   const r = dataReqDb[i], gb = $("gb-input-" + i).value.trim();
   if (!gb) return toast("Nhập số GB!", "err");
-  let mailSent = false;
-  if (isMailMaster()) {
-    sendMailClient(r.email, subjVars(getTpl("data").subject, dataVars(r, gb)), mailData(r, gb));
-    mailSent = true;
-  }
-  let pushSent = false;
-  try {
-    const pRes = await aj("/api/admin/push/send", {
-      method: "POST",
-      soft: true,
-      body: {
-        eventKey: "data_done",
-        orderId: r.orderId,
-        vars: { id: r.orderId, gb, pkg: r.pkgName || "VPN", email: r.email || "" }
-      }
-    });
-    pushSent = !!(pRes && pRes.ok);
-  } catch (e) {}
+  if (!isMailMaster()) return toast("Đang ở chế độ SLAVE Email", "err");
+  sendMailClient(r.email, subjVars(getTpl("data").subject, dataVars(r, gb)), mailData(r, gb));
   r.status = "success";
   r.seen = true;
   r.lastGb = gb;
   renderDataRequests();
   await aj("/api/data_requests", { method: "POST", body: dataReqDb });
   lastSig.d = JSON.stringify(dataReqDb);
-  const chanTxt = mailSent && pushSent ? "Mail + Push" : (pushSent ? "Push" : (mailSent ? "Mail" : "Đã ghi nhận"));
-  logEvent("ok", "Báo cáo data", `${gb} GB (${chanTxt}) → ${r.email}`, r.orderId);
-  toast(`Đã báo cáo ${gb} GB cho khách (${chanTxt})`);
+  logEvent("ok", "Báo cáo data", `${gb} GB → ${r.email}`, r.orderId);
+  toast(`Đã gửi báo cáo ${gb} GB cho khách`);
 }
 
 async function toggleDataRequestSeen(i) {
@@ -4037,7 +4018,7 @@ function getDefaultAdminPkgs() {
 }
 
 let topNoticePreviewTheme = "light";
-let topNoticePreviewDevice = "desktop";
+let topNoticePreviewDevice = (typeof window !== "undefined" && window.innerWidth < 768) ? "mobile" : "desktop";
 
 function setTopNoticePreviewTheme(theme) {
   topNoticePreviewTheme = theme === "dark" ? "dark" : "light";
@@ -4071,18 +4052,18 @@ function setTopNoticePreviewDevice(dev) {
 }
 
 function selectTopNoticeStyle(style) {
-  const valid = ["aurora", "countdown", "glass", "floating", "alert"];
+  const valid = ["aurora", "marquee", "countdown", "glass", "floating", "alert"];
   const clean = valid.includes(style) ? style : "aurora";
   if ($("topNoticeStyle")) $("topNoticeStyle").value = clean;
   if (clean === "countdown" && $("topNoticeShowCountdown")) $("topNoticeShowCountdown").checked = true;
   if (clean === "alert" && $("topNoticeType")) $("topNoticeType").value = "warning";
   if (clean === "glass" && $("topNoticeType")) $("topNoticeType").value = "info";
-  if ((clean === "aurora" || clean === "countdown") && $("topNoticeType")) $("topNoticeType").value = "promo";
+  if ((clean === "aurora" || clean === "countdown" || clean === "marquee") && $("topNoticeType")) $("topNoticeType").value = "promo";
   renderTopNoticeAdminPreview();
 }
 
 function selectTopNoticeEffect(effect) {
-  const valid = ["basic", "christmas", "tet", "flash", "cyber"];
+  const valid = ["basic", "tet", "christmas", "luxury", "ocean", "flash"];
   const clean = valid.includes(effect) ? effect : "basic";
   if ($("topNoticeEffect")) $("topNoticeEffect").value = clean;
   renderTopNoticeAdminPreview();
@@ -4095,9 +4076,32 @@ function selectTopNoticePlacement(place) {
 }
 
 function selectTopNoticeAccent(accent) {
-  const valid = ["auto", "indigo", "rose", "emerald", "amber", "slate"];
+  const valid = ["auto", "indigo", "rose", "emerald", "amber", "ocean", "obsidian", "custom"];
   const clean = valid.includes(accent) ? accent : "auto";
   if ($("topNoticeAccent")) $("topNoticeAccent").value = clean;
+  if ($("topNoticeCustomColorWrap")) $("topNoticeCustomColorWrap").classList.toggle("hidden", clean !== "custom");
+  renderTopNoticeAdminPreview();
+}
+
+function onTopNoticeCustomColor() {
+  if ($("topNoticeAccent")) $("topNoticeAccent").value = "custom";
+  if ($("topNoticeEffect")) $("topNoticeEffect").value = "basic";
+  renderTopNoticeAdminPreview();
+}
+
+function selectTopNoticeMarqueeSep(sep) {
+  if ($("topNoticeMarqueeSep")) $("topNoticeMarqueeSep").value = sep || "✦";
+  renderTopNoticeAdminPreview();
+}
+
+function selectTopNoticeMarqueeSpeed(spd) {
+  const clean = spd === "slow" || spd === "fast" ? spd : "normal";
+  if ($("topNoticeMarqueeSpeed")) $("topNoticeMarqueeSpeed").value = clean;
+  renderTopNoticeAdminPreview();
+}
+
+function pickTopNoticeBadgeEmoji(txt) {
+  if ($("topNoticeBadgeText")) $("topNoticeBadgeText").value = txt;
   renderTopNoticeAdminPreview();
 }
 
@@ -4111,7 +4115,7 @@ function buildAdminCountdownBoxes(ms) {
   if (totalHours >= 100) {
     const dStr = String(Math.floor(secTotal / 86400));
     const hStr = pad(Math.floor((secTotal % 86400) / 3600));
-    return `${dStr.split("").map(box).join("")}<span class="tn-cd-unit">d</span>${box(hStr[0])}${box(hStr[1])}<span class="tn-cd-sep">:</span>${box(msStr[0])}${box(msStr[1])}<span class="tn-cd-sep">:</span>${box(ssStr[0])}${box(ssStr[1])}`;
+    return `${dStr.split("").map(box).join("")}<span class="tn-cd-unit">D</span>${box(hStr[0])}${box(hStr[1])}<span class="tn-cd-sep">:</span>${box(msStr[0])}${box(msStr[1])}<span class="tn-cd-sep">:</span>${box(ssStr[0])}${box(ssStr[1])}`;
   }
   const hStr = pad(totalHours);
   return `${box(hStr[0])}${box(hStr[1])}<span class="tn-cd-sep">:</span>${box(msStr[0])}${box(msStr[1])}<span class="tn-cd-sep">:</span>${box(ssStr[0])}${box(ssStr[1])}`;
@@ -4121,12 +4125,12 @@ function buildAdminFxDots(effect) {
   const map = {
     christmas: ["❄", "❅", "•", "❄", "•", "❅"],
     tet: ["🌸", "🌼", "✨", "🌸", "🌼", "✨"],
-    flash: ["⚡", "✦", "⚡", "✦", "⚡"],
-    cyber: ["·", "▪", "·", "▫", "·"]
+    luxury: ["✦", "·", "✦", "·", "✦"],
+    flash: ["⚡", "✦", "⚡", "✦", "⚡"]
   };
   const g = map[effect];
   if (!g) return "";
-  return g.map((ch, i) => `<span class="tn-fx-dot" style="left:${Math.round(((i + 0.5) / g.length) * 96)}%;animation-duration:${(3.4 + (i % 3) * 1.0).toFixed(1)}s;animation-delay:${(i * 0.5).toFixed(2)}s;">${ch}</span>`).join("");
+  return g.map((ch, i) => `<span class="tn-fx-dot" style="left:${Math.round(((i + 0.5) / g.length) * 96)}%;animation-duration:${(3.6 + (i % 3) * 1.0).toFixed(1)}s;animation-delay:${(i * 0.5).toFixed(2)}s;">${ch}</span>`).join("");
 }
 
 function applyTopNoticePreset(preset) {
@@ -4136,8 +4140,20 @@ function applyTopNoticePreset(preset) {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   };
   const presets = {
+    marquee_ticker: {
+      enabled: true, type: "promo", style: "marquee", effect: "luxury", placement: "top", accent: "obsidian",
+      badgeText: "VPNTrinhHg", title: "Kích hoạt tự động 24/7 chỉ 10 giây",
+      marqueeItems: "Kích hoạt tự động 24/7 chỉ 10 giây\nHỗ trợ iOS · Android · Windows · Mac\nTặng +3 ngày cho mọi đơn gia hạn từ 3 tháng\nKhông cảnh báo TLS trên Hiddify v5+",
+      marqueeSep: "✦", marqueeSpeed: "normal",
+      showCountdown: false, endTime: "", showCta: true, btnText: "Xem gói", link: "#packages", closeable: true
+    },
+    luxury_gold: {
+      enabled: true, type: "promo", style: "aurora", effect: "luxury", placement: "top", accent: "obsidian",
+      badgeText: "VIP GOLD", title: "Gói năm không giới hạn · Tốc độ tối đa & Ưu tiên hỗ trợ",
+      showCountdown: true, endTime: fmtLocal(7 * 864e5), showCta: true, btnText: "Khám phá", link: "#packages", closeable: true
+    },
     flash_sale: {
-      enabled: true, type: "promo", style: "countdown", effect: "flash", placement: "top", accent: "rose",
+      enabled: true, type: "promo", style: "countdown", effect: "flash", placement: "top", accent: "ocean",
       badgeText: "FLASH SALE", title: "Giảm đến 20% toàn bộ gói VIP · Kết thúc sau",
       showCountdown: true, endTime: fmtLocal(18 * 3600 * 1000), showCta: true, btnText: "Săn ngay", link: "#packages", closeable: true
     },
@@ -4154,12 +4170,12 @@ function applyTopNoticePreset(preset) {
     maintenance: {
       enabled: true, type: "warning", style: "alert", effect: "basic", placement: "top", accent: "amber",
       badgeText: "LƯU Ý", title: "Bảo trì nâng cấp cụm máy chủ 02:00 – 02:15 đêm nay",
-      showCountdown: false, endTime: "", showCta: true, btnText: "Kiểm tra đơn", link: "/portal", closeable: false
+      showCountdown: false, endTime: "", showCta: true, btnText: "Kiểm tra đơn", link: "/portal", closeable: true
     },
     floating_promo: {
-      enabled: true, type: "promo", style: "floating", effect: "cyber", placement: "bottom", accent: "slate",
-      badgeText: "NEW", title: "Hỗ trợ Hiddify v5+ không cảnh báo TLS · Tối ưu node HK/TW",
-      showCountdown: false, endTime: "", showCta: true, btnText: "Xem hướng dẫn", link: "/portal/guide", closeable: true
+      enabled: true, type: "promo", style: "floating", effect: "ocean", placement: "bottom", accent: "ocean",
+      badgeText: "MỚI", title: "Hỗ trợ Hiddify v5+ mượt mà · Tối ưu đường truyền HK/TW",
+      showCountdown: false, endTime: "", showCta: true, btnText: "Hướng dẫn", link: "/portal/guide", closeable: true
     }
   };
   const p = presets[preset];
@@ -4172,6 +4188,9 @@ function applyTopNoticePreset(preset) {
   if ($("topNoticeAccent")) $("topNoticeAccent").value = p.accent;
   if ($("topNoticeBadgeText")) $("topNoticeBadgeText").value = p.badgeText;
   if ($("topNoticeTitle")) $("topNoticeTitle").value = p.title;
+  if (p.marqueeItems !== undefined && $("topNoticeMarqueeItems")) $("topNoticeMarqueeItems").value = p.marqueeItems;
+  if (p.marqueeSep && $("topNoticeMarqueeSep")) $("topNoticeMarqueeSep").value = p.marqueeSep;
+  if (p.marqueeSpeed && $("topNoticeMarqueeSpeed")) $("topNoticeMarqueeSpeed").value = p.marqueeSpeed;
   if ($("topNoticeShowCountdown")) $("topNoticeShowCountdown").checked = p.showCountdown;
   if ($("topNoticeEndTime")) $("topNoticeEndTime").value = p.endTime;
   if ($("topNoticeShowCta")) $("topNoticeShowCta").checked = p.showCta;
@@ -4181,31 +4200,49 @@ function applyTopNoticePreset(preset) {
   renderTopNoticeAdminPreview();
 }
 
-function syncTopNoticeStudioButtons(style, effect, placement, accent) {
+function syncTopNoticeStudioButtons(style, effect, placement, accent, mqSep, mqSpeed) {
+  const isMarquee = style === "marquee";
+  if ($("topNoticeStdFields")) $("topNoticeStdFields").classList.toggle("hidden", isMarquee);
+  if ($("topNoticeMarqueeBox")) $("topNoticeMarqueeBox").classList.toggle("hidden", !isMarquee);
+  if ($("topNoticeCountdownRow")) $("topNoticeCountdownRow").classList.toggle("hidden", isMarquee);
+  if ($("topNoticeCustomColorWrap")) $("topNoticeCustomColorWrap").classList.toggle("hidden", accent !== "custom");
+  const bDesk = $("btnTnDevDesktop"), bMob = $("btnTnDevMobile");
+  if (bDesk && bMob) {
+    bDesk.className = topNoticePreviewDevice === "desktop" ? "px-2 py-1 rounded-md bg-indigo-50 text-indigo-700 transition" : "px-2 py-1 rounded-md text-slate-500 hover:text-slate-800 transition";
+    bMob.className = topNoticePreviewDevice === "mobile" ? "px-2 py-1 rounded-md bg-indigo-50 text-indigo-700 transition" : "px-2 py-1 rounded-md text-slate-500 hover:text-slate-800 transition";
+  }
   document.querySelectorAll("#topNoticeStylePills .tn-style-pill").forEach(btn => {
     const s = btn.getAttribute("data-tn-style");
-    btn.className = "tn-style-pill px-2 py-1.5 rounded-xl border text-center transition font-bold " +
+    btn.className = "tn-style-pill px-2 py-2 rounded-xl border text-center transition font-bold " +
       (s === style ? "border-indigo-500 bg-indigo-50 text-indigo-800 shadow-xs" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300");
   });
   document.querySelectorAll("#topNoticeEffectPills .tn-effect-pill").forEach(btn => {
     const e = btn.getAttribute("data-tn-effect");
-    btn.className = "tn-effect-pill px-2 py-1.5 rounded-xl border text-center transition font-bold " +
-      (e === effect ? "border-rose-400 bg-rose-50 text-rose-800 shadow-xs" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300");
+    btn.className = "tn-effect-pill px-2 py-2 rounded-xl border text-center transition font-bold " +
+      (e === effect ? "border-amber-400 bg-amber-50 text-amber-900 shadow-xs" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300");
   });
   document.querySelectorAll("#topNoticePlacementPills .tn-place-pill").forEach(btn => {
     const p = btn.getAttribute("data-tn-place");
-    btn.className = "tn-place-pill px-2 py-1.5 rounded-xl border text-center transition font-bold " +
+    btn.className = "tn-place-pill px-2 py-2 rounded-xl border text-center transition font-bold " +
       (p === placement ? "border-indigo-500 bg-indigo-50 text-indigo-800 shadow-xs" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300");
+  });
+  document.querySelectorAll("#topNoticeMarqueeSepPills .tn-mq-sep").forEach(btn => {
+    btn.className = "tn-mq-sep px-2.5 py-1 rounded-lg border font-bold transition " +
+      (btn.getAttribute("data-mq-sep") === mqSep ? "border-indigo-500 bg-indigo-50 text-indigo-800" : "border-slate-200 bg-white text-slate-600");
+  });
+  document.querySelectorAll("#topNoticeMarqueeSpeedPills .tn-mq-spd").forEach(btn => {
+    btn.className = "tn-mq-spd py-1 rounded-lg border font-bold text-[10.5px] transition " +
+      (btn.getAttribute("data-mq-spd") === mqSpeed ? "border-indigo-500 bg-indigo-50 text-indigo-800" : "border-slate-200 bg-white text-slate-600");
   });
   document.querySelectorAll("#topNoticeAccentDots .tn-accent-dot").forEach(btn => {
     const a = btn.getAttribute("data-tn-accent");
-    if (a === "auto") {
-      btn.className = "tn-accent-dot px-2 py-1 rounded-lg border text-[10px] font-extrabold transition " +
+    if (a === "auto" || a === "custom") {
+      btn.className = "tn-accent-dot px-2.5 py-1 rounded-lg border text-[10px] font-extrabold transition " +
         (a === accent ? "border-indigo-500 bg-indigo-50 text-indigo-700" : "border-slate-200 bg-white text-slate-600");
     } else {
-      const bgMap = { indigo: "bg-indigo-600", rose: "bg-rose-600", emerald: "bg-emerald-600", amber: "bg-amber-500", slate: "bg-slate-800" };
-      btn.className = `tn-accent-dot w-6 h-6 rounded-full ${bgMap[a] || "bg-indigo-600"} border-2 border-white transition ` +
-        (a === accent ? "ring-2 ring-indigo-600 scale-110" : "ring-1 ring-slate-200 opacity-80 hover:opacity-100");
+      const bgMap = { indigo: "bg-[#4f46e5]", rose: "bg-[#be123c]", emerald: "bg-[#047857]", amber: "bg-[#b45309]", ocean: "bg-[#0369a1]", obsidian: "bg-[#09090b]" };
+      btn.className = `tn-accent-dot w-6 h-6 rounded-full ${bgMap[a] || "bg-[#4f46e5]"} border-2 border-white transition ` +
+        (a === accent ? "ring-2 ring-indigo-600 scale-110" : "ring-1 ring-slate-200 opacity-85 hover:opacity-100");
     }
   });
 }
@@ -4216,17 +4253,25 @@ function renderTopNoticeAdminPreview() {
   const on = $("topNoticeOn") ? $("topNoticeOn").checked : false;
   const rawType = $("topNoticeType") ? $("topNoticeType").value : "promo";
   const type = rawType === "warning" || rawType === "info" ? rawType : "promo";
-  const validStyles = ["aurora", "countdown", "glass", "floating", "alert"];
+  const validStyles = ["aurora", "marquee", "countdown", "glass", "floating", "alert"];
   const style = validStyles.includes($("topNoticeStyle")?.value) ? $("topNoticeStyle").value : (type === "warning" ? "alert" : (type === "info" ? "glass" : "aurora"));
-  const validEffects = ["basic", "christmas", "tet", "flash", "cyber"];
-  const effect = validEffects.includes($("topNoticeEffect")?.value) ? $("topNoticeEffect").value : "basic";
+  const validEffects = ["basic", "tet", "christmas", "luxury", "ocean", "flash"];
+  const rawEff = $("topNoticeEffect")?.value === "cyber" ? "flash" : $("topNoticeEffect")?.value;
+  const effect = validEffects.includes(rawEff) ? rawEff : "basic";
   const placement = $("topNoticePlacement")?.value === "bottom" ? "bottom" : "top";
-  const validAccents = ["auto", "indigo", "rose", "emerald", "amber", "slate"];
-  const accent = validAccents.includes($("topNoticeAccent")?.value) ? $("topNoticeAccent").value : "auto";
-  syncTopNoticeStudioButtons(style, effect, placement, accent);
+  const validAccents = ["auto", "indigo", "rose", "emerald", "amber", "ocean", "obsidian", "custom"];
+  const rawAcc = $("topNoticeAccent")?.value === "slate" ? "obsidian" : $("topNoticeAccent")?.value;
+  const accent = validAccents.includes(rawAcc) ? rawAcc : "auto";
+  const mqSep = $("topNoticeMarqueeSep")?.value || "✦";
+  const mqSpeed = $("topNoticeMarqueeSpeed")?.value || "normal";
+  const c1 = $("topNoticeC1")?.value || "#0f172a";
+  const c2 = $("topNoticeC2")?.value || "#4f46e5";
+  syncTopNoticeStudioButtons(style, effect, placement, accent, mqSep, mqSpeed);
 
   const badgeText = $("topNoticeBadgeText")?.value.trim() || "";
   const title = $("topNoticeTitle")?.value.trim() || "";
+  const rawMq = $("topNoticeMarqueeItems")?.value.trim() || "";
+  const mqList = rawMq ? rawMq.split(/\r?\n|\s*\|\s*/).map(s => s.trim()).filter(Boolean) : (title ? [title] : []);
   const btnText = $("topNoticeBtnText")?.value.trim() || "";
   const endTime = $("topNoticeEndTime")?.value || "";
   const showCountdown = $("topNoticeShowCountdown")?.checked || false;
@@ -4236,89 +4281,112 @@ function renderTopNoticeAdminPreview() {
   const isMob = topNoticePreviewDevice === "mobile";
 
   box.className = isDark
-    ? "rounded-xl overflow-hidden border border-slate-800 bg-slate-950 p-2.5 transition-colors"
-    : "rounded-xl overflow-hidden border border-slate-200 bg-slate-100/70 p-2.5 transition-colors";
+    ? "rounded-xl overflow-hidden border border-slate-800 bg-slate-950 p-2 sm:p-2.5 transition-colors"
+    : "rounded-xl overflow-hidden border border-slate-200 bg-slate-100/70 p-2 sm:p-2.5 transition-colors";
 
-  if (!title) {
-    box.innerHTML = `<div class="text-center py-3 text-xs ${isDark ? "text-slate-400" : "text-slate-500"} italic">Nhập tiêu đề hoặc chọn Mẫu nhanh để xem trước trực tiếp...</div>`;
+  if ((style !== "marquee" && !title) || (style === "marquee" && !mqList.length)) {
+    box.innerHTML = `<div class="text-center py-3 text-xs ${isDark ? "text-slate-400" : "text-slate-500"} italic">Nhập nội dung hoặc chọn Mẫu nhanh để xem trước trực tiếp...</div>`;
     return;
   }
 
   const effAccent = accent !== "auto"
     ? accent
-    : (style === "alert" ? "amber" : (style === "countdown" ? "rose" : (style === "floating" ? "slate" : "indigo")));
-  const isGlass = style === "glass" || style === "alert";
+    : (style === "alert" ? "amber" : (style === "countdown" ? "rose" : (style === "floating" || style === "marquee" ? "obsidian" : "indigo")));
+  const isGlass = (style === "glass" || style === "alert") && effect === "basic" && effAccent !== "custom";
   const gradMap = {
-    indigo: "from-indigo-600 via-violet-600 to-fuchsia-600 text-white border-white/20",
-    rose: "from-rose-600 via-pink-600 to-orange-500 text-white border-white/20",
-    emerald: "from-emerald-600 via-teal-600 to-cyan-600 text-white border-white/20",
-    amber: "from-amber-500 via-orange-500 to-rose-500 text-white border-white/20",
-    slate: "from-slate-800 via-indigo-950 to-slate-900 text-white border-white/15"
+    indigo: "from-[#312e81] via-[#4f46e5] to-[#6d28d9] text-white border-white/15",
+    rose: "from-[#881337] via-[#be123c] to-[#e11d48] text-white border-white/15",
+    emerald: "from-[#064e3b] via-[#047857] to-[#0f766e] text-white border-white/15",
+    amber: "from-[#78350f] via-[#b45309] to-[#d97706] text-amber-50 border-amber-200/30",
+    ocean: "from-[#0c4a6e] via-[#0369a1] to-[#0e7490] text-sky-50 border-sky-200/25",
+    obsidian: "from-[#09090b] via-[#18181b] to-[#1e1b4b] text-slate-50 border-white/15",
+    custom: "text-white border-white/20"
   };
   const glassMap = {
     indigo: isDark ? "bg-slate-900/95 text-slate-100 border-indigo-500/40" : "bg-white/95 text-slate-800 border-indigo-200",
     rose: isDark ? "bg-slate-900/95 text-slate-100 border-rose-500/40" : "bg-white/95 text-slate-800 border-rose-200",
     emerald: isDark ? "bg-slate-900/95 text-slate-100 border-emerald-500/40" : "bg-white/95 text-slate-800 border-emerald-200",
-    amber: isDark ? "bg-amber-950/90 text-amber-100 border-amber-500/40" : "bg-gradient-to-r from-amber-50 to-orange-50 text-amber-950 border-amber-300",
-    slate: isDark ? "bg-slate-900/95 text-slate-100 border-white/15" : "bg-slate-50 text-slate-800 border-slate-200"
+    amber: isDark ? "bg-amber-950/90 text-amber-100 border-amber-500/40" : "bg-[#fffbeb] text-amber-950 border-amber-300",
+    ocean: isDark ? "bg-slate-900/95 text-sky-100 border-sky-500/40" : "bg-white/95 text-slate-800 border-sky-200",
+    obsidian: isDark ? "bg-slate-900/95 text-slate-100 border-white/15" : "bg-slate-50 text-slate-800 border-slate-200"
   };
-  const barCls = isGlass ? glassMap[effAccent] : `bg-gradient-to-r ${gradMap[effAccent]}`;
-  const badgeCls = effect !== "basic"
-    ? "bg-white/22 text-white border border-white/35"
-    : (isGlass
-      ? (isDark ? "bg-white/10 text-white border border-white/20" : (effAccent === "amber" ? "bg-amber-500 text-white" : "bg-indigo-50 text-indigo-700 border border-indigo-200"))
-      : "bg-white/20 text-white border border-white/30");
-  const ctaCls = effect !== "basic"
-    ? "bg-white text-slate-900 shadow-sm"
+  const barCls = isGlass ? glassMap[effAccent] : `bg-gradient-to-r ${gradMap[effAccent] || gradMap.indigo}`;
+  const inlineBg = effect === "basic" && effAccent === "custom" ? `style="background-image:linear-gradient(115deg, ${esc(c1)}, ${esc(c2)}, ${esc(c1)});background-size:240% 240%;color:#fff;"` : "";
+  const badgeCls = effect === "luxury"
+    ? "bg-amber-300/18 text-amber-200 border border-amber-300/45"
+    : ((effect !== "basic" || effAccent === "custom") ? "bg-white/20 text-white border border-white/32"
+      : (isGlass ? (isDark ? "bg-white/10 text-white border border-white/20" : (effAccent === "amber" ? "bg-amber-500 text-white" : "bg-indigo-50 text-indigo-700 border border-indigo-200")) : "bg-white/18 text-white border border-white/28"));
+  const ctaCls = effect === "luxury"
+    ? "bg-amber-300 text-slate-950 shadow-sm"
     : (isGlass ? (effAccent === "amber" ? "bg-amber-600 text-white" : "bg-indigo-600 text-white") : "bg-white text-slate-900 shadow-sm");
-  const iconCls = effect === "christmas" ? "fas fa-snowflake text-[9px]" : (effect === "tet" ? "fas fa-fan text-[9px]" : (style === "alert" ? "fas fa-triangle-exclamation text-[9px]" : (style === "countdown" ? "fas fa-stopwatch text-[9px]" : (style === "glass" ? "fas fa-circle-info text-[9px]" : "fas fa-bolt text-[9px]"))));
+  const closeCls = isGlass ? "tn-close-light" : "tn-close-dark";
+  const iconCls = effect === "christmas" ? "fas fa-snowflake text-[9px]" : (effect === "tet" ? "fas fa-fan text-[9px]" : (effect === "luxury" ? "fas fa-crown text-[9px]" : (style === "alert" ? "fas fa-triangle-exclamation text-[9px]" : (style === "countdown" ? "fas fa-stopwatch text-[9px]" : (style === "glass" ? "fas fa-circle-info text-[9px]" : "fas fa-bolt text-[9px]")))));
   const labelTxt = badgeText || (style === "alert" ? "Lưu ý" : (style === "glass" ? "Thông báo" : "Ưu đãi"));
   const endT = endTime ? new Date(endTime).getTime() : NaN;
   const cdHtml = (showCountdown || style === "countdown")
-    ? buildAdminCountdownBoxes(!isNaN(endT) && endT > Date.now() ? (endT - Date.now()) : (14 * 3600 + 35 * 60 + 20) * 1000)
+    ? buildAdminCountdownBoxes(!isNaN(endT) && endT > Date.now() ? (endT - Date.now()) : (5 * 86400 + 14 * 3600 + 35 * 60 + 20) * 1000)
     : "";
   const hasCta = showCta && btnText !== "";
 
-  const barHtml = `
-    <div class="top-notice-bar border-b ${barCls}" data-notice-style="${style}" data-notice-effect="${effect}">
-      <div class="tn-fx-layer">${buildAdminFxDots(effect)}</div>
-      <div class="relative z-[2] ${isMob ? "pl-2.5 pr-8 py-1.5 flex flex-col gap-1.5" : "px-3 min-h-[40px] py-1.5 flex items-center justify-between gap-2.5"}">
-        <div class="flex items-center gap-2 min-w-0 flex-1">
-          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase tracking-wider shrink-0 leading-none ${badgeCls}">
-            <i class="${iconCls}"></i><span>${esc(labelTxt)}</span>
-          </span>
-          <span class="text-[12px] font-bold truncate leading-snug min-w-0 flex-1">${esc(title)}</span>
+  let barHtml = "";
+  if (style === "marquee") {
+    const dur = mqSpeed === "slow" ? "34s" : (mqSpeed === "fast" ? "14s" : "22s");
+    const grp = mqList.map(txt => `<span class="tn-marquee-item">${esc(txt)}</span><span class="tn-marquee-sep">${esc(mqSep)}</span>`).join("");
+    barHtml = `
+      <div class="top-notice-bar border-b ${barCls}" data-notice-style="marquee" data-notice-effect="${effect}" ${inlineBg}>
+        <div class="tn-fx-layer">${buildAdminFxDots(effect)}</div>
+        <div class="relative z-[2] min-h-[38px] py-1.5 pl-2.5 pr-2 flex items-center gap-2">
+          <div class="tn-marquee-viewport"><div class="tn-marquee-track" style="--tn-marquee-dur:${dur}"><div class="tn-marquee-group">${grp}${grp}</div><div class="tn-marquee-group">${grp}${grp}</div></div></div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            ${hasCta ? `<span class="inline-flex items-center gap-1 h-6 px-2.5 rounded-full text-[10.5px] font-extrabold whitespace-nowrap ${ctaCls}">${esc(btnText)} <i class="fas fa-arrow-right text-[8px]"></i></span>` : ""}
+            ${closeable ? `<span class="tn-close-btn ${closeCls}"><i class="fas fa-xmark text-[10px]"></i></span>` : ""}
+          </div>
         </div>
-        <div class="flex items-center ${isMob ? "justify-between" : "justify-end"} gap-1.5 shrink-0">
-          ${cdHtml ? `<div class="tn-cd-wrap shrink-0">${cdHtml}</div>` : ""}
-          ${hasCta ? `<span class="inline-flex items-center gap-1 h-6 px-2.5 rounded-full text-[10.5px] font-extrabold whitespace-nowrap shrink-0 ${ctaCls}">${esc(btnText)} <i class="fas fa-arrow-right text-[8.5px]"></i></span>` : ""}
-          ${closeable ? `<span class="${isMob ? "absolute top-1.5 right-1.5" : ""} w-5 h-5 rounded-full inline-flex items-center justify-center opacity-80 shrink-0"><i class="fas fa-xmark text-[11px]"></i></span>` : ""}
+      </div>`;
+  } else {
+    barHtml = `
+      <div class="top-notice-bar border-b ${barCls}" data-notice-style="${style}" data-notice-effect="${effect}" ${inlineBg}>
+        <div class="tn-fx-layer">${buildAdminFxDots(effect)}</div>
+        <div class="relative z-[2] ${isMob ? "pl-2.5 pr-9 py-1.5 flex flex-col gap-1.5" : "px-4 min-h-[40px] py-1.5 flex items-center justify-between gap-3"}">
+          <div class="flex items-center gap-2 min-w-0 flex-1">
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase tracking-wider shrink-0 leading-none ${badgeCls}">
+              <i class="${iconCls}"></i><span>${esc(labelTxt)}</span>
+            </span>
+            <span class="text-[11.5px] font-bold truncate leading-snug min-w-0 flex-1">${esc(title)}</span>
+          </div>
+          <div class="flex items-center ${isMob ? "justify-between" : "justify-end"} gap-2 shrink-0">
+            ${cdHtml ? `<div class="tn-cd-wrap shrink-0">${cdHtml}</div>` : ""}
+            ${hasCta ? `<span class="inline-flex items-center gap-1 h-6 px-2.5 rounded-full text-[10.5px] font-extrabold whitespace-nowrap shrink-0 ${ctaCls}">${esc(btnText)} <i class="fas fa-arrow-right text-[8.5px]"></i></span>` : ""}
+            ${closeable ? `<span class="tn-close-btn ${closeCls} ${isMob ? "absolute top-1.5 right-1.5" : ""}"><i class="fas fa-xmark text-[10px]"></i></span>` : ""}
+          </div>
         </div>
-      </div>
-    </div>`;
+      </div>`;
+  }
 
   const navHtml = `
-    <div class="px-3.5 py-2 flex items-center justify-between text-[11px] ${isDark ? "text-slate-300" : "text-slate-500"}">
-      <div class="flex items-center gap-2 font-extrabold ${isDark ? "text-white" : "text-slate-900"}">
+    <div class="px-3.5 py-2 flex items-center justify-between gap-3 text-[11px] whitespace-nowrap ${isDark ? "text-slate-300" : "text-slate-500"}">
+      <div class="flex items-center gap-2 font-extrabold shrink-0 ${isDark ? "text-white" : "text-slate-900"}">
         <span class="w-5 h-5 rounded-md bg-indigo-600 text-white inline-flex items-center justify-center text-[9px]"><i class="fas fa-shield-halved"></i></span>
         <span>VPNTrinhHg</span>
       </div>
-      <div class="flex items-center gap-2 opacity-60 text-[10px] font-bold">
+      <div class="flex items-center gap-2 opacity-65 text-[10px] font-bold shrink-0">
         <span>Gói cước</span><span>·</span><span>Tra cứu</span>${isMob ? "" : "<span>·</span><span>Hỗ trợ</span>"}
       </div>
     </div>`;
 
-  box.innerHTML = `
-    <div class="${isMob ? "max-w-[360px] mx-auto" : "w-full"} rounded-xl overflow-hidden border ${isDark ? "border-slate-800 bg-slate-900" : "border-slate-200/90 bg-white"} shadow-xs">
-      ${placement === "bottom" ? `${navHtml}<div class="px-3 py-2 text-[10px] text-center opacity-50 ${isDark ? "text-slate-400" : "text-slate-500"}">... Nội dung trang chủ ...</div>${barHtml}` : `${barHtml}${navHtml}`}
-    </div>
+  const innerFrame = `
+    <div class="${isMob ? "max-w-[340px] mx-auto" : "min-w-[660px] w-full"} rounded-xl overflow-hidden border ${isDark ? "border-slate-800 bg-slate-900" : "border-slate-200/90 bg-white"} shadow-xs">
+      ${placement === "bottom" ? `${navHtml}<div class="px-3 py-2 text-[10px] text-center opacity-50 ${isDark ? "text-slate-400" : "text-slate-500"}">... Nội dung trang chủ (nút Hỗ trợ tự đẩy cao) ...</div>${barHtml}` : `${barHtml}${navHtml}`}
+    </div>`;
+
+  box.innerHTML = `${isMob ? innerFrame : `<div class="overflow-x-auto pb-1">${innerFrame}</div>`}
     ${!on ? `<div class="mt-2 text-[11px] ${isDark ? "text-amber-300" : "text-amber-700"} font-bold flex items-center gap-1.5"><i class="fas fa-eye-slash"></i><span>Thông báo đang TẮT — bật công tắc "Hiển thị" và lưu để hiện lên trang chủ.</span></div>` : ""}
   `;
 }
 
 function readTopNoticeForm() {
   const cur = (cmsDb && cmsDb.settings && cmsDb.settings.headerDrawer) || {};
-  if (!$("topNoticeTitle")) return cur;
+  if (!$("topNoticeTitle") && !$("topNoticeMarqueeItems")) return cur;
   return {
     enabled: $("topNoticeOn") ? $("topNoticeOn").checked : false,
     type: $("topNoticeType") ? $("topNoticeType").value : "promo",
@@ -4326,9 +4394,14 @@ function readTopNoticeForm() {
     effect: $("topNoticeEffect") ? $("topNoticeEffect").value : "basic",
     placement: $("topNoticePlacement") && $("topNoticePlacement").value === "bottom" ? "bottom" : "top",
     accent: $("topNoticeAccent") ? $("topNoticeAccent").value : "auto",
+    c1: $("topNoticeC1") ? $("topNoticeC1").value : "#0f172a",
+    c2: $("topNoticeC2") ? $("topNoticeC2").value : "#4f46e5",
     badgeText: $("topNoticeBadgeText") ? $("topNoticeBadgeText").value.trim() : "",
     showCountdown: $("topNoticeShowCountdown") ? $("topNoticeShowCountdown").checked : false,
     title: $("topNoticeTitle") ? $("topNoticeTitle").value.trim() : "",
+    marqueeItems: $("topNoticeMarqueeItems") ? $("topNoticeMarqueeItems").value.trim() : "",
+    marqueeSep: $("topNoticeMarqueeSep") ? $("topNoticeMarqueeSep").value : "✦",
+    marqueeSpeed: $("topNoticeMarqueeSpeed") ? $("topNoticeMarqueeSpeed").value : "normal",
     showCta: $("topNoticeShowCta") ? $("topNoticeShowCta").checked : true,
     btnText: $("topNoticeBtnText") ? $("topNoticeBtnText").value.trim() : "",
     link: $("topNoticeLink") ? $("topNoticeLink").value.trim() : "",
@@ -4340,18 +4413,24 @@ function readTopNoticeForm() {
 function hydrateTopNoticeForm() {
   const d = (cmsDb && cmsDb.settings && cmsDb.settings.headerDrawer) || {};
   const type = d.type === "warning" || d.type === "info" ? d.type : "promo";
-  const validStyles = ["aurora", "countdown", "glass", "floating", "alert"];
+  const validStyles = ["aurora", "marquee", "countdown", "glass", "floating", "alert"];
   const style = validStyles.includes(d.style) ? d.style : (type === "warning" ? "alert" : (type === "info" ? "glass" : "aurora"));
-  const validEffects = ["basic", "christmas", "tet", "flash", "cyber"];
+  const validEffects = ["basic", "tet", "christmas", "luxury", "ocean", "flash"];
+  const rawEff = d.effect === "cyber" ? "flash" : d.effect;
   if ($("topNoticeOn")) $("topNoticeOn").checked = !!d.enabled;
   if ($("topNoticeType")) $("topNoticeType").value = type;
   if ($("topNoticeStyle")) $("topNoticeStyle").value = style;
-  if ($("topNoticeEffect")) $("topNoticeEffect").value = validEffects.includes(d.effect) ? d.effect : "basic";
+  if ($("topNoticeEffect")) $("topNoticeEffect").value = validEffects.includes(rawEff) ? rawEff : "basic";
   if ($("topNoticePlacement")) $("topNoticePlacement").value = d.placement === "bottom" ? "bottom" : "top";
-  if ($("topNoticeAccent")) $("topNoticeAccent").value = d.accent || "auto";
+  if ($("topNoticeAccent")) $("topNoticeAccent").value = (d.accent === "slate" ? "obsidian" : d.accent) || "auto";
+  if ($("topNoticeC1") && d.c1) $("topNoticeC1").value = d.c1;
+  if ($("topNoticeC2") && d.c2) $("topNoticeC2").value = d.c2;
   if ($("topNoticeBadgeText")) $("topNoticeBadgeText").value = d.badgeText || "";
   if ($("topNoticeShowCountdown")) $("topNoticeShowCountdown").checked = !!d.showCountdown;
   if ($("topNoticeTitle")) $("topNoticeTitle").value = d.title || d.text || "";
+  if ($("topNoticeMarqueeItems")) $("topNoticeMarqueeItems").value = d.marqueeItems || "";
+  if ($("topNoticeMarqueeSep")) $("topNoticeMarqueeSep").value = d.marqueeSep || "✦";
+  if ($("topNoticeMarqueeSpeed")) $("topNoticeMarqueeSpeed").value = d.marqueeSpeed || "normal";
   if ($("topNoticeBtnText")) $("topNoticeBtnText").value = d.btnText || "";
   if ($("topNoticeLink")) $("topNoticeLink").value = d.link || "";
   if ($("topNoticeEndTime")) $("topNoticeEndTime").value = d.endTime || "";
@@ -7137,9 +7216,7 @@ const {
   mcSetField, mcSelectBlock, mcRequestStop, mcToggleAllRecs, mcToggleRec, mcNewTemplate,
   mcLoadPreset, mcSwitchTab, renderMailComposer, mcInsertVar, mcRenderEditor, mcToHtml, mcPreview,
   mcSet, mcAdd, mcMove, mcDel, mcPickColor, mcColorInput, mcGrad, mcSaveTemplate, mcExtraAction,
-  mcScan, mcRenderRecs, mcSend,
-  loadPushStudioStatus, syncInlinePushPanel, pushSelectTpl, pushSetField, pushToggleEvent, pushToggleMaster,
-  pushResetTpl, mcCopyMailToPush, mcBroadcastAllPush, registerAdminPushDevice
+  mcScan, mcRenderRecs, mcSend
 } = mailMod;
 
 const reconcileMod = createReconcileModule({
@@ -7222,11 +7299,10 @@ const addFooterColumn = ftAddCol;
 
 Object.assign(window, {
   mcSelectBlock, mcSetField, mcRequestStop, mcToggleAllRecs, mcToggleRec,
-  loadPushStudioStatus, syncInlinePushPanel, pushSelectTpl, pushSetField, pushToggleEvent, pushToggleMaster,
-  pushResetTpl, mcCopyMailToPush, mcBroadcastAllPush, registerAdminPushDevice,
   cmsUpdateTabField, cmsDelTabById, artDelInTab,
   selectTopNoticeEffect, setTopNoticePreviewTheme, setTopNoticePreviewDevice,
   selectTopNoticeStyle, selectTopNoticePlacement, selectTopNoticeAccent, applyTopNoticePreset,
+  selectTopNoticeMarqueeSep, selectTopNoticeMarqueeSpeed, pickTopNoticeBadgeEmoji, onTopNoticeCustomColor,
   addFaqRow, saveFaqAdmin, addNewFaq, saveFaqs, delFaq, moveFaq, toggleFaqVisibility,
   switchFaqFooterPane, addFooterColumn, ftAddCol, ftToggleColVis, ftDelCol, ftAddLink, ftDelLink,
   ftAddBackup, ftDelBackup, ftMoveBackup, ftAddSupportBtn, ftDelSupportBtn, ftMoveSupportBtn,

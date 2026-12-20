@@ -186,8 +186,8 @@ export function createMailComposerModule(deps) {
     if ($("mcRecipPanel")) $("mcRecipPanel").classList.toggle("hidden", mcTab !== "free");
     if ($("mcHint")) {
       $("mcHint").innerHTML = mcTab === "sys"
-        ? "6 mẫu tự động của hệ thống (Mail + Webpushr Push đồng bộ 1-1). Bấm <b>Lưu mẫu</b> để áp dụng ngay."
-        : "Soạn Mail &amp; Push tự do, sau đó lọc người nhận bên dưới để gửi cả Mail + Push (hoặc riêng từng kênh).";
+        ? "5 mẫu tự động của hệ thống. Bấm <b>Lưu mẫu</b> để áp dụng ngay cho Worker khi gửi mail."
+        : "Soạn thông báo tự do hoặc sửa từ mẫu có sẵn, sau đó lọc danh sách bên dưới để gửi.";
     }
     if ($("mcExtraBtn")) $("mcExtraBtn").innerHTML = mcTab === "sys"
       ? '<i class="fas fa-rotate-left"></i><span>Mặc định</span>'
@@ -241,7 +241,6 @@ export function createMailComposerModule(deps) {
     mcSel = -1;
     mcRenderPresetOptions("free:new");
     mcRenderEditor();
-    syncInlinePushPanel();
   }
 
   function mcLoadPreset() {
@@ -260,8 +259,6 @@ export function createMailComposerModule(deps) {
     if (typeof window !== "undefined") window.mc = mc;
     mcSel = -1;
     mcRenderEditor();
-    if (kind === "sys") pushCurKey = MAIL_TO_PUSH_KEY[key] || (key === "success" ? "new" : (key === "data" ? "data_done" : key));
-    syncInlinePushPanel();
   }
 
   function mcSwitchTab(t, fromHistory = false) {
@@ -270,7 +267,6 @@ export function createMailComposerModule(deps) {
     mcRenderTabs();
     mcRenderPresetOptions();
     mcLoadPreset();
-    loadPushStudioStatus();
     if (!fromHistory) replaceCurrentAdminNav("t-mail");
   }
 
@@ -281,13 +277,10 @@ export function createMailComposerModule(deps) {
       mcRenderTabs();
       mcRenderPresetOptions();
       mcLoadPreset();
-      loadPushStudioStatus();
       return;
     }
     mcRenderTabs();
     mcRenderEditor();
-    syncInlinePushPanel();
-    loadPushStudioStatus();
   }
 
   function mcInsertVar(v) {
@@ -426,9 +419,9 @@ export function createMailComposerModule(deps) {
       cmsDb.mailSys[key] = mcToTpl();
       if (!cmsDb.mailSys[key].subject) cmsDb.mailSys[key].subject = SYS_TPL[key].subject;
       try {
-        await saveCmsDb({ mailSys: cmsDb.mailSys, pushConfig: ensurePushCfg() });
-        toast("Đã lưu Mail + Push đồng bộ cho \"" + MC_SYS_NAMES[key].replace(/^\d\.\s/, "") + "\"");
-        logEvent("ok", "Soạn mail", "Lưu mẫu hệ thống + Push: " + key);
+        await saveCmsDb({ mailSys: cmsDb.mailSys });
+        toast("Đã lưu mẫu mặc định cho \"" + MC_SYS_NAMES[key].replace(/^\d\.\s/, "") + "\"");
+        logEvent("ok", "Soạn mail", "Lưu mẫu hệ thống: " + key);
         mcRenderPresetOptions(mcCurKey);
       } catch (e) {
         toast("Lỗi lưu: " + e.message, "err");
@@ -589,36 +582,20 @@ export function createMailComposerModule(deps) {
   async function mcSend() {
     if (mcSending) return;
     if (mcTab !== "free") return;
-    const channel = $("mcSendChannel")?.value || "both";
-    const sendMailNow = channel === "mail" || channel === "both";
-    const sendPushNow = channel === "push" || channel === "both";
-    if (sendMailNow && !isMailMaster()) return toast("Web đang ở chế độ SLAVE Email, hãy chọn 'Chỉ gửi Push' hoặc bật Master", "err");
+    if (!isMailMaster()) return toast("Web đang ở chế độ SLAVE Email, không được gửi mail", "err");
     const list = mcRecs.filter(r => r.sel);
-    if (!list.length) return toast("Chưa chọn khách nào (bấm Quét & Lọc danh sách)", "err");
+    if (!list.length) return toast("Chưa chọn email nào (bấm Quét danh sách)", "err");
     const subj = (mc.subject || "").trim();
-    if (sendMailNow && !subj) return toast("Nhập tiêu đề (subject) mail", "err");
-    if (sendMailNow && !mc.blocks.length) return toast("Mail chưa có nội dung", "err");
-    const pTitleRaw = ($("pushTplTitle")?.value || "").trim() || subj;
-    const pMsgRaw = ($("pushTplMessage")?.value || "").trim();
-    const pUrlRaw = ($("pushTplUrl")?.value || "").trim() || "/portal/order/{orderId}";
-    if (sendPushNow && (!pTitleRaw || !pMsgRaw)) return toast("Nhập Tiêu đề & Nội dung thông báo đẩy (hoặc bấm 'Lấy từ nội dung Mail')", "err");
-    const chLabel = channel === "both" ? "Mail + Push" : (channel === "push" ? "Push cá nhân hóa" : "Email");
-    if (!confirm(`Gửi ${chLabel} cho ${list.length} khách đã chọn?`)) return;
+    if (!subj) return toast("Nhập tiêu đề (subject) mail", "err");
+    if (!mc.blocks.length) return toast("Mail chưa có nội dung", "err");
+    if (!confirm(`Bắn mail "${subj}" cho ${list.length} người?\nHệ thống gửi lần lượt từng người một, xong người này mới tới người kia.`)) return;
     mcSending = true;
     mcStop = false;
     if ($("mcProg")) $("mcProg").classList.remove("hidden");
-    let okMail = 0, okPush = 0;
+    let ok = 0;
     const tpl = mcToTpl();
     const PD = getPD();
     const batchLogs = [];
-    const subVars = (s, v) => String(s || "").replace(/\{(id|orderId|pkg|pkgName|exp|expDate|daysLeft|email)\}/g, (_, k) => {
-      if (k === "id" || k === "orderId") return v.orderId || "";
-      if (k === "pkg" || k === "pkgName") return v.pkgName || v.pkg || "";
-      if (k === "exp" || k === "expDate") return v.exp || "";
-      if (k === "daysLeft") return v.daysLeft !== undefined ? String(v.daysLeft) : "";
-      if (k === "email") return v.email || "";
-      return "";
-    });
 
     for (let i = 0; i < list.length; i++) {
       if (mcStop) {
@@ -628,31 +605,20 @@ export function createMailComposerModule(deps) {
       const r = list[i];
       r.st = "sending";
       mcRenderRecs();
-      if ($("mcProgTxt")) $("mcProgTxt").textContent = `Đang gửi (${chLabel}) ${i + 1}/${list.length}: ${r.email}`;
-      let anyOk = false;
-      const v = orderVars(r.o, { daysLeft: r.daysLeft >= 0 && r.daysLeft < 9999 ? r.daysLeft : "" });
-      if (sendMailNow) {
-        try {
-          await sendMailClient(r.email, subjVars(subj, v), mailRender(tpl, v, PD));
-          okMail++;
-          anyOk = true;
-        } catch (e) {}
+      if ($("mcProgTxt")) $("mcProgTxt").textContent = `Đang gửi ${i + 1}/${list.length}: ${r.email}`;
+      try {
+        const v = orderVars(r.o);
+        await sendMailClient(r.email, subjVars(subj, v), mailRender(tpl, v, PD));
+        r.st = "ok";
+        ok++;
+        batchLogs.push({ lvl: "ok", act: "Gửi mail", msg: `Thông báo "${subj}" → ${r.email}`, ref: r.id });
+      } catch (e) {
+        r.st = "err";
+        batchLogs.push({ lvl: "error", act: "Gửi mail", msg: `Lỗi "${subj}" → ${r.email}`, ref: r.id });
       }
-      if (sendPushNow && r.id) {
-        try {
-          const pRes = await aj("/api/admin/push/send", {
-            method: "POST",
-            soft: true,
-            body: { mode: "order", orderId: r.id, title: subVars(pTitleRaw, v), message: subVars(pMsgRaw, v), target_url: subVars(pUrlRaw, v) }
-          });
-          if (pRes && pRes.ok) { okPush++; anyOk = true; }
-        } catch (e) {}
-      }
-      r.st = anyOk ? "ok" : "err";
-      batchLogs.push({ lvl: anyOk ? "ok" : "error", act: `Gửi ${chLabel}`, msg: `${subj || pTitleRaw} → ${r.email}`, ref: r.id });
       if ($("mcBar")) $("mcBar").style.width = Math.round((i + 1) / list.length * 100) + "%";
       mcRenderRecs();
-      await sleep(sendMailNow ? 1200 : 250);
+      await sleep(1500);
     }
 
     if (batchLogs.length) {
@@ -660,261 +626,8 @@ export function createMailComposerModule(deps) {
     }
 
     mcSending = false;
-    const summary = `Hoàn tất: ${sendMailNow ? `${okMail}/${list.length} Mail` : ""}${sendMailNow && sendPushNow ? " · " : ""}${sendPushNow ? `${okPush}/${list.length} Push` : ""}`;
-    if ($("mcProgTxt")) $("mcProgTxt").textContent = summary;
-    toast(summary);
-  }
-
-  // ==================== UNIFIED WEBPUSHR PUSH (SYNCED 1-1 WITH MAIL) ====================
-  const MAIL_TO_PUSH_KEY = {
-    success: "new",
-    failed: "failed",
-    exp: "exp",
-    support: "support",
-    data: "data_done"
-  };
-  const PUSH_DEFAULT_EVENTS = {
-    new: true, renew: true, upgrade: true, exp: true, data_done: true, failed: false, support: true,
-    admin_new: true, admin_renew: true, admin_upgrade: true, admin_data: true, admin_paid: true
-  };
-  const ADMIN_PUSH_LABELS = {
-    admin_new: "Ad: Đơn mới",
-    admin_renew: "Ad: Gia hạn",
-    admin_upgrade: "Ad: Nâng gói",
-    admin_data: "Ad: Tra cứu data",
-    admin_paid: "Ad: Đã TT"
-  };
-  const PUSH_DEFAULT_TPLS = {
-    new: { title: "VPNTrinhHg · Đơn {id} đã kích hoạt", message: "Gói {pkg} đã sẵn sàng sử dụng (HSD: {expDate}). Bấm để mở Portal lấy link.", target_url: "/portal/order/{id}" },
-    renew: { title: "VPNTrinhHg · Gia hạn {id} thành công", message: "Đơn {id} ({pkg}) đã được gia hạn đến {expDate}. Bấm để xem chi tiết.", target_url: "/portal/order/{id}" },
-    upgrade: { title: "VPNTrinhHg · Nâng gói {id} thành công", message: "Đơn {id} đã nâng cấp lên {pkg} (HSD: {expDate}). Bấm để xem link mới.", target_url: "/portal/order/{id}" },
-    exp: { title: "VPNTrinhHg · Sắp hết hạn ({daysLeft} ngày)", message: "Đơn {id} ({pkg}) sẽ hết hạn ngày {expDate}. Bấm để gia hạn giữ nguyên link.", target_url: "/portal/order/{id}" },
-    data_done: { title: "VPNTrinhHg · Kết quả dung lượng đơn {id}", message: "Đơn {id} ({pkg}) đã dùng khoảng {gb} GB. Bấm để xem chi tiết trong Portal.", target_url: "/portal/order/{id}" },
-    failed: { title: "VPNTrinhHg · Đơn {id} chưa thể kích hoạt", message: "Đơn {id} chưa hoàn tất xác nhận thanh toán. Bấm để kiểm tra hoặc liên hệ hỗ trợ.", target_url: "/portal/order/{id}" },
-    support: { title: "VPNTrinhHg · Hỗ trợ cài đặt đơn {id}", message: "Chúng tôi đã sẵn sàng hỗ trợ cài đặt VPN cho đơn {id} ({pkg}). Bấm để xem chi tiết.", target_url: "/portal/order/{id}" },
-    admin_new: { title: "[ĐƠN MỚI] {id} · {pkg}", message: "Khách {email} vừa đặt {pkg} ({total}) qua {method}.", target_url: "/admin" },
-    admin_renew: { title: "[GIA HẠN] {id} · {pkg}", message: "Khách {email} vừa tạo yêu cầu gia hạn {pkg} ({total}).", target_url: "/admin" },
-    admin_upgrade: { title: "[NÂNG GÓI] {id} → {pkg}", message: "Khách {email} vừa yêu cầu nâng gói ({total}).", target_url: "/admin" },
-    admin_data: { title: "[TRA CỨU DATA] Đơn {id}", message: "Khách {email} yêu cầu kiểm tra dung lượng gói {pkg}.", target_url: "/admin" },
-    admin_paid: { title: "[ĐÃ THANH TOÁN] {id}", message: "Đơn {id} ({pkg}) của {email} đã tự động khớp & cấp link.", target_url: "/admin" }
-  };
-  const PUSH_SAMPLE_VARS = { id: "DH99998888", orderId: "DH99998888", pkg: "Gói 1 tháng VIP", pkgName: "Gói 1 tháng VIP", expDate: "30/12/2026", exp: "30/12/2026", daysLeft: "2", gb: "120", email: "khach@example.com", total: "60.000đ", method: "Bank", reason: "Chưa nhận được tiền" };
-  let pushCurKey = "new";
-  let freePushDraft = { title: "", message: "", target_url: "/portal/order/{orderId}" };
-
-  function ensurePushCfg() {
-    const cmsDb = getCmsDb();
-    if (!cmsDb.pushConfig || typeof cmsDb.pushConfig !== "object") cmsDb.pushConfig = { enabled: true, events: { ...PUSH_DEFAULT_EVENTS }, templates: {} };
-    if (!cmsDb.pushConfig.events || typeof cmsDb.pushConfig.events !== "object") cmsDb.pushConfig.events = { ...PUSH_DEFAULT_EVENTS };
-    if (!cmsDb.pushConfig.templates || typeof cmsDb.pushConfig.templates !== "object") cmsDb.pushConfig.templates = {};
-    return cmsDb.pushConfig;
-  }
-  function getPushTpl(key) {
-    const def = PUSH_DEFAULT_TPLS[key] || { title: "VPNTrinhHg", message: "", target_url: "/" };
-    const cur = ensurePushCfg().templates[key] || {};
-    return {
-      title: cur.title !== undefined && cur.title !== "" ? cur.title : def.title,
-      message: cur.message !== undefined && cur.message !== "" ? cur.message : def.message,
-      target_url: cur.target_url !== undefined && cur.target_url !== "" ? cur.target_url : def.target_url
-    };
-  }
-  function isPushEvOn(key) {
-    const ev = ensurePushCfg().events;
-    return Object.prototype.hasOwnProperty.call(ev, key) ? !!ev[key] : !!PUSH_DEFAULT_EVENTS[key];
-  }
-  function formatPushSample(str) {
-    return String(str || "").replace(/\{(id|orderId|pkg|pkgName|expDate|exp|daysLeft|gb|email|total|method|reason)\}/g, (_, k) => PUSH_SAMPLE_VARS[k] || "");
-  }
-  function updatePushAdminDeviceBadge() {
-    const el = $("pushAdminDeviceStatus");
-    if (!el) return;
-    const granted = typeof Notification !== "undefined" && Notification.permission === "granted";
-    el.className = granted
-      ? "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
-      : "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200";
-    el.innerHTML = granted ? '<i class="fas fa-circle-check text-[9px]"></i><span>Admin: Bật</span>' : '<i class="fas fa-bell-slash text-[9px]"></i><span>Admin: Tắt</span>';
-  }
-  async function loadPushStudioStatus() {
-    updatePushAdminDeviceBadge();
-    const badge = $("pushApiStatusBadge");
-    if (!badge) return;
-    try {
-      const res = await aj("/api/admin/push/status", { soft: true });
-      badge.className = res && res.configured
-        ? "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
-        : "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200";
-      badge.innerHTML = res && res.configured
-        ? '<i class="fas fa-plug-circle-check text-[9px]"></i><span>Webpushr: Sẵn sàng</span>'
-        : '<i class="fas fa-triangle-exclamation text-[9px]"></i><span>Thiếu Key/Token</span>';
-    } catch (e) {
-      badge.innerHTML = '<i class="fas fa-circle-exclamation text-[9px]"></i><span>Webpushr: Lỗi</span>';
-    }
-  }
-  function renderPushPreview() {
-    const box = $("pushPreviewCard");
-    if (!box) return;
-    const src = mcTab === "free" ? freePushDraft : getPushTpl(pushCurKey);
-    const title = formatPushSample(src.title) || "VPNTrinhHg";
-    const msg = formatPushSample(src.message) || "Nội dung thông báo đẩy...";
-    const url = formatPushSample(src.target_url) || "/";
-    box.innerHTML = `<div class="bg-white border border-orange-200/80 rounded-xl shadow-xs p-2.5 flex items-start gap-2"><div class="w-7 h-7 rounded-lg bg-orange-500 text-white flex items-center justify-center shrink-0"><i class="fas fa-bell text-xs"></i></div><div class="min-w-0 flex-1"><div class="flex items-center justify-between gap-2"><span class="text-[11px] font-extrabold text-slate-900 truncate">${esc(title)}</span><span class="text-[9px] text-slate-400 shrink-0">vừa xong</span></div><p class="text-[10.5px] text-slate-600 leading-snug mt-0.5 break-words">${esc(msg)}</p><div class="mt-0.5 text-[9px] font-mono text-indigo-600 truncate">${esc(url)}</div></div></div>`;
-  }
-  function syncInlinePushPanel() {
-    const cfg = ensurePushCfg();
-    if ($("pushMasterEnabled")) $("pushMasterEnabled").checked = cfg.enabled !== false;
-    const isFree = mcTab === "free";
-    if ($("mcPushSysControls")) $("mcPushSysControls").classList.toggle("hidden", isFree);
-    if ($("mcPushFreeTools")) $("mcPushFreeTools").classList.toggle("hidden", !isFree);
-    if ($("mcPushAdminStrip")) $("mcPushAdminStrip").classList.toggle("hidden", isFree);
-    if ($("mcPushBoxTitle")) $("mcPushBoxTitle").textContent = isFree ? "Thông báo đẩy phát sóng (từ mẫu tự do)" : `Thông báo đẩy đi kèm (${pushCurKey})`;
-    const mailKey = mcCurKey.includes(":") ? mcCurKey.split(":")[1] : "";
-    const subWrap = $("mcPushSubPills");
-    if (subWrap) {
-      if (!isFree && mailKey === "success") {
-        subWrap.classList.remove("hidden");
-        subWrap.innerHTML = [["new", "Kích hoạt mới"], ["renew", "Gia hạn"], ["upgrade", "Nâng gói"]].map(([k, lbl]) =>
-          `<button type="button" onclick="pushSelectTpl('${k}')" class="px-2 py-1 rounded-lg text-[10px] font-bold border transition ${pushCurKey === k ? "bg-orange-500 text-white border-orange-500" : "bg-white text-slate-600 border-slate-200 hover:border-orange-300"}">${lbl}</button>`
-        ).join("");
-      } else {
-        subWrap.classList.add("hidden");
-      }
-    }
-    const pill = $("mcPushStatePill");
-    if (pill) {
-      const on = isFree ? !!(freePushDraft.title && freePushDraft.message) : (cfg.enabled !== false && isPushEvOn(pushCurKey));
-      pill.className = `px-2 py-0.5 rounded-full text-[10px] font-bold ${on ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"}`;
-      pill.textContent = isFree ? (on ? "Sẵn sàng" : "Chưa soạn") : (on ? "Bật" : "Tắt");
-    }
-    if (!isFree && $("pushEventEnabled")) $("pushEventEnabled").checked = isPushEvOn(pushCurKey);
-    const tpl = isFree ? freePushDraft : getPushTpl(pushCurKey);
-    if ($("pushTplTitle")) $("pushTplTitle").value = tpl.title || "";
-    if ($("pushTplMessage")) $("pushTplMessage").value = tpl.message || "";
-    if ($("pushTplUrl")) $("pushTplUrl").value = tpl.target_url || "";
-    const sum = $("pushEventsSummary");
-    if (sum && !isFree) {
-      sum.innerHTML = Object.keys(ADMIN_PUSH_LABELS).map(k => {
-        const on = cfg.enabled !== false && isPushEvOn(k);
-        return `<button type="button" onclick="pushSelectTpl('${k}')" class="px-2 py-0.5 rounded-lg text-[10px] font-bold border transition ${pushCurKey === k ? "ring-2 ring-orange-300 " : ""}${on ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-white text-slate-500 border-slate-200"}">${on ? "● " : "○ "}${esc(ADMIN_PUSH_LABELS[k])}</button>`;
-      }).join("");
-    }
-    renderPushPreview();
-  }
-  function pushSelectTpl(key) {
-    if (!PUSH_DEFAULT_TPLS[key]) return;
-    pushCurKey = key;
-    syncInlinePushPanel();
-  }
-  function pushSetField(field, val) {
-    if (mcTab === "free") freePushDraft[field] = val;
-    else ensurePushCfg().templates[pushCurKey] = { ...getPushTpl(pushCurKey), [field]: val };
-    renderPushPreview();
-    if (mcTab === "free" && $("mcPushStatePill")) {
-      const ok = !!(freePushDraft.title && freePushDraft.message);
-      $("mcPushStatePill").className = `px-2 py-0.5 rounded-full text-[10px] font-bold ${ok ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"}`;
-      $("mcPushStatePill").textContent = ok ? "Sẵn sàng" : "Chưa soạn";
-    }
-  }
-  function pushToggleMaster(on) {
-    const cfg = ensurePushCfg();
-    cfg.enabled = !!on;
-    saveCmsDb({ pushConfig: cfg }).catch(() => {});
-    syncInlinePushPanel();
-  }
-  function pushToggleEvent(on) {
-    ensurePushCfg().events[pushCurKey] = !!on;
-    syncInlinePushPanel();
-  }
-  function pushResetTpl() {
-    const cfg = ensurePushCfg();
-    delete cfg.templates[pushCurKey];
-    cfg.events[pushCurKey] = !!PUSH_DEFAULT_EVENTS[pushCurKey];
-    syncInlinePushPanel();
-    toast("Đã khôi phục Push mặc định (bấm Lưu mẫu để áp dụng).");
-  }
-  function mcCopyMailToPush() {
-    const firstTxt = (mc.blocks || []).find(b => b && b.t === "text" && b.x && !/^xin chào/i.test(String(b.x).trim()));
-    freePushDraft.title = (mc.subject || mc.title || "VPNTrinhHg · Thông báo").replace(/\n/g, " ").trim();
-    freePushDraft.message = firstTxt ? String(firstTxt.x).replace(/\*\*/g, "").slice(0, 180) : "Bấm để xem chi tiết thông báo mới trong Portal.";
-    freePushDraft.target_url = "/portal/order/{orderId}";
-    syncInlinePushPanel();
-    toast("Đã chép nội dung từ mẫu Mail sang Push!");
-  }
-  async function mcBroadcastAllPush() {
-    const title = ($("pushTplTitle")?.value || "").trim();
-    const message = ($("pushTplMessage")?.value || "").trim();
-    const target_url = ($("pushTplUrl")?.value || "").trim() || "/";
-    if (!title || !message) return toast("Nhập Tiêu đề & Nội dung Push (hoặc bấm 'Lấy từ nội dung Mail')", "err");
-    if (typeof confirm === "function" && !confirm(`Gửi Push "${title}" tới TOÀN BỘ thiết bị đã đăng ký Webpushr?`)) return;
-    try {
-      const res = await aj("/api/admin/push/send", { method: "POST", soft: true, body: { mode: "all", title, message, target_url } });
-      if (res && res.ok) toast("Đã phát sóng Push tới toàn bộ thiết bị!");
-      else if (res && res.skipped) toast("Thiếu WEBPUSHR_KEY / WEBPUSHR_AUTH_TOKEN.", "warn");
-      else toast("Gửi Push thất bại — kiểm tra Webpushr Key/Token.", "err");
-    } catch (e) { toast("Lỗi gọi Push API: " + e.message, "err"); }
-  }
-
-  async function registerAdminPushDevice() {
-    if (typeof window === "undefined" || !("Notification" in window)) {
-      return toast("Trình duyệt không hỗ trợ Web Push.", "warn");
-    }
-    if (Notification.permission === "denied") {
-      return toast("Quyền thông báo đang bị chặn trên trình duyệt. Hãy bật lại cạnh thanh địa chỉ.", "warn");
-    }
-    try {
-      localStorage.removeItem("_webpushrPromptAction");
-      localStorage.removeItem("_webpushrCustomAttribute");
-    } catch (e) {}
-    try {
-      if ("serviceWorker" in navigator && !(window.WebPushr && window.WebPushr.swRegistration)) {
-        const reg = await navigator.serviceWorker.register("/webpushr-sw.js", { scope: "/" });
-        if (window.WebPushr && reg) window.WebPushr.swRegistration = reg;
-      }
-    } catch (e) {}
-
-    const tagAdmin = () => {
-      try {
-        if (typeof window.webpushr === "function") {
-          window.webpushr("attributes", { role: "admin" });
-        }
-      } catch (e) {}
-      updatePushAdminDeviceBadge();
-    };
-
-    if (Notification.permission === "granted") {
-      try {
-        if (window.WebPushr && !window.WebPushr.endpoint && typeof window._webpushrSubscribeNow === "function") {
-          await window._webpushrSubscribeNow();
-        }
-      } catch (e) {}
-      tagAdmin();
-      return toast("Đã gắn thẻ máy Admin (role=admin) thành công!");
-    }
-
-    if (typeof window._webpushrRequestPermission === "function") {
-      window._webpushrRequestPermission();
-      setTimeout(() => {
-        if (Notification.permission === "granted") {
-          tagAdmin();
-          toast("Đã bật Push Admin trên thiết bị này!");
-        }
-      }, 1500);
-      return;
-    }
-
-    try {
-      const perm = await Notification.requestPermission();
-      if (perm === "granted") {
-        if (typeof window._webpushrSubscribeNow === "function") {
-          try { await window._webpushrSubscribeNow(); } catch (e) {}
-        }
-        tagAdmin();
-        toast("Đã bật Push Admin trên thiết bị này!");
-      } else {
-        toast("Chưa cấp quyền thông báo.", "warn");
-      }
-    } catch (e) {
-      toast("Không thể bật thông báo — kiểm tra AdBlock.", "warn");
-    }
+    if ($("mcProgTxt")) $("mcProgTxt").textContent = `Hoàn tất: đã gửi ${ok}/${list.length} email.`;
+    toast(`Đã gửi ${ok}/${list.length} email`);
   }
 
   return {
@@ -957,16 +670,6 @@ export function createMailComposerModule(deps) {
     mcScan,
     mcRenderRecs,
     mcSend,
-    loadPushStudioStatus,
-    syncInlinePushPanel,
-    pushSelectTpl,
-    pushSetField,
-    pushToggleEvent,
-    pushToggleMaster,
-    pushResetTpl,
-    mcCopyMailToPush,
-    mcBroadcastAllPush,
-    registerAdminPushDevice,
     getMc: () => mc,
     getMcTab: () => mcTab
   };
