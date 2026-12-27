@@ -108,7 +108,7 @@ describe('Cloudflare Pages Proxy & Fallback Routing (_worker.js)', () => {
     expect(mockAssetFetch).toHaveBeenCalledTimes(portalPaths.length);
   });
 
-  it('xử lý endpoint /api/vietqr-image: từ chối tham số không hợp lệ và fetch VietQR an toàn', async () => {
+  it('xử lý endpoint /api/vietqr-image: ưu tiên khung VietQR compact BIDV VA 963988TOCLYR & fallback TinoPay an toàn', async () => {
     const env = { ASSETS: { fetch: vi.fn() } };
     
     // Test từ chối khi thiếu amount hoặc memo
@@ -116,7 +116,7 @@ describe('Cloudflare Pages Proxy & Fallback Routing (_worker.js)', () => {
     const resBad = await worker.fetch(badReq, env);
     expect(resBad.status).toBe(400);
 
-    // Test gọi thành công với tham số hợp lệ
+    // 1. Gọi VietQR compact thành công với VA BIDV 963988TOCLYR
     const mockImgFetch = vi.fn().mockResolvedValue(new Response('IMAGE_BYTES', {
       status: 200,
       headers: { 'content-type': 'image/png' }
@@ -128,11 +128,21 @@ describe('Cloudflare Pages Proxy & Fallback Routing (_worker.js)', () => {
     expect(resGood.status).toBe(200);
     expect(resGood.headers.get('Content-Type')).toBe('image/png');
     expect(resGood.headers.get('Access-Control-Allow-Origin')).toBe('*');
+    expect(mockImgFetch.mock.calls[0][0]).toContain('https://img.vietqr.io/image/bidv-963988TOCLYR-compact.png');
 
-    const neutralReq = new Request('https://trinhhg.pages.dev/api/vietqr-image?amount=70000&addInfo=chuyen%20tien%20nhe');
-    const resNeutral = await worker.fetch(neutralReq, env);
-    expect(resNeutral.status).toBe(200);
-    expect(resNeutral.headers.get('Content-Type')).toBe('image/png');
+    // 2. Fallback sang api.tino.vn/vietqr/img (template=compact) khi img.vietqr.io lỗi 502
+    const mockFallbackFetch = vi.fn()
+      .mockResolvedValueOnce(new Response('ERR', { status: 502 }))
+      .mockResolvedValueOnce(new Response('FALLBACK_IMG', { status: 200, headers: { 'content-type': 'image/png' } }));
+    globalThis.fetch = mockFallbackFetch;
+
+    const fbReq = new Request('https://trinhhg.pages.dev/api/vietqr-image?amount=70000&addInfo=DH0987654321');
+    const resFb = await worker.fetch(fbReq, env);
+    expect(resFb.status).toBe(200);
+    expect(mockFallbackFetch.mock.calls[1][0]).toContain('https://api.tino.vn/vietqr/img');
+    expect(mockFallbackFetch.mock.calls[1][0]).toContain('bank=BIDV');
+    expect(mockFallbackFetch.mock.calls[1][0]).toContain('acc=963988TOCLYR');
+    expect(mockFallbackFetch.mock.calls[1][0]).toContain('template=compact');
   });
 
   it('phục vụ ảnh QR tĩnh /assets/qr/alipay.jpg và /assets/qr/weixin.jpg với MIME ảnh và CORS hợp lệ', async () => {

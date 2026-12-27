@@ -81,12 +81,12 @@ describe('Round 3 TDD — Task 1: Landing Mobile 3 Cards, Checkout Left/Right QR
     expect(calcMatch[0]).not.toContain('HSD dự kiến');
     expect(calcMatch[0]).not.toContain('Est. expiry');
 
-    // Badge phương án link w-fit mx-auto + full width w-full + snapshot mockup không lệch/cụt & hỗ trợ localhost VietQR
+    // Badge phương án link w-fit mx-auto + full width w-full + snapshot mockup không lệch/cụt & QR TinoPay BIDV VA không CORS lỗi
     const payMatch = custJs.match(/function renderPaymentBox\(\)[\s\S]*?\nasync function downloadPaymentCard/);
     expect(payMatch).toBeTruthy();
     expect(payMatch[0]).toContain('w-fit mx-auto');
     expect(payMatch[0]).not.toContain('mx-auto w-fit max-w-full');
-    expect(payMatch[0]).toContain('vpntrinhhg3.pages.dev/api/vietqr-image');
+    expect(payMatch[0]).toContain('api.tino.vn/vietqr/img');
     expect(payMatch[0]).toContain('crossorigin="anonymous"');
     expect(payMatch[0]).toContain('bg-indigo-50');
 

@@ -1,5 +1,5 @@
 /**
- * D1 Bank Reconciliation & MacroDroid Exceptions Module.
+ * D1 Bank Reconciliation (TinoPay BIDV Open API) Module.
  */
 export function createReconcileModule(deps) {
   const {
@@ -20,7 +20,6 @@ export function createReconcileModule(deps) {
     fmtPkgOptionFormat,
     webLabel,
     fixMojibake,
-    extractOrderPaymentNote,
     saveAdminSubTab,
     replaceCurrentAdminNav,
     go,
@@ -205,9 +204,9 @@ export function createReconcileModule(deps) {
     else if (kind === "renew") oIdBadge = "bg-sky-100 text-sky-800 border-sky-200";
     else oIdBadge = "bg-emerald-100 text-emerald-800 border-emerald-200";
     const canApprove = !/^(success|paid|rejected)$/.test(s);
-    const payNote = extractOrderPaymentNote(oi) || mo.payment_note || "";
-    const rawSms = tx.notification || tx.content || "";
-    return { oId, email, tc, web, amt, sl, rx, payNote, rawSms, s, badgeCls, badgeLabel, oIdBadge, canApprove };
+    const gateway = String(tx.payment_method || "BIDV").trim();
+    const rawDetail = tx.notification || tx.content || "";
+    return { oId, email, tc, web, amt, sl, rx, gateway, rawDetail, s, badgeCls, badgeLabel, oIdBadge, canApprove };
   }
 
   function renderTransactions() {
@@ -232,20 +231,20 @@ export function createReconcileModule(deps) {
       return;
     }
 
-    th.innerHTML = '<tr><th>STT</th><th>Mã Đơn</th><th>Giờ Tạo</th><th>Email Khách</th><th>Tiền &amp; SL</th><th>Web</th><th>Nội Dung CK / SMS</th><th>Trạng Thái</th><th class="col-ok">Khớp</th><th class="col-x">Xóa</th></tr>';
+    th.innerHTML = '<tr><th>STT</th><th>Mã Đơn</th><th>Giờ Tạo</th><th>Email Khách</th><th>Tiền &amp; SL</th><th>Web / Nguồn</th><th>Nội Dung CK / Webhook</th><th>Trạng Thái</th><th class="col-ok">Khớp</th><th class="col-x">Xóa</th></tr>';
     tb.innerHTML = txData.map((tx, i) => {
       const m = txRowViewModel(tx);
       const ckTag = m.rx
-        ? `<span class="font-bold text-[11px] cp text-slate-700" onclick="cp('${m.rx}')">${m.rx}</span>`
-        : (m.payNote ? `<span class="font-mono font-bold text-[11px] cp text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200" onclick="cp(${q(m.payNote)})">${esc(m.payNote)}</span>` : '<span class="text-slate-500 font-bold text-xs">Trống</span>');
+        ? `<span class="font-mono font-bold text-[11px] cp text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200" onclick="cp('${m.rx}')">${m.rx}</span>`
+        : '<span class="text-slate-500 font-bold text-xs">Trống</span>';
       return `<tr>
         <td class="text-xs font-bold text-slate-500">${i + 1}</td>
         <td><span class="font-mono font-black text-[11px] px-1.5 py-0.5 rounded-md border cp inline-block ${m.oIdBadge}" onclick="cp(${q(m.oId)})">${esc(m.oId)}</span></td>
         <td class="text-[11px] text-slate-600 whitespace-nowrap">${m.tc}</td>
         <td class="text-xs font-bold text-slate-700 cp max-w-[160px] break-words" onclick="cp(${q(m.email)})">${esc(m.email)}</td>
         <td><span class="font-black text-rose-600 whitespace-nowrap">${m.amt.toLocaleString("en-US")}đ</span> <span class="text-xs text-slate-600 font-bold">x${m.sl}</span></td>
-        <td class="text-xs font-bold text-slate-600 whitespace-nowrap">${esc(m.web)}</td>
-        <td class="max-w-[230px]">${ckTag}${m.rawSms ? `<div class="font-mono text-[10px] text-slate-400 truncate mt-0.5 cp" title="${esc(m.rawSms)}" onclick="cp(${q(m.rawSms)})">${esc(m.rawSms)}</div>` : ""}</td>
+        <td class="text-xs font-bold text-slate-600 whitespace-nowrap">${esc(m.web)}<div class="mt-0.5"><span class="inline-block bg-indigo-50 text-indigo-700 border border-indigo-200 px-1.5 py-0.2 rounded text-[9.5px] font-black">${esc(m.gateway)}</span></div></td>
+        <td class="max-w-[230px]">${ckTag}${m.rawDetail ? `<div class="font-mono text-[10px] text-slate-400 truncate mt-0.5 cp" title="${esc(m.rawDetail)}" onclick="cp(${q(m.rawDetail)})">${esc(m.rawDetail)}</div>` : ""}</td>
         <td><span class="${m.badgeCls} border px-1.5 py-0.5 rounded text-[10px] font-bold uppercase whitespace-nowrap" title="${esc(tx.review_note || "")}">${esc(m.badgeLabel)}</span></td>
         <td class="col-ok">${!m.canApprove ? '<span class="text-slate-400">—</span>' : `<button type="button" onclick="approveTransaction(${tx.id})" title="Ép khớp giao dịch" aria-label="Ép khớp giao dịch #${tx.id}" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold w-8 h-7 rounded-lg shadow text-xs flex items-center justify-center mx-auto transition active:scale-95"><i class="fas fa-bolt" aria-hidden="true"></i></button>`}</td>
         <td class="col-x">${delBtn(tx.id)}</td>
@@ -255,12 +254,13 @@ export function createReconcileModule(deps) {
     if (mob) {
       mob.innerHTML = txData.map((tx, i) => {
         const m = txRowViewModel(tx);
-        const ckDisplay = m.payNote || m.rx || "Trống";
+        const ckDisplay = m.rx || "Trống";
         return `<div class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm space-y-2">
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <div class="flex items-center gap-1.5 min-w-0">
               <span class="text-[11px] font-bold text-slate-400">#${i + 1}</span>
               <span class="font-mono font-black text-xs px-2 py-0.5 rounded-md border cp ${m.oIdBadge}" onclick="cp(${q(m.oId)})">${esc(m.oId)}</span>
+              <span class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-1.5 py-0.5 rounded text-[10px] font-black">${esc(m.gateway)}</span>
               <span class="${m.badgeCls} border px-2 py-0.5 rounded text-[10px] font-bold uppercase">${esc(m.badgeLabel)}</span>
             </div>
             <span class="font-black text-sm text-rose-700 whitespace-nowrap">${m.amt.toLocaleString("en-US")}đ <span class="text-xs text-slate-500 font-bold">×${m.sl}</span></span>
@@ -268,9 +268,9 @@ export function createReconcileModule(deps) {
           <div class="text-xs font-bold text-slate-800 break-all cp" onclick="cp(${q(m.email)})">${esc(m.email)}</div>
           <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-slate-600">
             <span><i class="fas fa-clock mr-1 text-slate-400" aria-hidden="true"></i>${m.tc} · <b>${esc(m.web)}</b></span>
-            <span>ND CK: <b class="font-mono">${esc(ckDisplay)}</b></span>
+            <span>Mã CK: <b class="font-mono">${esc(ckDisplay)}</b></span>
           </div>
-          ${m.rawSms ? `<details class="text-[10.5px] bg-slate-50 border border-slate-200/80 rounded-xl px-2.5 py-1.5"><summary class="cursor-pointer select-none font-bold text-slate-500 flex items-center justify-between list-none"><span><i class="fas fa-comment-sms mr-1 text-slate-400"></i>Nội dung SMS gốc</span><span class="text-[10px] text-indigo-600">Xem</span></summary><div class="mt-1 pt-1 border-t border-slate-200/70 font-mono text-slate-700 break-all cp" onclick="cp(${q(m.rawSms)})">${esc(m.rawSms)}</div></details>` : ""}
+          ${m.rawDetail ? `<details class="text-[10.5px] bg-slate-50 border border-slate-200/80 rounded-xl px-2.5 py-1.5"><summary class="cursor-pointer select-none font-bold text-slate-500 flex items-center justify-between list-none"><span><i class="fas fa-plug mr-1 text-slate-400"></i>Chi tiết biến động gốc</span><span class="text-[10px] text-indigo-600">Xem</span></summary><div class="mt-1 pt-1 border-t border-slate-200/70 font-mono text-slate-700 break-all cp" onclick="cp(${q(m.rawDetail)})">${esc(m.rawDetail)}</div></details>` : ""}
           ${tx.review_note ? (() => {
             const isOkNote = /^(success|paid)$/i.test(String(m.s || ""));
             const noteCls = isOkNote ? "text-emerald-700 bg-emerald-50 border-emerald-200" : "text-rose-700 bg-rose-50 border-rose-200";
@@ -369,7 +369,7 @@ export function createReconcileModule(deps) {
               <div class="flex items-center justify-between flex-wrap gap-2 border-b border-slate-100 pb-2">
                 <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
                   <span class="font-black text-xs text-slate-500">#${tx.id}</span>
-                  <span class="font-bold text-xs text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-lg">${esc(tx.payment_method || "Ngân hàng")}</span>
+                  <span class="font-bold text-xs text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-lg">${esc(tx.payment_method || "BIDV")}</span>
                   ${statusBadge}
                 </div>
                 <div class="text-[11px] text-slate-400 font-medium"><i class="fas fa-clock mr-1"></i>${time}</div>
@@ -381,7 +381,7 @@ export function createReconcileModule(deps) {
                   ${tx.review_note ? `<div class="text-[10px] text-rose-500 font-bold mt-1 break-words">${esc(fixMojibake(tx.review_note))}</div>` : ""}
                 </div>
                 <div class="md:col-span-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100 min-w-0">
-                  <div class="text-[10px] font-bold text-slate-400 uppercase">Nội dung SMS / Biến động số dư</div>
+                  <div class="text-[10px] font-bold text-slate-400 uppercase">Nội dung CK / Webhook TinoPay</div>
                   <div class="font-mono text-slate-800 text-[11px] mt-0.5 break-all font-medium">${esc(tx.content || tx.notification || "Không có nội dung")}</div>
                 </div>
               </div>
@@ -392,10 +392,9 @@ export function createReconcileModule(deps) {
                     <option value="">-- Chọn đơn chờ (${pendingOrders.length} đơn) --</option>
                     ${pendingOrders.map(o => {
                       const po = pkgOf(o);
-                      const pNote = extractOrderPaymentNote(o);
                       const fallbackPkg = `${o.pkgName || o.pkg || "Gói VPN"} – ${fmtVnd(o.totalVnd || 0)}VND${Number(o.totalCny) > 0 ? `/¥${trimNum(o.totalCny)}` : ""}${o.pkgData ? ` (${o.pkgData})` : ""}`;
                       const pkgText = po ? fmtPkgOptionFormat(po) : fallbackPkg;
-                      return `<option value="${esc(o.id)}" ${tx.order_id && normId(tx.order_id) === normId(o.id) ? "selected" : ""}>${esc(o.id)} ${esc(o.email || "")} | ${esc(pkgText)}${pNote ? ` [CK: ${esc(pNote)}]` : ""}</option>`;
+                      return `<option value="${esc(o.id)}" ${tx.order_id && normId(tx.order_id) === normId(o.id) ? "selected" : ""}>${esc(o.id)} ${esc(o.email || "")} | ${esc(pkgText)}</option>`;
                     }).join("")}
                   </select>
                 </div>

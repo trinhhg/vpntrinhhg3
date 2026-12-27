@@ -485,7 +485,7 @@ describe('Admin Upgrade 2026: Link Sub Smart Sync, Kho Thật Export, Prism UI &
     // 3. Tách module src/admin/*.js sạch và không còn định nghĩa inline PRISM_THEME_KEY / renderFlashSaleAdmin trong src/admin.js
     expect(fs.existsSync(path.resolve(process.cwd(), 'src/admin/prism-theme.js'))).toBe(true);
     expect(fs.existsSync(path.resolve(process.cwd(), 'src/admin/sales.js'))).toBe(true);
-    expect(fs.existsSync(path.resolve(process.cwd(), 'src/admin/payment-notes.js'))).toBe(true);
+    expect(fs.existsSync(path.resolve(process.cwd(), 'src/admin/payment-notes.js'))).toBe(false);
     expect(adminJsSrc).not.toContain('const PRISM_THEME_KEY =');
     expect(adminJsSrc).not.toContain('function renderFlashSaleAdmin(');
 
@@ -495,8 +495,6 @@ describe('Admin Upgrade 2026: Link Sub Smart Sync, Kho Thật Export, Prism UI &
     expect(typeof mod.renderFlashSaleAdmin).toBe('function');
     expect(typeof mod.renderCouponAdmin).toBe('function');
     expect(typeof mod.renderGiftRulesAdmin).toBe('function');
-    expect(typeof mod.extractOrderPaymentNote).toBe('function');
-    expect(mod.NEUTRAL_PAYMENT_NOTES).toHaveLength(20);
 
     // Chuyển sang Studio Footer & FAQ phẳng hoạt động mượt (mặc định Footer, bấm sang FAQ mở FAQ)
     mod.switchSettingsTab('faqfooter');
@@ -607,12 +605,12 @@ describe('Admin Upgrade 2026: Link Sub Smart Sync, Kho Thật Export, Prism UI &
     window.onMethodChange();
     expect(document.getElementById('mOAmount').value).toBe('70000');
 
-    // 4. Checkout QR: preload, cache & khung cố định chống mất form
+    // 4. Checkout QR: preload, cache & khung cố định chống mất form (TinoPay BIDV dùng mã đơn DH... trực tiếp)
     expect(customerJsSrc).toContain('bankQrCache');
     expect(customerJsSrc).toContain('preloadStaticPaymentQrs');
     expect(customerJsSrc).toContain('w-[184px] h-[184px]');
     expect(customerJsSrc).toContain('w-[192px] h-[272px]');
-    expect(customerJsSrc).toContain('nextNote !== prevNote');
+    expect(customerJsSrc).toContain('const transferMemo = dispId;');
     expect(pagesWorkerSrc).toContain('"Cache-Control": "public, max-age=3600"');
     expect(pagesWorkerSrc).toContain('${WORKER_API_ORIGIN}/api/packages');
   });

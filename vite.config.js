@@ -33,16 +33,29 @@ function devVietQrProxy() {
           res.end('Invalid transaction parameters');
           return;
         }
-        const upstream = `https://img.vietqr.io/image/mbbank-0917678211-compact.png?amount=${amount}&addInfo=${encodeURIComponent(addInfo)}&accountName=${encodeURIComponent('TRINH THI XUAN HUONG')}`;
-        const r = await fetch(upstream, { headers: { 'User-Agent': 'VPNTrinhHg-LocalDev/1.0' } });
-        if (!r.ok) {
+        const candidateUrls = [
+          `https://img.vietqr.io/image/bidv-963988TOCLYR-compact.png?amount=${amount}&addInfo=${encodeURIComponent(addInfo)}&accountName=${encodeURIComponent('TRINH THI XUAN HUONG')}`,
+          `https://api.tino.vn/vietqr/img?bank=BIDV&acc=963988TOCLYR&template=compact&amount=${amount}&des=${encodeURIComponent(addInfo)}&fullacc=true&holder=${encodeURIComponent('TRINH THI XUAN HUONG')}`
+        ];
+        let upstreamRes = null;
+        for (const upstream of candidateUrls) {
+          try {
+            const r = await fetch(upstream, { headers: { 'User-Agent': 'VPNTrinhHg-LocalDev/1.0' } });
+            const ct = (r.headers.get('content-type') || '').toLowerCase();
+            if (r.ok && ct.startsWith('image/')) {
+              upstreamRes = r;
+              break;
+            }
+          } catch (_) {}
+        }
+        if (!upstreamRes) {
           res.statusCode = 502;
           res.end('Failed to fetch VietQR');
           return;
         }
-        const buf = Buffer.from(await r.arrayBuffer());
+        const buf = Buffer.from(await upstreamRes.arrayBuffer());
         res.statusCode = 200;
-        res.setHeader('Content-Type', r.headers.get('content-type') || 'image/png');
+        res.setHeader('Content-Type', upstreamRes.headers.get('content-type') || 'image/png');
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Cache-Control', 'no-store');
         res.end(buf);

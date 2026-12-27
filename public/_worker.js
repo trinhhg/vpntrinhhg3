@@ -395,66 +395,89 @@ export default {
         }
       }
 
-      // 2.1. Dedicated VietQR Gateway cùng Origin: Kiểm tra tham số, xử lý redirect an toàn & chống Tainted Canvas
+      // 2.1. Dedicated VietQR Gateway cùng Origin (BIDV VA qua TinoPay, fallback img.vietqr.io)
       if (url.pathname === "/api/vietqr-image") {
         const amount = parseInt(url.searchParams.get("amount") || "0", 10);
         const addInfo = (url.searchParams.get("addInfo") || url.searchParams.get("memo") || "").trim().slice(0, 50);
-        const bank = "mbbank";
-        const accNum = "0917678211";
-        const accName = encodeURIComponent("TRINH THI XUAN HUONG");
+        const bank = String((env && env.VIETQR_BANK) || "BIDV").trim();
+        const bankSlug = bank.toLowerCase();
+        const accNum = String((env && env.VIETQR_ACC_NUM) || "963988TOCLYR").trim();
+        const accName = String((env && env.VIETQR_ACC_NAME) || "TRINH THI XUAN HUONG").trim();
 
-        // Hỗ trợ cả mã đơn (DH...) lẫn nội dung chuyển khoản trung tính (chữ, số, khoảng trắng)
+        // Hỗ trợ mã đơn (DH...) lẫn chuỗi chữ số/khoảng trắng hợp lệ
         const isAllowedMemo = /^(?:DH[A-Za-z0-9_-]{4,25}|[A-Za-z0-9][A-Za-z0-9 ]{0,38}[A-Za-z0-9])$/i.test(addInfo);
         if (!amount || amount < 1000 || !addInfo || !isAllowedMemo) {
           return new Response("Invalid transaction parameters", { status: 400 });
         }
 
-        const targetUrl = `https://img.vietqr.io/image/${bank}-${accNum}-compact.png?amount=${amount}&addInfo=${encodeURIComponent(addInfo)}&accountName=${accName}`;
+        const candidateUrls = [
+          `https://img.vietqr.io/image/${encodeURIComponent(bankSlug)}-${encodeURIComponent(accNum)}-compact.png?amount=${amount}&addInfo=${encodeURIComponent(addInfo)}&accountName=${encodeURIComponent(accName)}`,
+          `https://api.tino.vn/vietqr/img?bank=${encodeURIComponent(bank)}&acc=${encodeURIComponent(accNum)}&template=compact&amount=${amount}&des=${encodeURIComponent(addInfo)}&fullacc=true&holder=${encodeURIComponent(accName)}`
+        ];
+        const allowedHosts = ["api.tino.vn", "img.vietqr.io", "vietqr.io", "api.vietqr.io"];
+        let lastErr = "Failed to fetch VietQR image";
+        let lastStatus = 502;
 
-        try {
-          let fetchUrl = targetUrl;
-          let imgRes = await fetch(fetchUrl, {
-            redirect: "manual",
-            headers: {
-              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) VPNTrinhHg/1.0"
-            }
-          });
-
-          // Xử lý an toàn khi VietQR trả 301/302 Redirect: kiểm tra chặt chẽ hostname đích
-          if ([301, 302, 307, 308].includes(imgRes.status)) {
-            const loc = imgRes.headers.get("Location");
-            if (!loc) return new Response("Redirect without Location", { status: 502 });
-            const nextUrl = new URL(loc, fetchUrl);
-            const allowedHosts = ["img.vietqr.io", "vietqr.io", "api.vietqr.io"];
-            if (!allowedHosts.includes(nextUrl.hostname.toLowerCase())) {
-              return new Response("Redirect host not allowed", { status: 403 });
-            }
-            fetchUrl = nextUrl.toString();
-            imgRes = await fetch(fetchUrl, {
+        for (const targetUrl of candidateUrls) {
+          try {
+            let fetchUrl = targetUrl;
+            let imgRes = await fetch(fetchUrl, {
+              redirect: "manual",
               headers: {
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) VPNTrinhHg/1.0"
               }
             });
-          }
 
-          if (!imgRes.ok) return new Response("Failed to fetch VietQR image", { status: 502 });
-
-          const contentType = imgRes.headers.get("content-type") || "image/png";
-          if (!contentType.startsWith("image/")) {
-            return new Response("Invalid image content type", { status: 502 });
-          }
-
-          return new Response(imgRes.body, {
-            status: 200,
-            headers: {
-              "Content-Type": contentType,
-              "Access-Control-Allow-Origin": "*",
-              "Cache-Control": "public, max-age=3600"
+            // Xử lý an toàn khi upstream trả 301/302 Redirect: kiểm tra chặt chẽ hostname đích
+            if ([301, 302, 307, 308].includes(imgRes.status)) {
+              const loc = imgRes.headers.get("Location");
+              if (!loc) {
+                lastErr = "Redirect without Location";
+                lastStatus = 502;
+                continue;
+              }
+              const nextUrl = new URL(loc, fetchUrl);
+              if (!allowedHosts.includes(nextUrl.hostname.toLowerCase())) {
+                lastErr = "Redirect host not allowed";
+                lastStatus = 403;
+                continue;
+              }
+              fetchUrl = nextUrl.toString();
+              imgRes = await fetch(fetchUrl, {
+                headers: {
+                  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) VPNTrinhHg/1.0"
+                }
+              });
             }
-          });
-        } catch (err) {
-          return new Response("QR Gateway error: " + err.message, { status: 502 });
+
+            if (!imgRes.ok) {
+              lastErr = `Failed to fetch VietQR image (${imgRes.status})`;
+              lastStatus = 502;
+              continue;
+            }
+
+            const contentType = imgRes.headers.get("content-type") || "image/png";
+            if (!contentType.startsWith("image/")) {
+              lastErr = "Invalid image content type";
+              lastStatus = 502;
+              continue;
+            }
+
+            return new Response(imgRes.body, {
+              status: 200,
+              headers: {
+                "Content-Type": contentType,
+                "Access-Control-Allow-Origin": "*",
+                "Cache-Control": "public, max-age=3600"
+              }
+            });
+          } catch (err) {
+            lastErr = "QR Gateway error: " + (err && err.message ? err.message : err);
+            lastStatus = 502;
+          }
         }
+
+        return new Response(lastErr, { status: lastStatus });
       }
 
       // 2.2. QR tĩnh Alipay & Weixin (ưu tiên asset tĩnh nội bộ, fallback an toàn sang ảnh gốc)

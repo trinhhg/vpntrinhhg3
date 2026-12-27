@@ -130,11 +130,11 @@ describe('tests/schema.test.js — Xác thực Hợp đồng Dữ liệu với Z
   describe('Xác thực Schema Giao dịch D1 (D1TransactionSchema)', () => {
     it('chấp nhận giao dịch ngân hàng hợp lệ', () => {
       const validTx = {
-        txId: 'MB_20260501_998877',
+        txId: 'BIDV_20261227_998877',
         amount: 250000,
-        bank: 'MBBank',
+        bank: 'BIDV',
         content: 'DHABC123XYZ chuyen tien',
-        date: '2026-05-01 10:15:30'
+        date: '2026-12-27 10:15:30'
       };
 
       const result = D1TransactionSchema.safeParse(validTx);
@@ -143,11 +143,11 @@ describe('tests/schema.test.js — Xác thực Hợp đồng Dữ liệu với Z
 
     it('từ chối giao dịch có số tiền âm hoặc bằng 0', () => {
       const invalidTx = {
-        txId: 'MB_000',
+        txId: 'BIDV_000',
         amount: -50000,
-        bank: 'MBBank',
+        bank: 'BIDV',
         content: 'test',
-        date: '2026-05-01'
+        date: '2026-12-27'
       };
 
       const result = D1TransactionSchema.safeParse(invalidTx);

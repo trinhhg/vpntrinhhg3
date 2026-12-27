@@ -136,8 +136,16 @@ if (typeof window !== 'undefined') {
 // WORKER_URL imported from ./api.js
 const SESSION_KEY = 'vpn_portal_session_24h', CACHE_KEY = 'vpn_portal_last_order';
 const currentTargetWeb = location.origin + "/";
-let lang = 'vi', currentPackage = null, currentOrderId = '', currentPaymentNote = '', currentPaymentExpiresAt = '', currentPaymentNoteAmount = 0, currentMultiplier = 1, oCache = null, cfgCache = { guides: {}, blur: [false, false, false], dock: null };
-const BANK_NEUTRAL_FALLBACK_NOTE = 'chuyen tien';
+let lang = 'vi', currentPackage = null, currentOrderId = '', currentMultiplier = 1, oCache = null, cfgCache = { guides: {}, blur: [false, false, false], dock: null };
+const BANK_PAYMENT_CONFIG = {
+  tinoBank: 'BIDV',
+  vietqrSlug: 'bidv',
+  bin: '970418',
+  displayName: 'BIDV',
+  cardBadge: 'BIDV · VIETQR',
+  accountNumber: '963988TOCLYR',
+  accountName: 'TRINH THI XUAN HUONG'
+};
 const DEFAULT_ROUTES = {
   order: '/portal/order',
   packages: '/portal/packages',
@@ -2868,9 +2876,6 @@ function openCheckout(id, overridePkgs) {
   $('checkoutTitle').innerText = isUpgradeMode ? t('upgrade_confirm_title', lang) : (isRenewMode ? t('renew_confirm_title', lang) : t('checkout_title', lang));
   $('upgradePriceNote').classList.toggle('hidden', !isUpgradeMode);
   currentOrderId = '';
-  currentPaymentNote = '';
-  currentPaymentExpiresAt = '';
-  currentPaymentNoteAmount = 0;
   upgradeConfirmed = false;
   currentAppliedCoupon = null;
   if ($('couponInput')) $('couponInput').value = '';
@@ -3033,46 +3038,7 @@ function selectPayMethod(method) {
     const raw = pkgs.find(p => p.id === currentPackage.id) || currentPackage;
     renderCheckoutPackageSummary(raw, currentPackage);
   }
-  const prevNote = currentPaymentNote;
   calculateTotal();
-  const targetAmt = method === 'bank'
-    ? Math.round(Number(currentTotalVnd) || 0)
-    : (Math.round(Number(currentTotalVnd) || 0) >= 1000 ? Math.round(Number(currentTotalVnd) || 0) : Math.max(1000, Math.round(Number(currentTotalCny || 0) * 1000)));
-  if ((currentOrderId || (isUpgradeMode && upgradeConfirmed)) && (!currentPaymentNote || Number(currentPaymentNoteAmount) !== targetAmt)) {
-    ensureBankPaymentNote().then((nextNote) => {
-      if (nextNote && nextNote !== prevNote) renderPaymentBox();
-    });
-  }
-}
-
-async function ensureBankPaymentNote(force = false) {
-  const vndAmt = Math.round(Number(currentTotalVnd) || 0);
-  const cnyAmt = Math.max(1000, Math.round((Number(currentTotalCny) || 0) * 1000));
-  const amt = vndAmt >= 1000 ? vndAmt : cnyAmt;
-  if (amt < 1000) return currentPaymentNote || BANK_NEUTRAL_FALLBACK_NOTE;
-  if (!force && currentPaymentNote && Number(currentPaymentNoteAmount) === amt) {
-    return currentPaymentNote;
-  }
-  const orderId = isUpgradeMode ? (oCache?.id || '') : (currentOrderId || '');
-  try {
-    const res = await wpost('/api/public/payment_note', {
-      orderId,
-      amount: amt,
-      isUpgrade: !!isUpgradeMode
-    });
-    if (res && res.ok && res.data && res.data.paymentNote) {
-      currentPaymentNote = String(res.data.paymentNote).trim();
-      currentPaymentExpiresAt = String(res.data.expiresAt || '').trim();
-      currentPaymentNoteAmount = amt;
-      return currentPaymentNote;
-    }
-  } catch (_) {}
-  currentPaymentNote = currentPaymentNote && Number(currentPaymentNoteAmount) === amt
-    ? currentPaymentNote
-    : BANK_NEUTRAL_FALLBACK_NOTE;
-  currentPaymentExpiresAt = '';
-  currentPaymentNoteAmount = amt;
-  return currentPaymentNote;
 }
 
 let currentAppliedCoupon = null;
@@ -3256,14 +3222,6 @@ function calculateTotal() {
     } else {
       if (pCalc) pCalc.innerHTML = `${calcStr}${durSummaryHtml}`;
     }
-  }
-  const vndAmt = Math.round(Number(currentTotalVnd) || 0);
-  const cnyAmt = Math.max(1000, Math.round((Number(currentTotalCny) || 0) * 1000));
-  const checkAmt = vndAmt >= 1000 ? vndAmt : cnyAmt;
-  if (currentPaymentNote && Number(currentPaymentNoteAmount) !== checkAmt) {
-    currentPaymentNote = '';
-    currentPaymentExpiresAt = '';
-    currentPaymentNoteAmount = 0;
   }
   renderPaymentBox();
 }
@@ -3928,7 +3886,7 @@ function preloadStaticPaymentQrs() {
 }
 
 function getBankQrCacheKey(amount, memo) {
-  return `${Math.round(Number(amount) || 0)}|${String(memo || BANK_NEUTRAL_FALLBACK_NOTE).trim()}`;
+  return `${Math.round(Number(amount) || 0)}|${String(memo || '').trim()}`;
 }
 
 async function fetchImageAsBlobUrl(url) {
@@ -3943,26 +3901,21 @@ async function fetchImageAsBlobUrl(url) {
 
 function resolveBankVietQrUrl(amount, memo) {
   const amt = Math.round(Number(amount) || 0);
-  const cleanMemo = String(memo || BANK_NEUTRAL_FALLBACK_NOTE).trim();
+  const cleanMemo = String(memo || '').trim();
   const key = getBankQrCacheKey(amt, cleanMemo);
   if (bankQrCache.has(key)) return Promise.resolve(bankQrCache.get(key));
   if (bankQrPending.has(key)) return bankQrPending.get(key);
 
   const sameOriginQr = `/api/vietqr-image?amount=${amt}&addInfo=${encodeURIComponent(cleanMemo)}`;
-  const prodProxyQr = `https://vpntrinhhg3.pages.dev/api/vietqr-image?amount=${amt}&addInfo=${encodeURIComponent(cleanMemo)}`;
-  const directFallbackQr = `https://img.vietqr.io/image/mbbank-0917678211-compact.png?amount=${amt}&addInfo=${encodeURIComponent(cleanMemo)}&accountName=${encodeURIComponent('TRINH THI XUAN HUONG')}`;
-  const urls = isLocalDevOrigin()
-    ? [prodProxyQr, directFallbackQr]
-    : [sameOriginQr, directFallbackQr];
 
   const promise = (async () => {
-    for (const url of urls) {
-      try {
-        const blobUrl = await fetchImageAsBlobUrl(url);
-        bankQrCache.set(key, blobUrl);
-        return blobUrl;
-      } catch (_) {}
-    }
+    // Luôn ưu tiên proxy cùng origin /api/vietqr-image (cả localhost qua Vite dev proxy lẫn production qua Pages _worker.js)
+    // để giữ đúng khung VietQR compact BIDV VA 963988TOCLYR và không gặp lỗi CORS.
+    try {
+      const blobUrl = await fetchImageAsBlobUrl(sameOriginQr);
+      bankQrCache.set(key, blobUrl);
+      return blobUrl;
+    } catch (_) {}
     try {
       const emv = buildVietQrEmvPayload(amt, cleanMemo);
       const dataUrl = await QRCodeLib.toDataURL(emv, {
@@ -3999,10 +3952,10 @@ function buildVietQrEmvPayload(amount, addInfo) {
     }
     return crc.toString(16).toUpperCase().padStart(4, '0');
   };
-  const bankInfo = tlv('00', '970422') + tlv('01', '0917678211');
+  const bankInfo = tlv('00', BANK_PAYMENT_CONFIG.bin) + tlv('01', BANK_PAYMENT_CONFIG.accountNumber);
   const merchAcc = tlv('00', 'A000000727') + tlv('01', bankInfo) + tlv('02', 'QRIBFTTA');
   const amtNum = Math.round(Number(amount) || 0);
-  const memoClean = String(addInfo || BANK_NEUTRAL_FALLBACK_NOTE).slice(0, 50);
+  const memoClean = String(addInfo || '').trim().slice(0, 50);
   const body =
     tlv('00', '01') +
     tlv('01', amtNum > 0 ? '12' : '11') +
@@ -4053,9 +4006,8 @@ function getPaymentCardCacheKey() {
   const m = $('payMethod')?.value || '';
   const dispId = isUpgradeMode ? (oCache?.id || '') : (currentOrderId || '');
   const amt = m === 'bank' ? currentTotalVnd : currentTotalCny;
-  const memoVal = currentPaymentNote || BANK_NEUTRAL_FALLBACK_NOTE;
   const isDark = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
-  return `${dispId}_${memoVal}_${m}_${amt}_${currentSubDecision || ''}_${lang}_${isDark}`;
+  return `${dispId}_${m}_${amt}_${currentSubDecision || ''}_${lang}_${isDark}`;
 }
 
 function invalidatePaymentCardCache() {
@@ -4143,7 +4095,7 @@ async function preparePaymentCardSnapshot(expectedKey) {
       } catch (_) {}
 
       const memoHint = m === 'bank' ? t('pay_bank_memo_warn', lang) : t('pay_card_memo_warn', lang);
-      const dispMemoText = currentPaymentNote || BANK_NEUTRAL_FALLBACK_NOTE;
+      const dispMemoText = dispId;
 
       const bgCard = isDark ? '#242427' : '#ffffff';
       const bgRow = isDark ? '#323236' : '#ffffff';
@@ -4159,14 +4111,15 @@ async function preparePaymentCardSnapshot(expectedKey) {
       const memoNoteCol = isDark ? '#a5b4fc' : '#854d0e';
 
       const infoRowsHtml = [
-        ...(dispId ? [[t('order_id_label', lang), dispId, isDark ? '#a5b4fc' : '#4f46e5']] : []),
-        [t('bank_owner', lang), 'TRINH THI XUAN HUONG', txtMain],
         ...(m === 'bank'
           ? [
-              [t('bank_name', lang), 'MB BANK', txtMain],
-              [t('bank_num', lang), '0917678211', isDark ? '#a5b4fc' : '#4f46e5']
+              [t('bank_name', lang), BANK_PAYMENT_CONFIG.displayName, txtMain],
+              [t('bank_owner', lang), BANK_PAYMENT_CONFIG.accountName, txtMain],
+              [t('bank_num', lang), BANK_PAYMENT_CONFIG.accountNumber, isDark ? '#a5b4fc' : '#4f46e5']
             ]
-          : []),
+          : [
+              [t('bank_owner', lang), BANK_PAYMENT_CONFIG.accountName, txtMain]
+            ]),
         [t('copy_amount', lang), fp, isDark ? '#f87171' : '#ef4444']
       ].map(([kLbl, vVal, vCol]) => `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border-radius:12px;background:${bgRow};border:1px solid ${borderCol};box-sizing:border-box;width:100%;">
@@ -4182,7 +4135,7 @@ async function preparePaymentCardSnapshot(expectedKey) {
       mockupCard.innerHTML = `
         <div style="width:100%;display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
           <span style="font-size:12px;font-weight:900;letter-spacing:0.5px;color:${isDark ? '#818cf8' : '#4f46e5'};">VPNTRINHHG</span>
-          <span style="font-size:11px;font-weight:700;color:${txtMuted};">${m === 'bank' ? 'MB BANK · VIETQR' : (m === 'alipay' ? 'ALIPAY' : 'WECHAT PAY')}</span>
+          <span style="font-size:11px;font-weight:700;color:${txtMuted};">${m === 'bank' ? BANK_PAYMENT_CONFIG.cardBadge : (m === 'alipay' ? 'ALIPAY' : 'WECHAT PAY')}</span>
         </div>
         <div style="background:${qrBoxBg};padding:10px;border-radius:14px;border:1px solid ${qrBoxBorder};box-shadow:0 2px 8px rgba(15,23,42,0.04);margin-bottom:16px;display:inline-flex;align-items:center;justify-content:center;">
           <img src="${qrInlineSrc}" style="display:block;width:200px;height:auto;max-height:245px;object-fit:contain;border-radius:10px;" />
@@ -4304,13 +4257,12 @@ function renderPaymentBox() {
   const decisionText = currentSubDecision === 'KEEP_EXISTING' ? t('pay_link_keep', lang) : t('pay_link_new', lang);
   const decisionBadgeHtml = currentSubDecision ? `<div class="flex-1 flex items-center justify-center py-4 w-full"><div class="w-fit mx-auto py-2 px-3.5 rounded-xl bg-[#eef2ff] dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/40 text-center text-xs font-bold text-slate-600 dark:text-slate-300 inline-flex items-center justify-center gap-1.5 shadow-xs"><i class="fas fa-info-circle text-[#6366f1]" aria-hidden="true"></i>${esc(t('pay_link_mode_label', lang))} <span class="text-[#4f46e5] dark:text-indigo-400 font-extrabold">${esc(decisionText)}</span></div></div>` : '<div class="flex-1 min-h-[16px]"></div>';
   const paidBtnHtml = `<div class="w-full"><button type="button" onclick="confirmPaid()" id="btnPaidConfirm" class="w-full bg-green-600 hover:bg-green-700 text-white font-black py-3.5 md:py-4 rounded-xl text-sm uppercase transition shadow-md flex justify-center items-center btn-heartbeat"><i class="fas fa-check-circle mr-2" aria-hidden="true"></i>${esc(t('btn_paid', lang))}</button></div>`;
-  const orderIdRowHtml = dispId ? `<div class="flex justify-between items-center bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('order_id_label', lang))}</span><strong class="font-mono text-indigo-600 dark:text-indigo-300 cursor-pointer" onclick="copyText('${esc(dispId)}')">${esc(dispId)} <i class="far fa-copy ml-1"></i></strong></div>` : '';
   const memo = (cls, extra, val, hintKey) => {
     const safeVal = String(val || '');
     return `<div class="highlight-copy w-full py-4 px-3 rounded-xl text-center cursor-pointer" onclick="copyText('${esc(safeVal)}')"><span class="block text-[11px] font-black mb-2 uppercase text-[#854d0e] dark:text-indigo-200">${esc(t('copy_memo', lang))}</span><strong class="block w-full bg-white dark:bg-black font-mono ${cls} py-3 rounded-xl shadow-inner border-2 border-yellow-400 dark:border-indigo-500 text-[#854d0e] dark:text-indigo-100 flex items-center justify-center gap-2">${esc(safeVal)} <i class="far fa-copy opacity-50"></i></strong><p class="text-[10px] mt-2 italic font-bold opacity-80 ${extra} text-[#854d0e] dark:text-indigo-300">${esc(extra ? t('input_manual', lang) : t(hintKey || 'click_copy', lang))}</p></div>`;
   };
 
-  const transferMemo = currentPaymentNote || BANK_NEUTRAL_FALLBACK_NOTE;
+  const transferMemo = dispId;
   preloadStaticPaymentQrs();
   const hideQrSpinner = (imgEl) => {
     if (!imgEl) return;
@@ -4325,9 +4277,9 @@ function renderPaymentBox() {
     const bankKey = getBankQrCacheKey(currentTotalVnd, transferMemo);
     const cachedQrUrl = bankQrCache.get(bankKey) || '';
     const sameOriginQr = `/api/vietqr-image?amount=${currentTotalVnd}&addInfo=${encodeURIComponent(transferMemo)}`;
-    const directFallbackQr = `https://img.vietqr.io/image/mbbank-0917678211-compact.png?amount=${currentTotalVnd}&addInfo=${encodeURIComponent(transferMemo)}&accountName=${encodeURIComponent('TRINH THI XUAN HUONG')}`;
-    const prodProxyQr = `https://vpntrinhhg3.pages.dev/api/vietqr-image?amount=${currentTotalVnd}&addInfo=${encodeURIComponent(transferMemo)}`;
-    col.innerHTML = `${dlBtnHtml}<div class="text-center w-full flex flex-col flex-1 h-full"><div id="paymentExportArea" class="w-full"><div class="vietqr-frame bg-indigo-50 p-2 rounded-2xl inline-flex items-center justify-center relative overflow-hidden mb-4 border border-indigo-100 shadow-sm w-[184px] h-[184px] md:w-[224px] md:h-[224px]">${cachedQrUrl ? '' : '<div class="qr-loading-spinner absolute inset-0 flex items-center justify-center text-indigo-500 text-xs font-bold"><i class="fas fa-spinner fa-spin text-xl"></i></div>'}<img id="paymentQrImg" alt="VietQR MBBank" width="208" height="208" crossorigin="anonymous" ${cachedQrUrl ? `src="${cachedQrUrl}"` : ''} class="w-40 h-40 md:w-52 md:h-52 rounded-xl object-contain bg-white mix-blend-multiply dark:mix-blend-normal transition-opacity duration-150 ${cachedQrUrl ? 'opacity-100' : 'opacity-0'}"></div><div class="text-left text-xs space-y-2 mb-4 w-full">${orderIdRowHtml}<div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('bank_owner', lang))}</span><strong class="dark:text-white">TRINH THI XUAN HUONG</strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('bank_name', lang))}</span><strong class="dark:text-white">MB BANK</strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('bank_num', lang))}</span><strong class="text-indigo-600 dark:text-indigo-300 cursor-pointer" onclick="copyText('0917678211')">0917678211 <i class="far fa-copy ml-1"></i></strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('copy_amount', lang))}</span><strong class="text-red-500 dark:text-red-400 font-black text-base">${fp}</strong></div></div>${memo('text-2xl md:text-3xl', '', transferMemo, 'pay_bank_click_copy')}</div>${decisionBadgeHtml}${paidBtnHtml}</div>`;
+    const directTinoQr = `https://api.tino.vn/vietqr/img?bank=${encodeURIComponent(BANK_PAYMENT_CONFIG.tinoBank)}&acc=${encodeURIComponent(BANK_PAYMENT_CONFIG.accountNumber)}&template=compact&amount=${currentTotalVnd}&des=${encodeURIComponent(transferMemo)}&fullacc=true&holder=${encodeURIComponent(BANK_PAYMENT_CONFIG.accountName)}`;
+    const directFallbackQr = `https://img.vietqr.io/image/${BANK_PAYMENT_CONFIG.vietqrSlug}-${BANK_PAYMENT_CONFIG.accountNumber}-compact.png?amount=${currentTotalVnd}&addInfo=${encodeURIComponent(transferMemo)}&accountName=${encodeURIComponent(BANK_PAYMENT_CONFIG.accountName)}`;
+    col.innerHTML = `${dlBtnHtml}<div class="text-center w-full flex flex-col flex-1 h-full"><div id="paymentExportArea" class="w-full"><div class="vietqr-frame bg-indigo-50 p-2 rounded-2xl inline-flex items-center justify-center relative overflow-hidden mb-4 border border-indigo-100 shadow-sm w-[184px] h-[184px] md:w-[224px] md:h-[224px]">${cachedQrUrl ? '' : '<div class="qr-loading-spinner absolute inset-0 flex items-center justify-center text-indigo-500 text-xs font-bold"><i class="fas fa-spinner fa-spin text-xl"></i></div>'}<img id="paymentQrImg" alt="VietQR BIDV" width="208" height="208" crossorigin="anonymous" ${cachedQrUrl ? `src="${cachedQrUrl}"` : ''} class="w-40 h-40 md:w-52 md:h-52 rounded-xl object-contain bg-white mix-blend-multiply dark:mix-blend-normal transition-opacity duration-150 ${cachedQrUrl ? 'opacity-100' : 'opacity-0'}"></div><div class="text-left text-xs space-y-2 mb-4 w-full"><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('bank_name', lang))}</span><strong class="dark:text-white">${esc(BANK_PAYMENT_CONFIG.displayName)}</strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('bank_owner', lang))}</span><strong class="dark:text-white">${esc(BANK_PAYMENT_CONFIG.accountName)}</strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('bank_num', lang))}</span><strong class="text-indigo-600 dark:text-indigo-300 cursor-pointer" onclick="copyText('${BANK_PAYMENT_CONFIG.accountNumber}')">${esc(BANK_PAYMENT_CONFIG.accountNumber)} <i class="far fa-copy ml-1"></i></strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('copy_amount', lang))}</span><strong class="text-red-500 dark:text-red-400 font-black text-base">${fp}</strong></div></div>${memo('text-2xl md:text-3xl', '', transferMemo, 'pay_bank_click_copy')}</div>${decisionBadgeHtml}${paidBtnHtml}</div>`;
     const imgEl = col.querySelector('#paymentQrImg');
     if (imgEl) {
       imgEl.dataset.qrKey = bankKey;
@@ -4344,9 +4296,7 @@ function renderPaymentBox() {
                 method: 'bank',
                 amount: currentTotalVnd,
                 memo: transferMemo,
-                fallbacks: isLocalDevOrigin()
-                  ? [directFallbackQr, { url: directFallbackQr, noCors: true }, prodProxyQr]
-                  : [sameOriginQr, directFallbackQr, { url: directFallbackQr, noCors: true }]
+                fallbacks: [sameOriginQr, { url: directFallbackQr, noCors: true }, { url: directTinoQr, noCors: true }]
               });
             };
             imgEl.src = resolvedUrl;
@@ -4358,9 +4308,9 @@ function renderPaymentBox() {
               method: 'bank',
               amount: currentTotalVnd,
               memo: transferMemo,
-              fallbacks: [directFallbackQr, { url: directFallbackQr, noCors: true }]
+              fallbacks: [{ url: directFallbackQr, noCors: true }, { url: directTinoQr, noCors: true }]
             });
-            imgEl.src = isLocalDevOrigin() ? directFallbackQr : sameOriginQr;
+            imgEl.src = sameOriginQr;
           }
         });
       }
@@ -4374,7 +4324,7 @@ function renderPaymentBox() {
       ? 'https://i.pinimg.com/736x/44/57/9d/44579dfb5241614ddc897a21ce34e233.jpg'
       : 'https://i.pinimg.com/736x/28/b2/95/28b29577c6229ec943e8e13afe241db3.jpg';
     const alreadyReady = !!staticQrPreloaded[m];
-    col.innerHTML = `${dlBtnHtml}<div class="text-center w-full flex flex-col flex-1 h-full"><div id="paymentExportArea" class="w-full"><div class="bg-white p-2 rounded-2xl inline-flex items-center justify-center relative overflow-hidden mb-4 border border-slate-200 dark:border-indigo-500/40 shadow-sm w-[192px] h-[272px] md:w-[224px] md:h-[316px]">${alreadyReady ? '' : '<div class="qr-loading-spinner absolute inset-0 flex items-center justify-center text-indigo-500 text-xs font-bold"><i class="fas fa-spinner fa-spin text-xl"></i></div>'}<img id="paymentQrImg" alt="${ali ? 'Alipay QR' : 'WeChat Pay QR'}" width="208" height="300" src="${staticQrSrc}" class="w-full h-full rounded-xl object-contain transition-opacity duration-150 ${alreadyReady ? 'opacity-100' : 'opacity-0'}"></div><div class="text-left text-xs space-y-2 mb-4 w-full">${orderIdRowHtml}<div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('bank_owner', lang))}</span><strong class="dark:text-white">TRINH THI XUAN HUONG</strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('copy_amount', lang))}</span><strong class="text-red-500 dark:text-red-400 font-black text-base">${fp}</strong></div></div>${memo('text-2xl md:text-3xl', '', transferMemo, 'pay_bank_click_copy')}</div>${decisionBadgeHtml}${paidBtnHtml}</div>`;
+    col.innerHTML = `${dlBtnHtml}<div class="text-center w-full flex flex-col flex-1 h-full"><div id="paymentExportArea" class="w-full"><div class="bg-white p-2 rounded-2xl inline-flex items-center justify-center relative overflow-hidden mb-4 border border-slate-200 dark:border-indigo-500/40 shadow-sm w-[192px] h-[272px] md:w-[224px] md:h-[316px]">${alreadyReady ? '' : '<div class="qr-loading-spinner absolute inset-0 flex items-center justify-center text-indigo-500 text-xs font-bold"><i class="fas fa-spinner fa-spin text-xl"></i></div>'}<img id="paymentQrImg" alt="${ali ? 'Alipay QR' : 'WeChat Pay QR'}" width="208" height="300" src="${staticQrSrc}" class="w-full h-full rounded-xl object-contain transition-opacity duration-150 ${alreadyReady ? 'opacity-100' : 'opacity-0'}"></div><div class="text-left text-xs space-y-2 mb-4 w-full"><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('bank_owner', lang))}</span><strong class="dark:text-white">TRINH THI XUAN HUONG</strong></div><div class="flex justify-between bg-white dark:bg-black p-2.5 rounded-xl border border-slate-200 dark:border-white/10"><span class="text-slate-500 dark:text-slate-400">${esc(t('copy_amount', lang))}</span><strong class="text-red-500 dark:text-red-400 font-black text-base">${fp}</strong></div></div>${memo('text-2xl md:text-3xl', '', transferMemo, 'pay_bank_click_copy')}</div>${decisionBadgeHtml}${paidBtnHtml}</div>`;
     const imgEl = col.querySelector('#paymentQrImg');
     if (imgEl) {
       imgEl.onload = () => hideQrSpinner(imgEl);
@@ -4799,10 +4749,6 @@ async function submitOrder(e) {
     crypto.getRandomValues(a);
     currentOrderId = 'DH' + [...a].map(x => ch[x % 36]).join('');
   }
-  const btn = $('btnConfirm');
-  if (btn) btn.disabled = true;
-  await ensureBankPaymentNote();
-  if (btn) btn.disabled = false;
   renderPaymentBox();
 }
 
@@ -4866,17 +4812,13 @@ async function confirmPaid() {
   btn.innerHTML = `<i class="fas fa-spinner fa-spin mr-2" aria-hidden="true"></i>${esc(t('sending', lang))}`;
   btn.disabled = true;
   const mn = $('payMethod').value, mname = mn === 'bank' ? 'Ngân hàng VN' : mn === 'alipay' ? 'Alipay' : 'Weixin';
-  const payNotePayload = currentPaymentNote || BANK_NEUTRAL_FALLBACK_NOTE;
-  const payExpiresPayload = currentPaymentExpiresAt || undefined;
 
   let res;
   if (isUpgradeMode) res = await wpostRetry('/api/public/upgrade', {
     orderId: oCache.id,
     pkgId: currentPackage.id,
     qty: currentMultiplier,
-    method: mname,
-    paymentNote: payNotePayload,
-    paymentExpiresAt: payExpiresPayload
+    method: mname
   });
   else res = await wpostRetry('/api/public/order', {
     id: currentOrderId,
@@ -4891,9 +4833,7 @@ async function confirmPaid() {
     subLinkDecision: decision,
     targetLink: targetLink,
     coupon: currentAppliedCoupon ? currentAppliedCoupon.code : undefined,
-    couponCode: currentAppliedCoupon ? currentAppliedCoupon.code : undefined,
-    paymentNote: payNotePayload,
-    paymentExpiresAt: payExpiresPayload
+    couponCode: currentAppliedCoupon ? currentAppliedCoupon.code : undefined
   });
   if (!res || !res.ok) {
     showToast(resolveApiError(res, lang, 'req_err'), 'error');
@@ -4913,9 +4853,6 @@ async function confirmPaid() {
   isRenewMode = false;
   upgradeConfirmed = false;
   currentOrderId = '';
-  currentPaymentNote = '';
-  currentPaymentExpiresAt = '';
-  currentPaymentNoteAmount = 0;
   currentSubDecision = '';
   detectedRenewOf = '';
   existingCustomerLinks = [];

@@ -56,11 +56,6 @@ import {
   bindVaulDialog
 } from './shared.js';
 import {
-  NEUTRAL_PAYMENT_NOTES,
-  extractOrderPaymentNote,
-  renderPaymentNoteBadge
-} from './admin/payment-notes.js';
-import {
   PRISM_THEME_KEY,
   PRISM_DEFAULT_SEED,
   PRISM_DEFAULT_COLORS,
@@ -1301,11 +1296,9 @@ function ordCard(o, ro) {
   const zaloPart = `Zalo: <span class="font-bold text-slate-700 cp" onclick="cp(${q(o.zalo)})">${esc(o.zalo||"")}</span>`;
   const hsdPart = `| HSD: <span class="font-bold text-slate-700">${esc(o.expDate||"—")}</span>${daysLeft!==null&&daysLeft>=0?` <span class="font-black ${daysLeft<=1?"text-red-600":"text-orange-500"}">(còn ${daysLeft}n)</span>`:""}`;
 
-  // Hàng 4: 3 Badge riêng biệt + badge nội dung CK trung tính (nếu đơn Bank VN đang chờ)
+  // Hàng 4: 3 Badge riêng biệt
   const pay = payOf(o);
   const methodBadge = pay === "Alipay" ? '<span class="bg-sky-100 text-sky-700 px-2 py-0.5 rounded text-[10px] font-black">Alipay</span>' : pay === "Weixin" ? '<span class="bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded text-[10px] font-black">Weixin</span>' : '<span class="bg-slate-100 text-slate-700 px-2 py-0.5 rounded text-[10px] font-black">Bank VN</span>';
-  const payNote = extractOrderPaymentNote(o);
-  const payNoteBadge = (st === "pending" && payNote) ? renderPaymentNoteBadge(payNote, esc) : "";
   const amtBadge = `<span class="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded text-[10px] font-bold">Thực nhận: ${esc(ordAmountTxt(o))}</span>`;
   const mBadge = `<span class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded text-[10px] font-bold">${pkgOf(o)&&pkgOf(o).m===0?"Vĩnh viễn":ordMonths(o)+" tháng"}</span>`;
 
@@ -1315,7 +1308,7 @@ function ordCard(o, ro) {
   <div class="flex items-center gap-2 mb-1 flex-wrap">${dot}<span class="font-bold text-[10px] text-slate-400">#${ordersDb.indexOf(o)+1}</span><span class="font-mono font-extrabold text-indigo-600 text-xs md:text-base cp order-id-text" onclick="cp(${q(o.id)})">${esc(o.id)}</span>${nick}${kind}${st==="pending"?`<span class="bg-yellow-100 text-yellow-800 text-[10px] font-bold px-1.5 py-0.5 rounded ml-1">Chưa xác nhận CK</span>`:""}${bu}${lkb}</div>
   <div class="font-bold text-slate-800 text-xs md:text-sm cp truncate pl-5 order-email-text" onclick="cp(${q(o.email)})">${esc(o.email||"—")}</div>
   <div class="text-[11px] md:text-sm text-slate-500 mt-1 pl-5 order-meta-text flex items-center gap-2 w-full"><div class="shrink-0 whitespace-nowrap">${zaloPart}</div><div class="flex-1 min-w-0 truncate">${hsdPart}</div></div>
-  <div class="pl-5 mt-2 flex flex-wrap items-center gap-1.5">${methodBadge}${payNoteBadge}${amtBadge}${mBadge}</div></div>
+  <div class="pl-5 mt-2 flex flex-wrap items-center gap-1.5">${methodBadge}${amtBadge}${mBadge}</div></div>
   <div class="flex flex-row md:flex-col items-center md:items-end justify-between gap-2 shrink-0 border-t border-slate-100 md:border-0 pt-1.5 md:pt-0"><span class="text-[10px] md:text-xs text-slate-400 font-semibold whitespace-nowrap">${esc(o.date || fmtBank(o.createdTs || 0))}</span>${acts}</div></div>`;
 }
 function renderOrd() {
@@ -1642,17 +1635,6 @@ function openOrdModal(id) {
   else {
     sel.value = dropdownList.some(p => p[0] === "t1") ? "t1" : (dropdownList[0]?.[0] || "");
     $("mOAmount").value = "";
-  }
-  const pnRow = $("mOPaymentNoteRow");
-  if (pnRow) {
-    const pNote = o ? extractOrderPaymentNote(o) : "";
-    if (pNote) {
-      pnRow.innerHTML = `<span class="flex items-center gap-1.5"><i class="fas fa-comment-dollar"></i>Nội dung chuyển khoản QR:</span><code class="font-mono font-black bg-white px-2 py-0.5 rounded border border-emerald-200 cp" onclick="cp(${q(pNote)})">${esc(pNote)}</code>`;
-      pnRow.classList.remove("hidden");
-    } else {
-      pnRow.innerHTML = "";
-      pnRow.classList.add("hidden");
-    }
   }
 
   // Quản lý 3 ô Link theo quyền Routing và công tắc "Sửa tay":
@@ -7221,7 +7203,7 @@ const {
 
 const reconcileMod = createReconcileModule({
   $, arr, esc, q, toast, aj, fmtBank, fmtVnd, oTs, parseAny, normId, normSt, trimNum, pkgOf,
-  fmtPkgOptionFormat, webLabel, fixMojibake, extractOrderPaymentNote,
+  fmtPkgOptionFormat, webLabel, fixMojibake,
   saveAdminSubTab, replaceCurrentAdminNav, go, logEvent, fetchAll, pollMain,
   getOrdersDb: () => ordersDb,
   getTxData: () => txData,
@@ -7666,7 +7648,5 @@ export {
   renderFlashSaleAdmin,
   saveFlashSaleConfig,
   renderCouponAdmin,
-  renderGiftRulesAdmin,
-  extractOrderPaymentNote,
-  NEUTRAL_PAYMENT_NOTES
+  renderGiftRulesAdmin
 };
