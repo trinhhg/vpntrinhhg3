@@ -2,7 +2,7 @@
 // v7 — 2026-11-21 20:42 (UTC+7) — Vá relinkMap bỏ qua đơn đã có link hợp lệ ở ô info web hiện tại, hỗ trợ backupBeforeAction có điều kiện + khóa KV GLOBAL_FULFILL_LOCK trong /api/admin/relink, chuẩn hóa runTelegramBackup & trả isTest trong /api/admin/heal
 // v6 — 2026-11-21 19:05 (UTC+7) — Sửa lỗi PATCH xóa cột Supabase (cleanPartialOrderPatch + patchOrder), chặn thiếu subLinkDecision ở đơn 2 phương án, tách Web mẹ tự động / 2 Web vệ tinh bù link thủ công độc lập, khóa KV + single-field PATCH ở /api/admin/heal, vá auth /api/admin/test/* & fulfillment_config, bảo vệ link khách #1 khi dọn nguồn, sửa migrate_pkg/migrate_dates & SendPulse quota
 
-const getKV = (env) => env && (env.VPN_KV3 || env.VPN_KV || env.KV);
+const getKV = (env) => env && (env.VPN_KV3 || env.VPN_KV2 || env.VPN_KV);
 // ====================================================================
 // SUPABASE CLIENT ĐẦY ĐỦ TÍNH NĂNG (RPC QUOTA & DATABASE)
 // ====================================================================
