@@ -1,11 +1,14 @@
-// v4.0 - Payment Webhook D1 (BIDV Open API via TinoPay Webhook)
+// v4.1 - Payment Webhook D1 (BIDV Open API via TinoPay Webhook + Layer 2 Pull Fallback)
 // Secrets (Cloudflare Worker Settings > Variables & Secrets):
 //   WEB_API_SECRET, WEB_API_SECRET2 (hoặc D1_SECRET), TINOPAY_WEBHOOK_TOKEN, ADMIN_DELETE_SECRET
+// Optional secret (Layer 2 fallback khi webhook bị HTTP 0 / DNS lỗi):
+//   TINOPAY_API_TOKEN (token tạo tại TinoPay > Tích hợp > API token)
 // Optional variables:
 //   WEBSITE_WORKER_URL, WORKER_URLS (phân tách dấu phẩy), TINOPAY_ALLOWED_VAS (vd: 963988TOCLYR),
+//   TINOPAY_API_BASE (mặc định https://pay.tino.vn),
 //   AUTO_MATCH_SINGLE_FALLBACK ("true" | "review" | "false"), TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID,
 //   TELEGRAM_WEBHOOK_SECRET, ADMIN_URL
-// Cron Trigger: "*/2 * * * *" (khớp lại giao dịch unmatched + thử lại cấp link)
+// Cron Trigger: "*/2 * * * *" (kéo dự phòng khi có đơn pending > 30s + khớp lại giao dịch unmatched + thử lại cấp link)
 
 export function normalizeText(str) {
   return String(str || "")
@@ -43,6 +46,8 @@ function getConfig(env) {
     WEB_API_SECRET2: env.WEB_API_SECRET2 || sec,
     D1_SECRET: env.D1_SECRET || sec,
     TINOPAY_WEBHOOK_TOKEN: String(env.TINOPAY_WEBHOOK_TOKEN || "").trim(),
+    TINOPAY_API_TOKEN: String(env.TINOPAY_API_TOKEN || "").trim(),
+    TINOPAY_API_BASE: String(env.TINOPAY_API_BASE || "https://pay.tino.vn").trim().replace(/\/$/, ""),
     TINOPAY_ALLOWED_VAS: String(env.TINOPAY_ALLOWED_VAS || "")
       .split(",")
       .map((s) => s.trim().toUpperCase())
@@ -801,6 +806,96 @@ export async function matchWebhookTransaction(env, cfg, ctx, payload = {}) {
   return { ok: true, status: "unmatched", transactionId: txId, amount: transferAmount };
 }
 
+// ------------------------------------------------------------ Layer 2 Pull Fallback (chỉ đọc D1 trước, 0 ghi nếu không có GD mới)
+export async function syncMissedTinoPayTransactions(env, cfg, ctx) {
+  if (!cfg || !cfg.TINOPAY_API_TOKEN) {
+    return { checked: false, reason: "no_api_token", fetched: 0, processed: 0, matched: 0 };
+  }
+
+  // Guard 1 (chỉ đọc): không có đơn/nâng gói pending chờ >= 30s thì bỏ qua luôn (0 HTTP, 0 ghi D1)
+  const pendingOrd = await env.DB.prepare(
+    `SELECT 1 AS has_pending FROM orders WHERE status = 'pending' AND datetime(created_at) <= datetime('now', '+7 hours', '-30 seconds') AND datetime(created_at) >= datetime('now', '+7 hours', '-24 hours') LIMIT 1`
+  ).first();
+  const pendingUp = pendingOrd ? null : await env.DB.prepare(
+    `SELECT 1 AS has_pending FROM order_upgrades WHERE status = 'pending' AND datetime(created_at) <= datetime('now', '+7 hours', '-30 seconds') AND datetime(created_at) >= datetime('now', '+7 hours', '-24 hours') LIMIT 1`
+  ).first();
+  if (!pendingOrd && !pendingUp) {
+    return { checked: false, reason: "no_pending_orders", fetched: 0, processed: 0, matched: 0 };
+  }
+
+  const base = String(cfg.TINOPAY_API_BASE || "https://pay.tino.vn").replace(/\/$/, "");
+  const params = new URLSearchParams({ type: "in", per_page: "20" });
+  if (Array.isArray(cfg.TINOPAY_ALLOWED_VAS) && cfg.TINOPAY_ALLOWED_VAS.length === 1) {
+    params.set("virtual_account", cfg.TINOPAY_ALLOWED_VAS[0]);
+  }
+  const apiUrl = `${base}/api/transactions?${params.toString()}`;
+
+  let body;
+  try {
+    const fetchOpts = {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${cfg.TINOPAY_API_TOKEN}`,
+        Accept: "application/json"
+      }
+    };
+    if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+      fetchOpts.signal = AbortSignal.timeout(12000);
+    }
+    const res = await fetch(apiUrl, fetchOpts);
+    if (!res.ok) {
+      return { checked: true, error: `HTTP ${res.status}`, fetched: 0, processed: 0, matched: 0 };
+    }
+    body = await res.json();
+  } catch (e) {
+    return { checked: true, error: String((e && e.message) || e), fetched: 0, processed: 0, matched: 0 };
+  }
+
+  const rawList = Array.isArray(body && body.data)
+    ? body.data
+    : (Array.isArray(body && body.transactions) ? body.transactions : (Array.isArray(body) ? body : []));
+
+  const candidates = [];
+  for (const tx of rawList) {
+    if (!tx || typeof tx !== "object") continue;
+    const tType = tx.transferType !== undefined && tx.transferType !== null
+      ? String(tx.transferType).trim().toLowerCase()
+      : "in";
+    if (tType && tType !== "in") continue;
+    if (Array.isArray(cfg.TINOPAY_ALLOWED_VAS) && cfg.TINOPAY_ALLOWED_VAS.length > 0) {
+      const va = String(tx.virtualAccount || "").trim().toUpperCase();
+      if (!va || !cfg.TINOPAY_ALLOWED_VAS.includes(va)) continue;
+    }
+    const extId = String(tx.transaction_id ?? tx.transactionId ?? tx.referenceCode ?? tx.refId ?? (tx.id !== undefined ? tx.id : "")).trim();
+    if (!extId) continue;
+    candidates.push({ extId, tx });
+  }
+  if (!candidates.length) {
+    return { checked: true, fetched: 0, processed: 0, matched: 0 };
+  }
+
+  // Guard 2 (chỉ đọc): kiểm tra hàng loạt external_tx_id trong 1 câu SELECT trước khi ghi bất kỳ dòng nào
+  const ids = candidates.map((c) => c.extId);
+  const placeholders = ids.map(() => "?").join(",");
+  const existingRows = (await env.DB.prepare(
+    `SELECT external_tx_id FROM transactions WHERE external_tx_id IN (${placeholders})`
+  ).bind(...ids).all()).results || [];
+  const seenSet = new Set(existingRows.map((r) => String(r && r.external_tx_id || "")));
+  const unseen = candidates.filter((c) => !seenSet.has(c.extId)).reverse();
+  if (!unseen.length) {
+    return { checked: true, fetched: candidates.length, processed: 0, matched: 0 };
+  }
+
+  let processed = 0;
+  let matched = 0;
+  for (const item of unseen) {
+    const r = await matchWebhookTransaction(env, cfg, ctx, item.tx);
+    processed++;
+    if (r && (r.status === "success" || r.status === "upgrade_success")) matched++;
+  }
+  return { checked: true, fetched: candidates.length, processed, matched };
+}
+
 export default {
   async fetch(request, env, ctx) {
     env.DB = env.DB || env["payment-db"] || env.payment_db || env.DATABASE || env.d1 || env.PAYMENT_DB || env.DB_PAYMENT || env.database;
@@ -1208,14 +1303,18 @@ export default {
     return json({ ok: false, error: "Not found", path: p }, 404);
   },
 
-  // Cron mỗi 2 phút: khớp lại giao dịch unmatched + thử lại cấp link
+  // Cron mỗi 2 phút: kéo dự phòng TinoPay API (0 ghi D1 nếu không có GD mới) + khớp lại unmatched + thử lại cấp link
   async scheduled(event, env, ctx) {
     env.DB = env.DB || env["payment-db"] || env.payment_db;
     const CONFIG = getConfig(env);
     if (!env.DB || (!CONFIG.WEB_API_SECRET2 && !CONFIG.D1_SECRET && !CONFIG.WEB_API_SECRET)) return;
     let matched = 0, retried = 0;
 
-    // 0. Phục hồi metadata đơn hàng từ Worker nguồn cho các giao dịch unmatched chưa có trong D1
+    // 0A. Lớp 2 dự phòng: chỉ đọc TinoPay GET /api/transactions khi có đơn pending > 30s
+    const pullRes = await syncMissedTinoPayTransactions(env, CONFIG, ctx);
+    matched += pullRes.matched || 0;
+
+    // 0B. Phục hồi metadata đơn hàng từ Worker nguồn cho các giao dịch unmatched chưa có trong D1
     const orphanTxs = (await env.DB.prepare(`
       SELECT t.id AS tx_id, t.order_id, t.amount
       FROM transactions t
@@ -1285,10 +1384,10 @@ export default {
       });
     }
 
-    // 4. Dọn dẹp log cũ (chạy xác suất 5% để tiết kiệm CPU)
-    if (Math.random() < 0.05) {
+    // 4. Dọn dẹp log cũ (chỉ chạy khi Cron thực sự có giao dịch mới/retry để giữ 0 lượt write lúc nhàn rỗi)
+    if ((matched || retried || pullRes.processed) && Math.random() < 0.2) {
       await env.DB.prepare(`DELETE FROM sys_logs WHERE id < (SELECT COALESCE(MAX(id), 0) - 1500 FROM sys_logs)`).run();
     }
-    if (matched || retried) await logSys(env, "info", "Cron D1", `khớp lại ${matched} · thử lại cấp link ${retried}`);
+    if (matched || retried) await logSys(env, "info", "Cron D1", `kéo ${pullRes.processed || 0} · khớp lại ${matched} · thử lại cấp link ${retried}`);
   }
 };

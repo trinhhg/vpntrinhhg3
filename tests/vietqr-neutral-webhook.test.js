@@ -4,7 +4,8 @@ import path from 'node:path';
 import paymentWorker, {
   timingSafeEqualStr,
   authedTinoPay,
-  matchWebhookTransaction
+  matchWebhookTransaction,
+  syncMissedTinoPayTransactions
 } from '../payment-webhook/worker.js';
 
 /**
@@ -15,6 +16,7 @@ function createMockD1() {
   const transactions = [];
   const upgrades = [];
   const logs = [];
+  let writeCount = 0;
   let nextTxId = 1;
   let nextOrdRowId = 1;
   let nextUpId = 1;
@@ -41,6 +43,24 @@ function createMockD1() {
         return api;
       },
       async first() {
+        if (/^SELECT 1 AS has_pending FROM orders/i.test(s)) {
+          const nowVn = parseOffsetNow();
+          const hit = orders.find((o) => {
+            if (o.status !== 'pending') return false;
+            const t = toMs(o.created_at);
+            return t <= nowVn - 30000 && t >= nowVn - 24 * 3600000;
+          });
+          return hit ? { has_pending: 1 } : null;
+        }
+        if (/^SELECT 1 AS has_pending FROM order_upgrades/i.test(s)) {
+          const nowVn = parseOffsetNow();
+          const hit = upgrades.find((u) => {
+            if (u.status !== 'pending') return false;
+            const t = toMs(u.created_at);
+            return t <= nowVn - 30000 && t >= nowVn - 24 * 3600000;
+          });
+          return hit ? { has_pending: 1 } : null;
+        }
         if (/^SELECT \* FROM orders WHERE order_id = \?/i.test(s)) {
           return orders.find((o) => o.order_id === params[0]) || null;
         }
@@ -78,6 +98,14 @@ function createMockD1() {
       },
       async all() {
         const nowVn = parseOffsetNow();
+        if (/^SELECT external_tx_id FROM transactions WHERE external_tx_id IN/i.test(s)) {
+          const idSet = new Set(params.map(String));
+          return {
+            results: transactions
+              .filter((t) => t.external_tx_id && idSet.has(String(t.external_tx_id)))
+              .map((t) => ({ external_tx_id: t.external_tx_id }))
+          };
+        }
         if (/^SELECT order_id, total_vnd, pkg_id, email, order_type, created_at FROM orders WHERE status = 'pending' AND total_vnd = \?/i.test(s)) {
           const amt = Number(params[0]);
           const results = orders.filter((o) => o.status === 'pending' && o.total_vnd === amt && (o.expires_at ? toMs(o.expires_at) > nowVn : toMs(o.created_at) >= nowVn - 60 * 60000));
@@ -128,6 +156,7 @@ function createMockD1() {
         return { results: [] };
       },
       async run() {
+        if (/^\s*(INSERT|UPDATE|DELETE)\b/i.test(s)) writeCount++;
         const nowStr = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 19).replace('T', ' ');
         if (/^INSERT INTO sys_logs/i.test(s)) {
           const [level, action, details, ref] = params;
@@ -253,6 +282,8 @@ function createMockD1() {
     transactions,
     upgrades,
     logs,
+    getWriteCount: () => writeCount,
+    resetWriteCount: () => { writeCount = 0; },
     addOrder(o) {
       const nowStr = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 19).replace('T', ' ');
       orders.push({
@@ -613,5 +644,151 @@ describe('TinoPay BIDV Open API Webhook & VietQR (VA 963988TOCLYR)', () => {
     // Giữ nguyên số Zalo hỗ trợ
     expect(indexHtml).toContain('https://zalo.me/0917678211');
     expect(custJs).toContain('https://zalo.me/0917678211');
+  });
+
+  it('7. Lớp 2 Pull Fallback (TINOPAY_API_TOKEN): 0 ghi D1 khi nhàn rỗi hoặc không có GD mới; cứu được webhook HTTP 0 & chống trùng khi webhook bắn trễ', async () => {
+    const db = createMockD1();
+    const bgTasks = [];
+    const ctx = { waitUntil: (p) => bgTasks.push(p) };
+    const env = {
+      DB: db,
+      WEB_API_SECRET: 'ws',
+      WEB_API_SECRET2: 'ws2',
+      TINOPAY_WEBHOOK_TOKEN: 'tp_wh_tok',
+      TINOPAY_API_TOKEN: 'tp_api_tok_64',
+      TINOPAY_ALLOWED_VAS: '963988TOCLYR'
+    };
+    const cfg = {
+      WEB_API_SECRET2: 'ws2',
+      TINOPAY_API_TOKEN: 'tp_api_tok_64',
+      TINOPAY_API_BASE: 'https://pay.tino.vn',
+      TINOPAY_ALLOWED_VAS: ['963988TOCLYR']
+    };
+
+    // 7A. Không có đơn pending -> 0 gọi API TinoPay, 0 ghi D1
+    const fetchMock = vi.fn();
+    globalThis.fetch = fetchMock;
+    db.resetWriteCount();
+    const idleRes = await syncMissedTinoPayTransactions(env, cfg, ctx);
+    expect(idleRes.checked).toBe(false);
+    expect(idleRes.reason).toBe('no_pending_orders');
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(db.getWriteCount()).toBe(0);
+
+    // 7B. Có đơn pending > 30s, TinoPay chỉ trả GD đã có trong D1 -> có gọi GET nhưng 0 ghi D1
+    const olderTs = new Date(Date.now() + 7 * 3600 * 1000 - 120000).toISOString().slice(0, 19).replace('T', ' ');
+    db.addOrder({ order_id: 'DHPULL000001', total_vnd: 80000, created_at: olderTs, email: 'pull@test.com' });
+    db.transactions.push({
+      id: 1,
+      order_id: 'DHOLD0000001',
+      amount: 50000,
+      external_tx_id: 'TX_ALREADY_SEEN',
+      status: 'success',
+      created_at: olderTs
+    });
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
+      data: [{
+        transaction_id: 'TX_ALREADY_SEEN',
+        gateway: 'bidv',
+        transferType: 'in',
+        transferAmount: 50000,
+        virtualAccount: '963988TOCLYR',
+        code: 'DHOLD0000001',
+        content: 'DHOLD0000001'
+      }]
+    }), { status: 200 }));
+
+    db.resetWriteCount();
+    const noNewRes = await syncMissedTinoPayTransactions(env, cfg, ctx);
+    expect(noNewRes.checked).toBe(true);
+    expect(noNewRes.processed).toBe(0);
+    expect(noNewRes.matched).toBe(0);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0][0])).toContain('https://pay.tino.vn/api/transactions');
+    expect(String(fetchMock.mock.calls[0][0])).toContain('virtual_account=963988TOCLYR');
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer tp_api_tok_64');
+    expect(db.getWriteCount()).toBe(0);
+
+    // 7C. Webhook bị HTTP 0 -> Cron scheduled() kéo GD mới về, khớp đơn DHPULL000001 & gọi auto_fulfill 1 lần
+    const fulfillCalls = [];
+    globalThis.fetch = vi.fn(async (url, init = {}) => {
+      const u = String(url);
+      if (u.includes('pay.tino.vn/api/transactions')) {
+        return new Response(JSON.stringify({
+          data: [{
+            transaction_id: 'TX_MISSED_BY_HTTP0',
+            gateway: 'bidv',
+            transferType: 'in',
+            transferAmount: 80000,
+            virtualAccount: '963988TOCLYR',
+            code: 'DHPULL000001',
+            content: 'ZP999 DHPULL000001',
+            referenceCode: 'REF_MISS_01'
+          }]
+        }), { status: 200 });
+      }
+      if (u.includes('/api/internal/auto_fulfill')) {
+        fulfillCalls.push(JSON.parse(init.body || '{}'));
+        return new Response(JSON.stringify({ ok: true, results: { fulfilled: ['DHPULL000001'] } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    });
+
+    await paymentWorker.scheduled({}, env, ctx);
+    await Promise.all(bgTasks.splice(0));
+    expect(db.orders.find((o) => o.order_id === 'DHPULL000001').status).toBe('success');
+    expect(fulfillCalls).toHaveLength(1);
+
+    // 7D. Sau đó TinoPay retry Webhook lần 2 gửi lại ĐÚNG TX_MISSED_BY_HTTP0 -> 200 duplicate, 0 ghi thêm, không fulfill lần 2
+    db.resetWriteCount();
+    const lateWh = await paymentWorker.fetch(
+      new Request('https://pay.example/api/webhook/tinopay', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Apikey tp_wh_tok' },
+        body: JSON.stringify({
+          transaction_id: 'TX_MISSED_BY_HTTP0',
+          gateway: 'bidv',
+          transferType: 'in',
+          transferAmount: 80000,
+          virtualAccount: '963988TOCLYR',
+          code: 'DHPULL000001',
+          content: 'ZP999 DHPULL000001',
+          referenceCode: 'REF_MISS_01'
+        })
+      }),
+      env,
+      ctx
+    );
+    await Promise.all(bgTasks.splice(0));
+    const lateJson = await lateWh.json();
+    expect(lateWh.status).toBe(200);
+    expect(lateJson.duplicate).toBe(true);
+    expect(lateJson.status).toBe('duplicate_payment');
+    expect(db.getWriteCount()).toBe(0);
+    expect(fulfillCalls).toHaveLength(1);
+  });
+
+  it('8. Giao diện quá 5 phút trấn an khách & sửa dứt điểm lỗi kẹt header .nav-hidden', async () => {
+    const custJs = fs.readFileSync(path.resolve(process.cwd(), 'src/customer.js'), 'utf8');
+    const i18nJs = fs.readFileSync(path.resolve(process.cwd(), 'src/i18n.js'), 'utf8');
+
+    // UI quá 5 phút có copy mã đơn + nút Kiểm tra lại ngay + thông điệp trấn an (không hỏi "Bạn đã chuyển khoản chưa?")
+    expect(custJs).toContain('id="pendingTimeoutOrderWrap"');
+    expect(custJs).toContain('id="btnRecheckPendingOrder"');
+    expect(custJs).toContain('recheckPendingOrderNow');
+    expect(i18nJs).toContain('Đang chờ đồng bộ xác nhận từ ngân hàng');
+    expect(i18nJs).toContain('tiền của bạn hoàn toàn an toàn');
+    expect(i18nJs).not.toContain('Bạn đã chuyển khoản chưa?');
+    expect(i18nJs).toContain('pending_recheck_btn');
+    expect(i18nJs).toContain('pending_timeout_order_label');
+
+    // Header refresh được gọi khi rời checkout / chuyển portal / sau applyRouteScroll
+    expect(custJs).toContain('co.closest(\'#view-store\')?.classList.contains(\'active\')');
+    const enterPortalBlock = custJs.slice(custJs.indexOf('function enterPortal('), custJs.indexOf('async function openPortalByOrderId('));
+    expect(enterPortalBlock).toContain('updateFloatingSupportVisibility()');
+    const showLandingBlock = custJs.slice(custJs.indexOf('function showLandingPage('), custJs.indexOf('function scrollToPolicySection('));
+    expect(showLandingBlock).toContain('updateFloatingSupportVisibility()');
+    const applyScrollBlock = custJs.slice(custJs.indexOf('function applyRouteScroll('), custJs.indexOf('function updateFloatingSupportVisibility('));
+    expect(applyScrollBlock).toContain('updateFloatingSupportVisibility()');
   });
 });

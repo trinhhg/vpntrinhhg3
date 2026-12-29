@@ -2268,14 +2268,17 @@ function applyRouteScroll(routeKey, fromPopstate = false) {
   isRestoringScroll = true;
   if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
     window.scrollTo({ top: targetPos, behavior: 'instant' });
+    updateFloatingSupportVisibility();
     requestAnimationFrame(() => {
       window.scrollTo({ top: targetPos, behavior: 'instant' });
       setTimeout(() => {
         isRestoringScroll = false;
+        updateFloatingSupportVisibility();
       }, 60);
     });
   } else {
     isRestoringScroll = false;
+    updateFloatingSupportVisibility();
   }
 }
 
@@ -2304,8 +2307,16 @@ function updateFloatingSupportVisibility() {
 
   let inCheckout = false;
   if (co && !co.classList.contains('hidden')) {
-    const r = co.getBoundingClientRect();
-    if (r.top < window.innerHeight - 60 && r.bottom > 100) inCheckout = true;
+    const inActiveView = Boolean(
+      co.closest('#view-store')?.classList.contains('active') ||
+      (co.closest('#p-store')?.classList.contains('active') && $('view-portal')?.classList.contains('active'))
+    );
+    if (inActiveView) {
+      const r = co.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && r.top < window.innerHeight - 60 && r.bottom > 100) {
+        inCheckout = true;
+      }
+    }
   }
 
   let inFooterVisible = false;
@@ -2930,6 +2941,11 @@ function openCheckout(id, overridePkgs) {
   }
   document.body.classList.add('checkout-active');
   renderPaymentBox();
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => updateFloatingSupportVisibility());
+  } else {
+    updateFloatingSupportVisibility();
+  }
 }
 
 function renderDurationSelector(pkg) {
@@ -4849,6 +4865,7 @@ async function confirmPaid() {
   if ($('needSupport')) $('needSupport').checked = true;
   toggleZalo();
   document.body.classList.remove('checkout-active');
+  updateFloatingSupportVisibility();
   isUpgradeMode = false;
   isRenewMode = false;
   upgradeConfirmed = false;
@@ -4900,13 +4917,22 @@ function ensurePortalStatusDom() {
         <div class="flex flex-col items-center">
           <div class="relative w-16 h-16 flex items-center justify-center rounded-full bg-orange-100 dark:bg-orange-900/30 border-4 border-white dark:border-slate-800 shadow-sm mb-4 mx-auto"><i class="fas fa-clock-rotate-left text-3xl text-orange-500 dark:text-orange-400"></i> <span class="absolute -top-1 -right-1 flex h-4 w-4"> <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75"></span> <span class="relative inline-flex rounded-full h-4 w-4 bg-orange-500 border-2 border-white dark:border-slate-800"></span> </span></div>
           <h4 id="pendingTimeoutTitle" class="font-extrabold text-orange-700 dark:text-orange-400 text-sm md:text-lg uppercase" data-i18n="pending_timeout">${esc(t('pending_timeout', lang))}</h4>
-          <p id="pendingTimeoutDesc" class="text-orange-600 dark:text-orange-300 text-sm md:text-base font-bold mt-1 mb-4" data-i18n="pending_timeout_desc">${esc(t('pending_timeout_desc', lang))}</p>
-          <div class="w-full max-w-md mx-auto bg-white/80 dark:bg-black border border-orange-200 dark:border-orange-500/50 rounded-2xl px-4 py-3 shadow-sm text-left">
+          <p id="pendingTimeoutDesc" class="text-orange-600 dark:text-orange-300 text-sm md:text-base font-bold mt-1 mb-3 max-w-lg" data-i18n="pending_timeout_desc">${esc(t('pending_timeout_desc', lang))}</p>
+          <div id="pendingTimeoutOrderWrap" class="hidden mb-3 inline-flex items-center gap-2 bg-white dark:bg-slate-900 border border-orange-200 dark:border-orange-500/40 rounded-xl px-3.5 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer hover:border-orange-400 transition" onclick="copyText(document.getElementById('pendingTimeoutOrderCode')?.textContent?.trim() || '')">
+            <span data-i18n="pending_timeout_order_label">${esc(t('pending_timeout_order_label', lang))}</span>
+            <strong id="pendingTimeoutOrderCode" class="font-mono text-indigo-600 dark:text-indigo-300 font-black"></strong>
+            <i class="far fa-copy text-slate-400" aria-hidden="true"></i>
+          </div>
+          <div class="w-full max-w-md mx-auto bg-white/80 dark:bg-black border border-orange-200 dark:border-orange-500/50 rounded-2xl px-4 py-3 shadow-sm text-left mb-3">
             <div class="flex items-start gap-3">
               <i class="fas fa-circle-info text-orange-400 mt-0.5"></i>
               <p class="text-orange-800 dark:text-orange-300 text-xs md:text-sm font-medium" data-i18n="pending_timeout_hint">${esc(t('pending_timeout_hint', lang))}</p>
             </div>
           </div>
+          <button type="button" id="btnRecheckPendingOrder" onclick="recheckPendingOrderNow()" class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-5 py-2.5 rounded-xl text-xs md:text-sm shadow-sm transition active:scale-95">
+            <i class="fas fa-rotate-right" aria-hidden="true"></i>
+            <span data-i18n="pending_recheck_btn">${esc(t('pending_recheck_btn', lang))}</span>
+          </button>
         </div>
       </div>
       <div class="w-full flex flex-col items-center mt-3 border-t border-indigo-100 dark:border-slate-700 pt-4">
@@ -5000,6 +5026,12 @@ function updatePortalInfo(o) {
     }
     $('portalContentPending').classList.remove('hidden');
     $('pendingTitleUI').innerText = t('checking_tx', lang);
+    const toWrap = $('pendingTimeoutOrderWrap');
+    const toCode = $('pendingTimeoutOrderCode');
+    if (toWrap && toCode && o && o.id) {
+      toCode.textContent = String(o.id).trim();
+      toWrap.classList.remove('hidden');
+    }
     let orderStartTs = Number(o.createdTs) || 0;
     if (!orderStartTs && o.date) {
       const dParts = String(o.date).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
@@ -5055,6 +5087,12 @@ function renderPendingStatusBlock(targetOrd, now, isUpg) {
   }
   $('portalContentPending').classList.remove('hidden');
   $('pendingTitleUI').innerText = isUpg ? t('checking_upgrade', lang) : `${t('checking_tx', lang)} (#${targetOrd.id})`;
+  const toWrap = $('pendingTimeoutOrderWrap');
+  const toCode = $('pendingTimeoutOrderCode');
+  if (toWrap && toCode && targetOrd && targetOrd.id) {
+    toCode.textContent = String(targetOrd.id).trim();
+    toWrap.classList.remove('hidden');
+  }
   const startTs = Number(targetOrd.createdTs) || Date.now();
   const end = startTs + 300000;
   if (now >= end) {
@@ -5354,6 +5392,31 @@ function stopTick() {
   }
 }
 
+async function recheckPendingOrderNow() {
+  const btn = $('btnRecheckPendingOrder');
+  if (!btn || btn.disabled) return;
+  const origHtml = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = `<i class="fas fa-spinner fa-spin" aria-hidden="true"></i><span>${esc(t('pending_rechecking', lang))}</span>`;
+  try {
+    if (pendingChildOrder) {
+      await pollChildOrderLoop();
+    } else {
+      await refreshOrder();
+    }
+    const stillPending = (pendingChildOrder && normSt(pendingChildOrder.status) === 'pending')
+      || (!pendingChildOrder && oCache && normSt(oCache.status) === 'pending');
+    if (stillPending) {
+      showToast(t('pending_recheck_still_waiting', lang), 'info');
+    }
+  } finally {
+    if (btn.isConnected) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+    }
+  }
+}
+
 async function refreshOrder() {
   if (!oCache || isSwitchingPortalOrder) return;
   const targetOrderId = normOrderIdClean(oCache.id);
@@ -5503,6 +5566,7 @@ function enterPortal(o, auto) {
   renderPackages('all');
   pollLoop();
   document.body.classList.remove('checkout-active');
+  updateFloatingSupportVisibility();
   updatePwaVisibility();
 }
 
@@ -5690,6 +5754,7 @@ function showLandingPage() {
     robots: 'index, follow'
   });
   renderPackages('all');
+  updateFloatingSupportVisibility();
   updatePwaVisibility();
 }
 
@@ -5746,6 +5811,7 @@ function switchPortalTab(tabId, fromUpgrade = false, skipPush = false) {
 
   saveAndSwitchTabScroll(tabId);
   enablePortalFrame();
+  updateFloatingSupportVisibility();
 
   const targetOid = (oCache && oCache.id) || currentUrlOrderId || (location.pathname.match(/\/(DH[A-Za-z0-9_-]+)/) || [])[1] || '';
 
@@ -5849,6 +5915,7 @@ function logout() {
   document.documentElement.classList.remove('has-user-session');
   document.documentElement.removeAttribute('data-tab');
   document.body.classList.remove('checkout-active');
+  updateFloatingSupportVisibility();
   if (!$('view-store')) {
     if (typeof location !== 'undefined') location.assign('/');
     return;
@@ -5872,6 +5939,7 @@ function handleBrandLogoClick() {
   }
   $('checkoutSection')?.classList.add('hidden');
   document.body.classList.remove('checkout-active');
+  updateFloatingSupportVisibility();
   if (!$('view-store')) {
     if (typeof location !== 'undefined') location.assign('/');
     return;
@@ -6428,6 +6496,7 @@ const EXPOSED_FNS = {
   submitEmailVerifyModal: typeof submitEmailVerifyModal !== 'undefined' ? submitEmailVerifyModal : undefined,
   copyCurrentOrderId: typeof copyCurrentOrderId !== 'undefined' ? copyCurrentOrderId : undefined,
   retryPortalOrderLoad: typeof retryPortalOrderLoad !== 'undefined' ? retryPortalOrderLoad : undefined,
+  recheckPendingOrderNow: typeof recheckPendingOrderNow !== 'undefined' ? recheckPendingOrderNow : undefined,
   triggerPwaInstall: typeof triggerPwaInstall !== 'undefined' ? triggerPwaInstall : undefined,
   closePwaInstallGuideModal: typeof closePwaInstallGuideModal !== 'undefined' ? closePwaInstallGuideModal : undefined,
   showPolicyPage: typeof showPolicyPage !== 'undefined' ? showPolicyPage : undefined,
@@ -6617,6 +6686,8 @@ export {
   selectDuration,
   renderRichGuideHtml,
   enablePortalFrame,
+  updateFloatingSupportVisibility,
+  recheckPendingOrderNow,
   logout,
   handleBrandLogoClick,
   EXPOSED_FNS
