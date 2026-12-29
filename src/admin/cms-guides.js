@@ -2,23 +2,21 @@
  * Guides CMS Module (Categories, Rich Articles, Quill Editor, Live TOC, FAQ & Related)
  */
 
-import Quill from 'quill';
-import 'quill/dist/quill.snow.css';
 import DOMPurify from 'dompurify';
 import Sortable from 'sortablejs';
-import Swal from 'sweetalert2';
 
-export function registerCmsQuillBlots(escFn) {
-  const BlockEmbed = Quill.import('blots/block/embed');
-  if (!Quill.imports['formats/hr']) {
+export function registerCmsQuillBlots(escFn, QuillCtor) {
+  if (!QuillCtor) return;
+  const BlockEmbed = QuillCtor.import('blots/block/embed');
+  if (!QuillCtor.imports['formats/hr']) {
     class HrBlot extends BlockEmbed {
       static blotName = 'hr';
       static tagName = 'hr';
       static className = 'guide-hr';
     }
-    Quill.register(HrBlot);
+    QuillCtor.register(HrBlot);
   }
-  if (!Quill.imports['formats/ctaButton']) {
+  if (!QuillCtor.imports['formats/ctaButton']) {
     class CtaButtonBlot extends BlockEmbed {
       static blotName = 'ctaButton';
       static tagName = 'div';
@@ -59,7 +57,7 @@ export function registerCmsQuillBlots(escFn) {
         } : {};
       }
     }
-    Quill.register(CtaButtonBlot);
+    QuillCtor.register(CtaButtonBlot);
   }
 }
 
@@ -69,7 +67,30 @@ export function createCmsGuidesModule(deps) {
     getGuides, getPD
   } = deps;
 
-  registerCmsQuillBlots(esc);
+  let quillLibPromise = null;
+  const loadQuill = () => {
+    if (!quillLibPromise) {
+      quillLibPromise = Promise.all([import('quill'), import('quill/dist/quill.snow.css')]).then(([m]) => {
+        const Q = m.default || m;
+        registerCmsQuillBlots(esc, Q);
+        if (typeof window !== 'undefined') window.Quill = Q;
+        return Q;
+      });
+    }
+    return quillLibPromise;
+  };
+  let swalLibPromise = null;
+  const loadSwal = () => {
+    if (typeof window !== 'undefined' && window.Swal) return Promise.resolve(window.Swal);
+    if (!swalLibPromise) {
+      swalLibPromise = import('sweetalert2').then((m) => {
+        const S = m.default || m;
+        if (typeof window !== 'undefined') window.Swal = S;
+        return S;
+      });
+    }
+    return swalLibPromise;
+  };
 
   const DEF_TABS = [
     { id: 'android', name: 'Android', ic: 'fab fa-android', col: 'text-green-500' },
@@ -594,7 +615,8 @@ export function createCmsGuidesModule(deps) {
   }
 
   async function customCmsImageHandler() {
-    if (typeof Swal !== 'undefined') {
+    const Swal = await loadSwal().catch(() => null);
+    if (Swal) {
       const { value: formValues } = await Swal.fire({
         title: 'Chèn hình ảnh',
         html: `<div class="space-y-3 text-left text-xs"><div><label class="block font-bold text-slate-700 mb-1">Cách 1: Tải ảnh từ máy tính (PNG, JPG, WebP, GIF)</label><input type="file" id="swalImgFile" accept="image/*" class="w-full text-xs p-1.5 border border-slate-200 rounded-lg bg-white"></div><div class="relative flex py-1 items-center"><div class="flex-grow border-t border-slate-200"></div><span class="flex-shrink mx-2 text-slate-400 text-[10px] uppercase font-bold">Hoặc</span><div class="flex-grow border-t border-slate-200"></div></div><div><label class="block font-bold text-slate-700 mb-1">Cách 2: Dán đường link ảnh trực tiếp</label><input type="url" id="swalImgUrl" placeholder="https://domain.com/image.png" class="w-full p-2 text-xs border border-slate-200 rounded-lg outline-none font-mono"></div><div><label class="block font-bold text-slate-700 mb-1">Mô tả / Chú thích ảnh bên dưới (tùy chọn)</label><input type="text" id="swalImgCaption" placeholder="VD: Giao diện ứng dụng Hiddify sau khi kết nối thành công..." class="w-full p-2 text-xs border border-slate-200 rounded-lg outline-none"></div></div>`,
@@ -646,7 +668,8 @@ export function createCmsGuidesModule(deps) {
   }
 
   async function customCmsVideoHandler() {
-    if (typeof Swal !== 'undefined') {
+    const Swal = await loadSwal().catch(() => null);
+    if (Swal) {
       const { value: formValues } = await Swal.fire({
         title: 'Chèn video',
         html: `<div class="space-y-3 text-left text-xs"><div><label class="block font-bold text-slate-700 mb-1">Cách 1: Tải video từ máy tính (MP4, WebM)</label><input type="file" id="swalVideoFile" accept="video/mp4,video/webm" class="w-full text-xs p-1.5 border border-slate-200 rounded-lg bg-white"></div><div class="relative flex py-1 items-center"><div class="flex-grow border-t border-slate-200"></div><span class="flex-shrink mx-2 text-slate-400 text-[10px] uppercase font-bold">Hoặc</span><div class="flex-grow border-t border-slate-200"></div></div><div><label class="block font-bold text-slate-700 mb-1">Cách 2: Dán link YouTube / Video URL trực tiếp</label><input type="url" id="swalVideoUrl" placeholder="https://www.youtube.com/watch?v=... hoặc https://..." class="w-full p-2 text-xs border border-slate-200 rounded-lg outline-none font-mono"><span class="text-[10px] text-slate-400 mt-1 block">Tự động chuyển link YouTube thành chuẩn nhúng iframe mượt mà.</span></div><div><label class="block font-bold text-slate-700 mb-1">Mô tả / Chú thích video bên dưới (tùy chọn)</label><input type="text" id="swalVideoCaption" placeholder="VD: Video hướng dẫn cấu hình từng bước chi tiết..." class="w-full p-2 text-xs border border-slate-200 rounded-lg outline-none"></div></div>`,
@@ -706,7 +729,8 @@ export function createCmsGuidesModule(deps) {
   }
 
   async function openCmsCtaButtonModal() {
-    if (typeof Swal === 'undefined') {
+    const Swal = await loadSwal().catch(() => null);
+    if (!Swal) {
       const text = prompt('Tên nút (VD: Tải App Hiddify):');
       const url = prompt('Đường link URL:');
       if (!text || !url) return;
@@ -814,60 +838,73 @@ export function createCmsGuidesModule(deps) {
       $('cmsAddBtns').innerHTML = `<div class="flex items-center justify-between gap-2 min-w-0 flex-1"><span class="font-bold text-xs text-slate-700 truncate"><i class="fas fa-pen-nib text-slate-400 mr-1.5"></i>Soạn thảo Quill</span><span class="text-[11px] text-slate-400 whitespace-nowrap shrink-0">H2/H3 tự tạo mục lục · Ctrl+S lưu</span></div>`;
     }
 
-    if (typeof Quill !== 'undefined' && $('quillEditor')) {
-      if (!quillInst) {
-        quillInst = new Quill('#quillEditor', {
-          theme: 'snow',
-          placeholder: 'Bắt đầu soạn thảo hoặc dán bài viết Word vào đây...',
-          modules: { toolbar: [[{ header: [2, 3, false] }], ['bold', 'italic', 'underline', 'strike'], [{ color: [] }, { background: [] }], [{ list: 'ordered' }, { list: 'bullet' }], [{ align: [] }], ['link', 'image', 'video'], ['clean']] }
-        });
-        if (quillInst.keyboard && quillInst.keyboard.bindings) {
-          for (const k of Object.keys(quillInst.keyboard.bindings)) {
-            quillInst.keyboard.bindings[k] = (quillInst.keyboard.bindings[k] || []).filter((b) => {
-              if (b.format && b.format.list) return false;
-              if (String(b.handler || '').includes('list')) return false;
-              if (b.prefix && typeof b.prefix.test === 'function' && (b.prefix.test('1.') || b.prefix.test('*') || b.prefix.test('-'))) return false;
-              return true;
+    if ($('quillEditor')) {
+      const targetArt = curArt;
+      const syncQuillContent = () => {
+        if (!quillInst || targetArt !== curArt) return;
+        const cleanHtml = typeof DOMPurify !== 'undefined' ? sanitizeCmsHtml(curArtHtml) : curArtHtml;
+        if (quillInst.root.innerHTML !== cleanHtml) quillInst.root.innerHTML = cleanHtml;
+      };
+      if (quillInst) {
+        syncQuillContent();
+      } else {
+        loadQuill().then((Quill) => {
+          if (targetArt !== curArt || !$('quillEditor')) return;
+          if (!quillInst) {
+            quillInst = new Quill('#quillEditor', {
+              theme: 'snow',
+              placeholder: 'Bắt đầu soạn thảo hoặc dán bài viết Word vào đây...',
+              modules: { toolbar: [[{ header: [2, 3, false] }], ['bold', 'italic', 'underline', 'strike'], [{ color: [] }, { background: [] }], [{ list: 'ordered' }, { list: 'bullet' }], [{ align: [] }], ['link', 'image', 'video'], ['clean']] }
             });
-          }
-        }
-        const tbMod = quillInst.getModule('toolbar');
-        if (tbMod) {
-          tbMod.addHandler('image', customCmsImageHandler);
-          tbMod.addHandler('video', customCmsVideoHandler);
-        }
-        const tbEl = document.querySelector('.ql-toolbar');
-        if (tbEl && !tbEl.querySelector('.ql-btn-cta')) {
-          const customGroup = document.createElement('span');
-          customGroup.className = 'ql-formats';
-          customGroup.innerHTML = `<button type="button" class="ql-btn-cta" title="Chèn Nút Bấm / CTA nổi bật" style="width:auto;padding:0 8px;font-size:11px;font-weight:700;display:inline-flex;align-items:center;gap:4px;color:#4f46e5;"><i class="fas fa-rectangle-ad"></i> Nút CTA</button><button type="button" class="ql-btn-hr" title="Chèn Đường kẻ ngang phân cách (---)" style="width:auto;padding:0 8px;font-size:11px;font-weight:700;display:inline-flex;align-items:center;gap:4px;color:#475569;"><i class="fas fa-minus"></i> Đường kẻ</button>`;
-          tbEl.appendChild(customGroup);
-          customGroup.querySelector('.ql-btn-cta').onclick = openCmsCtaButtonModal;
-          customGroup.querySelector('.ql-btn-hr').onclick = insertCmsDivider;
-        }
-        quillInst.on('text-change', () => { curArtHtml = getEditorHtml(); cmsPrev(); });
-        quillInst.root.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            const sel = quillInst.getSelection();
-            if (sel) {
-              const [line, offset] = quillInst.getLine(sel.index);
-              if (line && (line.domNode.textContent || '').trim() === '---') {
-                e.preventDefault();
-                const lineStart = sel.index - offset;
-                quillInst.deleteText(lineStart, line.length());
-                quillInst.clipboard.dangerouslyPasteHTML(lineStart, '<hr class="my-6 border-t border-slate-300 dark:border-slate-700"><p><br></p>');
-                quillInst.setSelection(lineStart + 2);
-                curArtHtml = getEditorHtml();
-                cmsPrev();
-                return;
+            if (quillInst.keyboard && quillInst.keyboard.bindings) {
+              for (const k of Object.keys(quillInst.keyboard.bindings)) {
+                quillInst.keyboard.bindings[k] = (quillInst.keyboard.bindings[k] || []).filter((b) => {
+                  if (b.format && b.format.list) return false;
+                  if (String(b.handler || '').includes('list')) return false;
+                  if (b.prefix && typeof b.prefix.test === 'function' && (b.prefix.test('1.') || b.prefix.test('*') || b.prefix.test('-'))) return false;
+                  return true;
+                });
               }
             }
+            const tbMod = quillInst.getModule('toolbar');
+            if (tbMod) {
+              tbMod.addHandler('image', customCmsImageHandler);
+              tbMod.addHandler('video', customCmsVideoHandler);
+            }
+            const tbEl = document.querySelector('.ql-toolbar');
+            if (tbEl && !tbEl.querySelector('.ql-btn-cta')) {
+              const customGroup = document.createElement('span');
+              customGroup.className = 'ql-formats';
+              customGroup.innerHTML = `<button type="button" class="ql-btn-cta" title="Chèn Nút Bấm / CTA nổi bật" style="width:auto;padding:0 8px;font-size:11px;font-weight:700;display:inline-flex;align-items:center;gap:4px;color:#4f46e5;"><i class="fas fa-rectangle-ad"></i> Nút CTA</button><button type="button" class="ql-btn-hr" title="Chèn Đường kẻ ngang phân cách (---)" style="width:auto;padding:0 8px;font-size:11px;font-weight:700;display:inline-flex;align-items:center;gap:4px;color:#475569;"><i class="fas fa-minus"></i> Đường kẻ</button>`;
+              tbEl.appendChild(customGroup);
+              customGroup.querySelector('.ql-btn-cta').onclick = openCmsCtaButtonModal;
+              customGroup.querySelector('.ql-btn-hr').onclick = insertCmsDivider;
+            }
+            quillInst.on('text-change', () => { curArtHtml = getEditorHtml(); cmsPrev(); });
+            quillInst.root.addEventListener('keydown', (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                const sel = quillInst.getSelection();
+                if (sel) {
+                  const [line, offset] = quillInst.getLine(sel.index);
+                  if (line && (line.domNode.textContent || '').trim() === '---') {
+                    e.preventDefault();
+                    const lineStart = sel.index - offset;
+                    quillInst.deleteText(lineStart, line.length());
+                    quillInst.clipboard.dangerouslyPasteHTML(lineStart, '<hr class="my-6 border-t border-slate-300 dark:border-slate-700"><p><br></p>');
+                    quillInst.setSelection(lineStart + 2);
+                    curArtHtml = getEditorHtml();
+                    cmsPrev();
+                    return;
+                  }
+                }
+              }
+              if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); saveCms(); }
+            });
           }
-          if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); saveCms(); }
-        });
+          syncQuillContent();
+          cmsPrev();
+        }).catch(() => {});
       }
-      const cleanHtml = typeof DOMPurify !== 'undefined' ? sanitizeCmsHtml(curArtHtml) : curArtHtml;
-      if (quillInst.root.innerHTML !== cleanHtml) quillInst.root.innerHTML = cleanHtml;
     }
     cmsPrev();
   }
@@ -1018,10 +1055,8 @@ export function createCmsGuidesModule(deps) {
   }
 
   if (typeof window !== 'undefined') {
-    window.Quill = Quill;
     window.DOMPurify = DOMPurify;
     window.Sortable = Sortable;
-    window.Swal = Swal;
     window.cmsUpdateTabField = cmsUpdateTabField;
     window.cmsDelTabById = cmsDelTabById;
     window.artDelInTab = artDelInTab;

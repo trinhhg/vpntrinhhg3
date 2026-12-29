@@ -30,10 +30,20 @@ import {
   translateStaticDom
 } from './i18n.js';
 import Navigo from 'navigo';
-import Swal from 'sweetalert2';
 import DOMPurify from 'dompurify';
-import QRCodeLib from 'qrcode';
-import { domToPng } from 'modern-screenshot';
+
+let _qrLibPromise = null;
+const loadQrCodeLib = () => {
+  if (typeof window !== 'undefined' && window.QRCodeLib) return Promise.resolve(window.QRCodeLib);
+  if (!_qrLibPromise) {
+    _qrLibPromise = import('qrcode').then((m) => {
+      const Q = m.default || m;
+      if (typeof window !== 'undefined') window.QRCodeLib = Q;
+      return Q;
+    });
+  }
+  return _qrLibPromise;
+};
 
 // Drop-in compatible QRCode class for new QRCode(box, options)
 class QRCode {
@@ -43,7 +53,7 @@ class QRCode {
     const canvas = document.createElement('canvas');
     box.appendChild(canvas);
     const text = opts.text || '';
-    QRCodeLib.toCanvas(canvas, text, {
+    loadQrCodeLib().then((QRCodeLib) => QRCodeLib.toCanvas(canvas, text, {
       width: opts.width || 188,
       margin: 1,
       color: {
@@ -51,7 +61,7 @@ class QRCode {
         light: opts.colorLight || '#ffffff'
       },
       errorCorrectionLevel: 'H'
-    }).catch(err => {
+    })).catch(err => {
       console.error('Lỗi tạo QR:', err);
     });
   }
@@ -126,10 +136,8 @@ if (typeof window !== 'undefined') {
   window.closeImageLightbox = closeImageLightbox;
   window.openLightbox = openImageLightbox;
   window.Navigo = Navigo;
-  window.Swal = Swal;
   window.DOMPurify = DOMPurify;
   window.QRCode = QRCode;
-  window.QRCodeLib = QRCodeLib;
 }
 
 // ===== CẤU HÌNH: địa chỉ Worker của web này (gọi thẳng, không qua proxy Pages) =====
@@ -3934,6 +3942,7 @@ function resolveBankVietQrUrl(amount, memo) {
     } catch (_) {}
     try {
       const emv = buildVietQrEmvPayload(amt, cleanMemo);
+      const QRCodeLib = await loadQrCodeLib();
       const dataUrl = await QRCodeLib.toDataURL(emv, {
         width: 420,
         margin: 2,
@@ -4001,6 +4010,7 @@ function attachPaymentQrFallback(imgEl, { method, amount, memo, fallbacks }) {
       step++;
       try {
         const emv = buildVietQrEmvPayload(amount, memo);
+        const QRCodeLib = await loadQrCodeLib();
         const dataUrl = await QRCodeLib.toDataURL(emv, {
           width: 420,
           margin: 2,
@@ -4175,6 +4185,7 @@ async function preparePaymentCardSnapshot(expectedKey) {
           try { await snapImg.decode(); } catch (_) {}
         }
         const exactH = Math.ceil(mockupCard.getBoundingClientRect().height || mockupCard.scrollHeight || 640);
+        const { domToPng } = await import('modern-screenshot');
         dataUrl = await domToPng(mockupCard, {
           scale: 2,
           width: cardW,
@@ -4891,7 +4902,8 @@ async function confirmPaid() {
     localStorage.removeItem(CACHE_KEY);
   } catch (e) {}
   enterPortal(o, false);
-  router.navigate(`/portal/order/${encodeURIComponent(normOrderIdClean(o.id))}`);
+  const testQuery = (o.isTest || isTestMode()) ? '?test=1' : '';
+  router.navigate(`/portal/order/${encodeURIComponent(normOrderIdClean(o.id))}${testQuery}`);
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -4911,6 +4923,11 @@ function ensurePortalStatusDom() {
           </div>
         </div>
         <p id="pendingWaitText" class="text-indigo-700 dark:text-indigo-300 text-sm md:text-base font-bold mb-1" data-i18n="pending_wait">${esc(t('pending_wait', lang))}</p>
+        <div id="pendingActiveOrderWrap" class="hidden mt-2 mb-2 inline-flex items-center gap-2 bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-500/40 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer hover:border-indigo-400 transition" onclick="copyText(document.getElementById('pendingActiveOrderCode')?.textContent?.trim() || '')">
+          <span data-i18n="pending_timeout_order_label">${esc(t('pending_timeout_order_label', lang))}</span>
+          <strong id="pendingActiveOrderCode" class="font-mono text-indigo-600 dark:text-indigo-300 font-black"></strong>
+          <i class="far fa-copy text-slate-400" aria-hidden="true"></i>
+        </div>
         <div class="dots text-indigo-400 dark:text-indigo-500 text-xl leading-none"><span>•</span><span>•</span><span>•</span></div>
       </div>
       <div id="pendingTimeoutState" class="hidden w-full mb-2">
@@ -4943,7 +4960,12 @@ function ensurePortalStatusDom() {
     <div id="portalContentManual" class="hidden bg-gradient-to-br from-amber-50 via-white to-orange-50 dark:from-black dark:via-black dark:to-black border border-amber-200 dark:border-amber-500/80 p-6 md:p-8 rounded-3xl flex flex-col items-center text-center mb-6 shadow-sm dark:shadow-[0_0_15px_rgba(245,158,11,0.2)]">
       <div class="loader-ring amber"><i class="fas fa-hourglass-half"></i></div>
       <h4 class="font-extrabold text-amber-800 dark:text-amber-400 text-sm md:text-lg uppercase" data-i18n="pending_manual_title">${esc(t('pending_manual_title', lang))}</h4>
-      <p class="text-amber-700 dark:text-amber-300 text-xs md:text-sm font-bold mt-1 mb-4 max-w-md" data-i18n="pending_manual_desc">${esc(t('pending_manual_desc', lang))}</p>
+      <p class="text-amber-700 dark:text-amber-300 text-xs md:text-sm font-bold mt-1 mb-3 max-w-md" data-i18n="pending_manual_desc">${esc(t('pending_manual_desc', lang))}</p>
+      <div id="manualPendingOrderWrap" class="hidden mb-4 inline-flex items-center gap-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-500/40 rounded-xl px-3.5 py-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer hover:border-amber-400 transition" onclick="copyText(document.getElementById('manualPendingOrderCode')?.textContent?.trim() || '')">
+        <span data-i18n="pending_timeout_order_label">${esc(t('pending_timeout_order_label', lang))}</span>
+        <strong id="manualPendingOrderCode" class="font-mono text-amber-700 dark:text-amber-300 font-black"></strong>
+        <i class="far fa-copy text-slate-400" aria-hidden="true"></i>
+      </div>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full max-w-2xl mb-5">
         <div class="flex items-center gap-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-amber-800 dark:text-amber-400 text-left"><b class="bg-amber-500 text-white w-[22px] h-[22px] rounded-full flex items-center justify-center shrink-0">1</b><span data-i18n="manual_step_1">${esc(t('manual_step_1', lang))}</span></div>
         <div class="flex items-center gap-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-amber-800 dark:text-amber-400 text-left"><b class="bg-amber-500 text-white w-[22px] h-[22px] rounded-full flex items-center justify-center shrink-0">2</b><span data-i18n="manual_step_2">${esc(t('manual_step_2', lang))}</span></div>
@@ -5022,15 +5044,24 @@ function updatePortalInfo(o) {
   if (st === 'pending') {
     if (manual) {
       $('portalContentManual').classList.remove('hidden');
+      const mWrap = $('manualPendingOrderWrap');
+      const mCode = $('manualPendingOrderCode');
+      if (mWrap && mCode && o && o.id) {
+        mCode.textContent = String(o.id).trim();
+        mWrap.classList.remove('hidden');
+      }
       return;
     }
     $('portalContentPending').classList.remove('hidden');
     $('pendingTitleUI').innerText = t('checking_tx', lang);
     const toWrap = $('pendingTimeoutOrderWrap');
     const toCode = $('pendingTimeoutOrderCode');
-    if (toWrap && toCode && o && o.id) {
-      toCode.textContent = String(o.id).trim();
-      toWrap.classList.remove('hidden');
+    const actWrap = $('pendingActiveOrderWrap');
+    const actCode = $('pendingActiveOrderCode');
+    if (o && o.id) {
+      const ordText = String(o.id).trim();
+      if (toWrap && toCode) { toCode.textContent = ordText; toWrap.classList.remove('hidden'); }
+      if (actWrap && actCode) { actCode.textContent = ordText; actWrap.classList.remove('hidden'); }
     }
     let orderStartTs = Number(o.createdTs) || 0;
     if (!orderStartTs && o.date) {
@@ -5083,15 +5114,24 @@ function renderPendingStatusBlock(targetOrd, now, isUpg) {
   }
   if (manual) {
     $('portalContentManual').classList.remove('hidden');
+    const mWrap = $('manualPendingOrderWrap');
+    const mCode = $('manualPendingOrderCode');
+    if (mWrap && mCode && targetOrd && targetOrd.id) {
+      mCode.textContent = String(targetOrd.id).trim();
+      mWrap.classList.remove('hidden');
+    }
     return;
   }
   $('portalContentPending').classList.remove('hidden');
   $('pendingTitleUI').innerText = isUpg ? t('checking_upgrade', lang) : `${t('checking_tx', lang)} (#${targetOrd.id})`;
   const toWrap = $('pendingTimeoutOrderWrap');
   const toCode = $('pendingTimeoutOrderCode');
-  if (toWrap && toCode && targetOrd && targetOrd.id) {
-    toCode.textContent = String(targetOrd.id).trim();
-    toWrap.classList.remove('hidden');
+  const actWrap = $('pendingActiveOrderWrap');
+  const actCode = $('pendingActiveOrderCode');
+  if (targetOrd && targetOrd.id) {
+    const ordText = String(targetOrd.id).trim();
+    if (toWrap && toCode) { toCode.textContent = ordText; toWrap.classList.remove('hidden'); }
+    if (actWrap && actCode) { actCode.textContent = ordText; actWrap.classList.remove('hidden'); }
   }
   const startTs = Number(targetOrd.createdTs) || Date.now();
   const end = startTs + 300000;
@@ -5122,7 +5162,8 @@ async function pollChildOrderLoop() {
           pendingChildOrder = null;
           showToast(t('active', lang) + ` #${co.id} ✔`);
           enterPortal(co, false);
-          router.navigate(`/portal/order/${encodeURIComponent(normOrderIdClean(co.id))}`);
+          const testQuery = (co.isTest || isTestMode()) ? '?test=1' : '';
+          router.navigate(`/portal/order/${encodeURIComponent(normOrderIdClean(co.id))}${testQuery}`);
           return;
         }
         pendingChildOrder = co;

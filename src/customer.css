@@ -642,10 +642,6 @@ html.dark #guideText a.word-link {
   padding: 0 !important;
 }
 
-.swal2-container {
-  z-index: 1000000 !important;
-}
-
 /* ===== UI UX PRO MAX: ERGONOMIC DARK THEME (Công thái học chống mỏi mắt) ===== */
 * {
   touch-action: manipulation;
@@ -653,7 +649,7 @@ html.dark #guideText a.word-link {
 }
 
 /* Touch Targets >= 44px chuẩn M3/iOS (Loại trừ tuyệt đối nút Header, nút Footer, và các nút icon tròn/cố định w- h-) */
-button:not(.swal2-close):not(#mainNav button):not(#topNoticeBar button):not(#loginSearchBtn):not(#headerDrawerChevronBtn):not(#headerDrawerCloseBtn):not(#footerArea button):not(.p-0\.5):not(.p-1):not(.footer-social-btn):not(.tab-btn):not([class*="w-"]):not([class*="h-"]),
+button:not(#mainNav button):not(#topNoticeBar button):not(#loginSearchBtn):not(#headerDrawerChevronBtn):not(#headerDrawerCloseBtn):not(#footerArea button):not(.p-0\.5):not(.p-1):not(.footer-social-btn):not(.tab-btn):not([class*="w-"]):not([class*="h-"]),
 a[role="button"]:not(#footerArea a):not([class*="h-"]),
 .pay-btn,
 .dur-btn,
@@ -1132,70 +1128,6 @@ html.dark .loader-ring.amber::after {
 
 html.dark .loader-ring.amber i {
   color: #E6C078;
-}
-
-/* SweetAlert2 Toast chuẩn góc phải, nhỏ gọn */
-.swal2-container.swal2-top-end,
-.swal2-container.swal2-top {
-  z-index: 999999 !important;
-  pointer-events: none !important;
-}
-
-.swal2-container:not(.swal2-top-end):not(.swal2-top) {
-  z-index: 999999 !important;
-  pointer-events: auto !important;
-}
-
-.swal2-popup {
-  pointer-events: auto !important;
-}
-
-.swal2-popup.swal2-toast {
-  pointer-events: auto !important;
-  width: auto !important;
-  max-width: 340px !important;
-  min-width: 0 !important;
-  padding: 8px 14px !important;
-  border-radius: 12px !important;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.12), 0 8px 10px -6px rgba(0, 0, 0, 0.08) !important;
-  display: flex !important;
-  align-items: center !important;
-  margin-top: var(--toast-top-offset, 68px) !important;
-  margin-right: 12px !important;
-  background: #ffffff !important;
-  border: 1px solid #e2e8f0 !important;
-}
-
-.swal2-popup.swal2-toast .swal2-title {
-  font-size: 13px !important;
-  font-weight: 600 !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  line-height: 1.4 !important;
-  color: #1e293b !important;
-}
-
-.swal2-popup.swal2-toast .swal2-icon {
-  font-size: 10px !important;
-  width: 2em !important;
-  height: 2em !important;
-  min-width: 2em !important;
-  margin: 0 8px 0 0 !important;
-  flex-shrink: 0 !important;
-}
-
-.swal2-popup.swal2-toast .swal2-html-container {
-  margin: 0 !important;
-  padding: 0 !important;
-}
-
-html.dark .swal2-popup.swal2-toast {
-  background: var(--dm-bg-elevated) !important;
-  border-color: var(--dm-bd-subtle) !important;
-}
-
-html.dark .swal2-popup.swal2-toast .swal2-title {
-  color: var(--dm-t1) !important;
 }
 
 /* Hướng dẫn: căn chỉnh kích thước ảnh & video, hiệu ứng zoom ảnh */

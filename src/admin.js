@@ -473,6 +473,7 @@ const payOf = o => /alipay/i.test(o.method || "") ? "Alipay" : /weixin|wechat/i.
 
 // ===================== API + ĐĂNG NHẬP =====================
 let TOKEN = localStorage.getItem(SITE_KEY + "_tok") || "";
+let unauthorizedHandled = false;
 let myDev = localStorage.getItem(SITE_KEY + "_dev") || "";
 if (!myDev) {
   myDev = "DEV-" + genHex(9).toUpperCase();
@@ -488,6 +489,7 @@ function clearAdminIntervals() {
   if (adminClockTimer) { clearInterval(adminClockTimer); adminClockTimer = null; }
 }
 function toLogin(msg) {
+  const alreadyAtLogin = unauthorizedHandled && !TOKEN && !$("loginWrap")?.classList.contains("hidden");
   TOKEN = "";
   clearAdminIntervals();
   if (typeof clearTxPoll === "function") clearTxPoll();
@@ -500,7 +502,10 @@ function toLogin(msg) {
   $("hdr").classList.add("hidden");
   $("hdr").style.display = "none";
   $("loginWrap").classList.remove("hidden");
-  if (msg) toast(msg, "warn");
+  if (msg && !alreadyAtLogin) {
+    unauthorizedHandled = true;
+    toast(msg, "warn");
+  }
 }
 async function doLogin() {
   const pwEl = $("pwInput");
@@ -522,6 +527,7 @@ async function doLogin() {
     });
     const j = await r.json().catch(() => ({}));
     if (r.ok && j.token) {
+      unauthorizedHandled = false;
       TOKEN = j.token;
       localStorage.setItem(SITE_KEY + "_tok", TOKEN);
       $("pwInput").value = "";
@@ -702,11 +708,12 @@ function safeRun(label, fn) {
 }
 
 async function fetchAll(msg, throwOnError = false, explicitIsTest = undefined) {
+  if (!TOKEN) return null;
   const reqTest = explicitIsTest !== undefined ? !!explicitIsTest : isTestModeActive;
   const myEpoch = warehouseEpoch;
   try {
     const [pollRes, cmsRes, deadRes, devsRes, gRes, pkgsRes] = await Promise.allSettled([aj("/api/admin/poll", { isTest: reqTest }), aj("/api/cms", { isTest: reqTest }), aj("/api/deadlinks", { isTest: reqTest }), aj("/api/devices", { isTest: reqTest }), aj("/api/guides", { isTest: reqTest }), aj("/api/packages", { isTest: reqTest })]);
-    if (myEpoch !== warehouseEpoch) return null;
+    if (!TOKEN || myEpoch !== warehouseEpoch) return null;
     if (pollRes.status !== "fulfilled") {
       throw pollRes.reason || new Error("Không tải được dữ liệu chính (/api/admin/poll)");
     }
@@ -6338,13 +6345,20 @@ if (typeof document !== 'undefined') {
 // ===================== KHỞI ĐỘNG =====================
 let started = false;
 async function startApp(fresh) {
+  setOnUnauthorized(() => toLogin("Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại"));
+  if (fresh) unauthorizedHandled = false;
+  if (!fresh) {
+    const sessionOk = await checkTestModeStatus();
+    if (!sessionOk || !TOKEN) return;
+  }
   $("loginWrap").classList.add("hidden");
   document.documentElement.classList.add("has-tok");
   $("hdr").classList.remove("hidden");
   $("hdr").style.display = "flex";
   $("main").classList.remove("hidden");
   if (started) {
-    await checkTestModeStatus();
+    if (fresh) await checkTestModeStatus();
+    if (!TOKEN) return;
     fetchAll(false, false, isTestModeActive);
     return;
   }
@@ -6353,7 +6367,6 @@ async function startApp(fresh) {
     initAdminModalAccessibility();
   }
   started = true;
-  setOnUnauthorized(() => toLogin("Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại"));
   buildTabs();
   initAdminMobileSwipe();
   syncRelinkBackupUI();
@@ -6370,11 +6383,14 @@ async function startApp(fresh) {
   if (!ordersDb.length && $("ordBody")) {
     $("ordBody").innerHTML = '<div class="p-6 text-center text-slate-400 bg-white rounded-xl border border-slate-200 shadow-sm font-bold"><i class="fas fa-spinner fa-spin mr-2 text-indigo-500"></i>Đang tải dữ liệu...</div>';
   }
-  if (fresh) toast("Đăng nhập thành công!");
-  await checkTestModeStatus();
+  if (fresh) {
+    toast("Đăng nhập thành công!");
+    await checkTestModeStatus();
+    if (!TOKEN) return;
+  }
   fetchAll(false, false, isTestModeActive);
   if (initTab !== "t-trans") loadTx(true);
-  setTimeout(loadQuota, 1500);
+  setTimeout(() => { if (TOKEN) loadQuota(); }, 1500);
   clearAdminIntervals();
   adminPollTimer = setInterval(pollMain, 10000);
   adminStatusTimer = setInterval(loadStatus, 120000);
@@ -6508,7 +6524,7 @@ async function checkTestModeStatus() {
   const myEpoch = warehouseEpoch;
   try {
     const res = await aj("/api/admin/test/status?fast=1");
-    if (myEpoch !== warehouseEpoch) return;
+    if (myEpoch !== warehouseEpoch) return !!TOKEN;
     if (res && res.active !== undefined) {
       isTestModeActive = !!res.active;
       setServerTestMode(isTestModeActive);
@@ -6522,7 +6538,12 @@ async function checkTestModeStatus() {
       if ($("toggleTestMode")) $("toggleTestMode").checked = isTestModeActive;
       updateTestModeUI();
     }
-  } catch { setServerTestMode(isTestModeActive);
+    return !!TOKEN;
+  } catch (e) {
+    setServerTestMode(isTestModeActive);
+    const errMsg = String((e && e.message) || e || "");
+    if (!TOKEN || errMsg === "401" || /unauthorized/i.test(errMsg)) return false;
+    return true;
   }
 }
 

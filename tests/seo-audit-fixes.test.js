@@ -284,11 +284,11 @@ describe('SEO Audit Fixes (P0–P2) & Edge Worker (Step 3)', () => {
     expect(adminHtml).toContain('html.has-tok #loginWrap');
     expect(viteCfg).toContain('prioritizeStylesheetsInHead');
 
-    // Admin tab Vốn: bảng Tabulator desktop + card redesign riêng mobile, Cấp link phân màu, Soạn mail bỏ cuộn lồng, Gói cước có bộ sửa features
+    // Admin tab Vốn: bảng desktop thuần HTML (bỏ Tabulator) + card redesign riêng mobile, Cấp link phân màu, Soạn mail bỏ cuộn lồng, Gói cước có bộ sửa features
     const revenueJs = readSrc('src/admin/revenue.js');
     expect(revenueJs).toContain('id="mobileCostList"');
     expect(revenueJs).toContain('id="tabCostBox" class="hidden md:block w-full overflow-x-auto');
-    expect(revenueJs).toContain('responsive: 0');
+    expect(revenueJs).toContain('createCostDesktopTable');
     expect(revenueJs).toContain('Worker chưa cập nhật bản hỗ trợ Excel (.xlsx)');
     expect(revenueJs).toContain('renderMobileCostCards');
     expect(adminJs).toContain('addPkgFeature');

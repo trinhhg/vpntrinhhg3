@@ -72,8 +72,24 @@ function devVietQrProxy() {
   };
 }
 
+function stripFontAwesomeTtf() {
+  return {
+    name: 'strip-fontawesome-ttf',
+    generateBundle(_, bundle) {
+      for (const [fileName, chunk] of Object.entries(bundle)) {
+        if (fileName.endsWith('.css') && chunk.type === 'asset' && typeof chunk.source === 'string') {
+          chunk.source = chunk.source.replace(/,\s*url\([^)]*fa-[^)]*\.ttf[^)]*\)\s*format\(["']truetype["']\)/gi, '');
+        }
+        if (/fa-.*\.ttf$/i.test(fileName)) {
+          delete bundle[fileName];
+        }
+      }
+    }
+  };
+}
+
 export default defineConfig({
-  plugins: [prioritizeStylesheetsInHead(), devVietQrProxy()],
+  plugins: [prioritizeStylesheetsInHead(), devVietQrProxy(), stripFontAwesomeTtf()],
   build: {
     outDir: 'dist',
     emptyOutDir: true,
@@ -88,7 +104,6 @@ export default defineConfig({
           if (id.includes('node_modules')) {
             if (id.includes('chart.js')) return 'vendor-chart';
             if (id.includes('quill')) return 'vendor-quill';
-            if (id.includes('tabulator-tables')) return 'vendor-tabulator';
             if (id.includes('sweetalert2')) return 'vendor-swal';
             return 'vendor-core';
           }

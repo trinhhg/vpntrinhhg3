@@ -2,10 +2,6 @@
  * Revenue, Exchange Rates, Commission & Capital Cost Module
  */
 
-import currency from 'currency.js';
-import Chart from 'chart.js/auto';
-import { TabulatorFull as Tabulator } from 'tabulator-tables';
-import 'tabulator-tables/dist/css/tabulator_simple.min.css';
 import {
   COST_SOURCE_DEFAULTS,
   parseQuickCostDate,
@@ -37,6 +33,18 @@ export function createRevenueModule(deps) {
   let chartRevStacked = null;
   let chartPayDonut = null;
   let chartProfitArea = null;
+  let chartCtorPromise = null;
+  const loadChartJs = () => {
+    if (typeof window !== 'undefined' && window.Chart) return Promise.resolve(window.Chart);
+    if (!chartCtorPromise) {
+      chartCtorPromise = import('chart.js/auto').then((m) => {
+        const C = m.default || m;
+        if (typeof window !== 'undefined') window.Chart = C;
+        return C;
+      });
+    }
+    return chartCtorPromise;
+  };
   let tabCostTable = null;
   let tabCommTable = null;
 
@@ -62,13 +70,15 @@ export function createRevenueModule(deps) {
   }
 
   const cnyRate = () => getCentralRates().vndCny;
-  const curVal = (v, prec = 0) => (typeof currency !== 'undefined'
-    ? currency(v, { precision: prec, symbol: '' })
-    : {
-        value: Number(v) || 0,
-        add: (x) => ({ value: (Number(v) || 0) + (Number(x) || 0) }),
-        subtract: (x) => ({ value: (Number(v) || 0) - (Number(x) || 0) })
-      });
+  const curVal = (v, prec = 0) => {
+    const f = Math.pow(10, prec);
+    const val = Math.round((Number(v) || 0) * f) / f;
+    return {
+      value: val,
+      add: (x) => curVal(val + (Number(x) || 0), prec),
+      subtract: (x) => curVal(val - (Number(x) || 0), prec)
+    };
+  };
   const shortN = (v) => (v >= 1e6 ? (v / 1e6).toFixed(v >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'tr' : v >= 1e3 ? Math.round(v / 1e3) + 'k' : String(Math.round(v)));
   const monthLbl = (k) => (k === '000000' ? 'Không rõ' : `${+k.slice(4)}/${k.slice(2, 4)}`);
   const kpi = (l, v, sub, c) => `<div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm"><div class="text-[11px] font-bold text-slate-500 uppercase">${l}</div><div class="text-xl md:text-2xl font-black ${c || 'text-indigo-600'} mt-1 break-words">${v}</div>${sub ? `<div class="text-[11px] text-slate-400 mt-0.5">${sub}</div>` : ''}</div>`;
@@ -273,94 +283,96 @@ export function createRevenueModule(deps) {
     `;
 
     setTimeout(() => {
-      if (typeof Chart !== 'undefined') {
-        if (chartRevStacked) { try { chartRevStacked.destroy(); } catch {} }
-        const el1 = document.getElementById('chartRevStackedBox');
-        if (el1) {
-          el1.innerHTML = '<canvas id="cvRevStacked" style="max-height:280px; width:100%;"></canvas>';
-          const ctx1 = document.getElementById('cvRevStacked').getContext('2d');
-          chartRevStacked = new Chart(ctx1, {
-            type: 'bar',
-            data: {
-              labels: chartLabels,
-              datasets: [
-                { label: 'Ngân hàng VN', data: chartDataBank, backgroundColor: '#4f46e5', borderRadius: 4 },
-                { label: 'Alipay', data: chartDataAlipay, backgroundColor: '#0284c7', borderRadius: 4 },
-                { label: 'WeChat', data: chartDataWeChat, backgroundColor: '#10b981', borderRadius: 4 }
-              ]
-            },
-            options: {
-              responsive: true,
-              maintainAspectRatio: false,
-              scales: {
-                x: { stacked: true, grid: { display: false }, ticks: { font: { size: 11, weight: '600' } } },
-                y: { stacked: true, ticks: { callback: (v) => shortN(v) } }
+      loadChartJs().then((Chart) => {
+        if (typeof Chart !== 'undefined') {
+          if (chartRevStacked) { try { chartRevStacked.destroy(); } catch {} }
+          const el1 = document.getElementById('chartRevStackedBox');
+          if (el1) {
+            el1.innerHTML = '<canvas id="cvRevStacked" style="max-height:280px; width:100%;"></canvas>';
+            const ctx1 = document.getElementById('cvRevStacked').getContext('2d');
+            chartRevStacked = new Chart(ctx1, {
+              type: 'bar',
+              data: {
+                labels: chartLabels,
+                datasets: [
+                  { label: 'Ngân hàng VN', data: chartDataBank, backgroundColor: '#4f46e5', borderRadius: 4 },
+                  { label: 'Alipay', data: chartDataAlipay, backgroundColor: '#0284c7', borderRadius: 4 },
+                  { label: 'WeChat', data: chartDataWeChat, backgroundColor: '#10b981', borderRadius: 4 }
+                ]
               },
-              plugins: {
-                legend: { position: 'top', align: 'end', labels: { font: { size: 11, weight: 'bold' }, boxWidth: 12 } },
-                tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${fmtVnd(ctx.raw)} đ` } }
+              options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                  x: { stacked: true, grid: { display: false }, ticks: { font: { size: 11, weight: '600' } } },
+                  y: { stacked: true, ticks: { callback: (v) => shortN(v) } }
+                },
+                plugins: {
+                  legend: { position: 'top', align: 'end', labels: { font: { size: 11, weight: 'bold' }, boxWidth: 12 } },
+                  tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${fmtVnd(ctx.raw)} đ` } }
+                }
               }
-            }
-          });
-        }
+            });
+          }
 
-        if (chartPayDonut) { try { chartPayDonut.destroy(); } catch {} }
-        const el2 = document.getElementById('chartPayDonutBox');
-        if (el2) {
-          el2.innerHTML = '<canvas id="cvPayDonut" style="max-height:280px; width:100%;"></canvas>';
-          const ctx2 = document.getElementById('cvPayDonut').getContext('2d');
-          chartPayDonut = new Chart(ctx2, {
-            type: 'doughnut',
-            data: {
-              labels: ['Ngân hàng VN', 'Alipay', 'WeChat'],
-              datasets: [{
-                data: [by.Bank || 0, by.Alipay || 0, by.Weixin || 0],
-                backgroundColor: ['#4f46e5', '#0284c7', '#10b981'],
-                borderWidth: 2,
-                borderColor: '#ffffff'
-              }]
-            },
-            options: {
-              responsive: true,
-              maintainAspectRatio: false,
-              plugins: {
-                legend: { position: 'bottom', labels: { font: { size: 11, weight: 'bold' }, boxWidth: 12 } },
-                tooltip: { callbacks: { label: (ctx) => `${ctx.label}: ${fmtVnd(ctx.raw)} đ` } }
-              }
-            }
-          });
-        }
-
-        if (chartProfitArea) { try { chartProfitArea.destroy(); } catch {} }
-        const el3 = document.getElementById('chartProfitAreaBox');
-        if (el3) {
-          el3.innerHTML = '<canvas id="cvProfitArea" style="max-height:260px; width:100%;"></canvas>';
-          const ctx3 = document.getElementById('cvProfitArea').getContext('2d');
-          chartProfitArea = new Chart(ctx3, {
-            type: 'line',
-            data: {
-              labels: keys.map((k) => monthLbl(k)),
-              datasets: [
-                { label: 'Doanh thu', data: keys.map((k) => mt[k].vnd || 0), borderColor: '#4f46e5', backgroundColor: 'rgba(79, 70, 229, 0.1)', fill: true, tension: 0.3 },
-                { label: 'Chi phí vốn', data: keys.map((k) => costSum(k).total || 0), borderColor: '#f97316', backgroundColor: 'transparent', borderDash: [4, 4], tension: 0.3 },
-                { label: 'Lợi nhuận ròng', data: keys.map((k) => (mt[k].vnd || 0) - (costSum(k).total || 0)), borderColor: '#10b981', backgroundColor: 'rgba(16, 185, 129, 0.15)', fill: true, tension: 0.3 }
-              ]
-            },
-            options: {
-              responsive: true,
-              maintainAspectRatio: false,
-              scales: {
-                x: { grid: { display: false }, ticks: { font: { size: 11, weight: '600' } } },
-                y: { ticks: { callback: (v) => shortN(v) } }
+          if (chartPayDonut) { try { chartPayDonut.destroy(); } catch {} }
+          const el2 = document.getElementById('chartPayDonutBox');
+          if (el2) {
+            el2.innerHTML = '<canvas id="cvPayDonut" style="max-height:280px; width:100%;"></canvas>';
+            const ctx2 = document.getElementById('cvPayDonut').getContext('2d');
+            chartPayDonut = new Chart(ctx2, {
+              type: 'doughnut',
+              data: {
+                labels: ['Ngân hàng VN', 'Alipay', 'WeChat'],
+                datasets: [{
+                  data: [by.Bank || 0, by.Alipay || 0, by.Weixin || 0],
+                  backgroundColor: ['#4f46e5', '#0284c7', '#10b981'],
+                  borderWidth: 2,
+                  borderColor: '#ffffff'
+                }]
               },
-              plugins: {
-                legend: { position: 'top', align: 'end', labels: { font: { size: 11, weight: 'bold' }, boxWidth: 12 } },
-                tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${fmtVnd(ctx.raw)} đ` } }
+              options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                  legend: { position: 'bottom', labels: { font: { size: 11, weight: 'bold' }, boxWidth: 12 } },
+                  tooltip: { callbacks: { label: (ctx) => `${ctx.label}: ${fmtVnd(ctx.raw)} đ` } }
+                }
               }
-            }
-          });
+            });
+          }
+
+          if (chartProfitArea) { try { chartProfitArea.destroy(); } catch {} }
+          const el3 = document.getElementById('chartProfitAreaBox');
+          if (el3) {
+            el3.innerHTML = '<canvas id="cvProfitArea" style="max-height:260px; width:100%;"></canvas>';
+            const ctx3 = document.getElementById('cvProfitArea').getContext('2d');
+            chartProfitArea = new Chart(ctx3, {
+              type: 'line',
+              data: {
+                labels: keys.map((k) => monthLbl(k)),
+                datasets: [
+                  { label: 'Doanh thu', data: keys.map((k) => mt[k].vnd || 0), borderColor: '#4f46e5', backgroundColor: 'rgba(79, 70, 229, 0.1)', fill: true, tension: 0.3 },
+                  { label: 'Chi phí vốn', data: keys.map((k) => costSum(k).total || 0), borderColor: '#f97316', backgroundColor: 'transparent', borderDash: [4, 4], tension: 0.3 },
+                  { label: 'Lợi nhuận ròng', data: keys.map((k) => (mt[k].vnd || 0) - (costSum(k).total || 0)), borderColor: '#10b981', backgroundColor: 'rgba(16, 185, 129, 0.15)', fill: true, tension: 0.3 }
+                ]
+              },
+              options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                  x: { grid: { display: false }, ticks: { font: { size: 11, weight: '600' } } },
+                  y: { ticks: { callback: (v) => shortN(v) } }
+                },
+                plugins: {
+                  legend: { position: 'top', align: 'end', labels: { font: { size: 11, weight: 'bold' }, boxWidth: 12 } },
+                  tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${fmtVnd(ctx.raw)} đ` } }
+                }
+              }
+            });
+          }
         }
-      }
+      }).catch(() => {});
 
       const g = {};
       R.forEach((x) => {
@@ -961,37 +973,104 @@ export function createRevenueModule(deps) {
       }).join('');
     };
 
+    const createCostDesktopTable = (boxEl, rows, { paginationSize = 10, placeholder = 'Chưa có dữ liệu', columns = [] }) => {
+      let filterFn = () => true;
+      let sortCol = null;
+      let sortDir = 1;
+      let page = 1;
+
+      const getFiltered = () => {
+        const out = rows.filter((r) => filterFn(r));
+        if (sortCol && sortCol.sorter) {
+          out.sort((a, b) => sortDir * sortCol.sorter(a, b));
+        } else if (sortCol && sortCol.field) {
+          const f = sortCol.field;
+          out.sort((a, b) => {
+            const va = a[f];
+            const vb = b[f];
+            if (typeof va === 'number' && typeof vb === 'number') return sortDir * (va - vb);
+            return sortDir * String(va ?? '').localeCompare(String(vb ?? ''), 'vi');
+          });
+        }
+        return out;
+      };
+
+      const render = () => {
+        const filtered = getFiltered();
+        const totalPages = Math.max(1, Math.ceil(filtered.length / paginationSize));
+        if (page > totalPages) page = totalPages;
+        const start = (page - 1) * paginationSize;
+        const slice = filtered.slice(start, start + paginationSize);
+
+        const thead = columns.map((col, idx) => {
+          const active = sortCol === col;
+          const arrow = col.sortable === false ? '' : (active ? (sortDir > 0 ? ' ▲' : ' ▼') : ' ↕');
+          const cls = col.sortable === false ? '' : 'cursor-pointer select-none hover:bg-slate-100';
+          return `<th data-sort-idx="${idx}" class="px-3 py-2.5 text-[11px] font-bold text-slate-600 uppercase whitespace-nowrap ${col.align === 'center' ? 'text-center' : 'text-left'} ${cls}">${esc(col.title)}${arrow}</th>`;
+        }).join('');
+
+        const tbody = slice.length
+          ? slice.map((d) => `<tr class="border-t border-slate-100 hover:bg-slate-50/70 transition">${columns.map((col) => `<td class="px-3 py-2.5 align-middle ${col.align === 'center' ? 'text-center' : 'text-left'}">${col.render ? col.render(d) : esc(d[col.field] ?? '-')}</td>`).join('')}</tr>`).join('')
+          : `<tr><td colspan="${columns.length}" class="px-3 py-6 text-center text-xs text-slate-400 italic">${esc(placeholder)}</td></tr>`;
+
+        const pager = totalPages > 1
+          ? `<div class="flex items-center justify-end gap-2 px-3 py-2 border-t border-slate-100 bg-slate-50/60 text-[11px] font-bold text-slate-600"><button type="button" data-pg="prev" ${page <= 1 ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white disabled:opacity-40 hover:bg-slate-100">Trước</button><span>Trang ${page}/${totalPages} (${filtered.length})</span><button type="button" data-pg="next" ${page >= totalPages ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white disabled:opacity-40 hover:bg-slate-100">Sau</button></div>`
+          : '';
+
+        boxEl.innerHTML = `<div class="overflow-x-auto"><table class="w-full text-xs border-collapse"><thead class="bg-slate-50 border-b border-slate-200"><tr>${thead}</tr></thead><tbody>${tbody}</tbody></table></div>${pager}`;
+        boxEl.querySelectorAll('th[data-sort-idx]').forEach((th) => {
+          const col = columns[Number(th.dataset.sortIdx)];
+          if (!col || col.sortable === false) return;
+          th.onclick = () => {
+            if (sortCol === col) sortDir = -sortDir;
+            else { sortCol = col; sortDir = 1; }
+            page = 1;
+            render();
+          };
+        });
+        const prevBtn = boxEl.querySelector('button[data-pg="prev"]');
+        const nextBtn = boxEl.querySelector('button[data-pg="next"]');
+        if (prevBtn) prevBtn.onclick = () => { if (page > 1) { page--; render(); } };
+        if (nextBtn) nextBtn.onclick = () => { if (page < totalPages) { page++; render(); } };
+      };
+
+      render();
+      return {
+        setFilter(fn) {
+          filterFn = typeof fn === 'function' ? fn : () => true;
+          page = 1;
+          render();
+        },
+        redraw() {},
+        destroy() { boxEl.innerHTML = ''; }
+      };
+    };
+
     const mobileCostEl = $('mobileCostList');
     bindCostTableActions(mobileCostEl);
     renderMobileCostCards(costRows, mobileCostEl, $('costSearchInput')?.value || '', 'Chưa có chi phí vốn nào');
 
     const costBox = $('tabCostBox');
-    if (costBox && typeof Tabulator !== 'undefined') {
+    if (costBox) {
       bindCostTableActions(costBox);
-      tabCostTable = new Tabulator(costBox, {
-        data: costRows,
-        layout: 'fitColumns',
-        responsiveLayout: 'collapse',
-        pagination: true,
+      tabCostTable = createCostDesktopTable(costBox, costRows, {
         paginationSize: 10,
         placeholder: 'Chưa có chi phí vốn nào',
         columns: [
-          { formatter: 'responsiveCollapse', width: 30, minWidth: 30, hozAlign: 'center', resizable: false, headerSort: false, responsive: 0 },
-          { title: 'Ngày mua', field: 'dateStr', sorter: (a, b, aRow, bRow) => (aRow.getData().ts || 0) - (bRow.getData().ts || 0), minWidth: 86, responsive: 0 },
-          { title: 'Nguồn', field: 'src', minWidth: 80, responsive: 1, formatter: (cell) => `<span class="font-bold text-slate-800">${esc(cell.getValue())}</span>` },
-          { title: 'Dung lượng', field: 'cap', minWidth: 96, responsive: 1, formatter: (cell) => esc(cell.getValue() || '-') },
-          { title: 'Giá tiền', field: 'totalNum', minWidth: 100, responsive: 0, formatter: (cell) => { const d = cell.getRow().getData(); return d.payType === 'commission' ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[11px]">0 ¥ · Hoa hồng ¥${trimNum(d.commValue)}</span>` : `<span class="font-extrabold text-indigo-700">${esc(d.priceDisplay)}</span>`; } },
-          { title: 'Ghi chú', field: 'note', minWidth: 100, responsive: 2, formatter: (cell) => `<span class="text-slate-600">${esc(cell.getValue() || '-')}</span>` },
-          { title: 'Thao tác', field: 'id', headerSort: false, hozAlign: 'center', width: 84, minWidth: 84, responsive: 0, formatter: (cell) => { const d = cell.getRow().getData(); return makeCostActionBtnsHtml(d.id, `${d.src} ${d.cap}`); } }
+          { title: 'Ngày mua', field: 'dateStr', sorter: (a, b) => (a.ts || 0) - (b.ts || 0) },
+          { title: 'Nguồn', field: 'src', render: (d) => `<span class="font-bold text-slate-800">${esc(d.src)}</span>` },
+          { title: 'Dung lượng', field: 'cap', render: (d) => esc(d.cap || '-') },
+          { title: 'Giá tiền', field: 'totalNum', render: (d) => (d.payType === 'commission' ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[11px]">0 ¥ · Hoa hồng ¥${trimNum(d.commValue)}</span>` : `<span class="font-extrabold text-indigo-700">${esc(d.priceDisplay)}</span>`) },
+          { title: 'Ghi chú', field: 'note', render: (d) => `<span class="text-slate-600">${esc(d.note || '-')}</span>` },
+          { title: 'Thao tác', field: 'id', sortable: false, align: 'center', render: (d) => makeCostActionBtnsHtml(d.id, `${d.src} ${d.cap}`) }
         ]
       });
-      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { try { tabCostTable?.redraw(true); } catch {} });
       const searchEl = $('costSearchInput');
       if (searchEl) {
-        searchEl.addEventListener('input', () => {
+        searchEl.oninput = () => {
           if (tabCostTable) tabCostTable.setFilter(buildCostTableFilter(searchEl.value));
           renderMobileCostCards(costRows, mobileCostEl, searchEl.value, 'Chưa có chi phí vốn nào');
-        });
+        };
       }
     }
 
@@ -1000,31 +1079,26 @@ export function createRevenueModule(deps) {
     renderMobileCostCards(commRows, mobileCommEl, $('commSearchInput')?.value || '', 'Chưa có đơn 0 CNY dùng hoa hồng nào');
 
     const commBox = $('tabCommBox');
-    if (commBox && typeof Tabulator !== 'undefined') {
+    if (commBox) {
       bindCostTableActions(commBox);
-      tabCommTable = new Tabulator(commBox, {
-        data: commRows,
-        layout: 'fitColumns',
-        responsiveLayout: 'collapse',
-        pagination: true,
+      tabCommTable = createCostDesktopTable(commBox, commRows, {
         paginationSize: 8,
         placeholder: 'Chưa có đơn 0 CNY dùng hoa hồng nào',
         columns: [
-          { formatter: 'responsiveCollapse', width: 30, minWidth: 30, hozAlign: 'center', resizable: false, headerSort: false, responsive: 0 },
-          { title: 'Ngày mua', field: 'dateStr', sorter: (a, b, aRow, bRow) => (aRow.getData().ts || 0) - (bRow.getData().ts || 0), minWidth: 86, responsive: 0 },
-          { title: 'Nguồn', field: 'src', minWidth: 80, responsive: 1, formatter: (cell) => `<span class="font-bold text-slate-800">${esc(cell.getValue())}</span>` },
-          { title: 'Dung lượng', field: 'cap', minWidth: 96, responsive: 1, formatter: (cell) => esc(cell.getValue() || '-') },
-          { title: 'Hoa hồng đã dùng', field: 'commValue', minWidth: 105, responsive: 0, formatter: (cell) => `<span class="font-extrabold text-amber-700">¥${trimNum(cell.getValue())}</span>` },
-          { title: 'Ghi chú', field: 'note', minWidth: 100, responsive: 2, formatter: (cell) => `<span class="text-slate-600">${esc(cell.getValue() || '-')}</span>` },
-          { title: 'Thao tác', field: 'id', headerSort: false, hozAlign: 'center', width: 96, minWidth: 96, formatter: (cell) => { const d = cell.getRow().getData(); return makeCostActionBtnsHtml(d.id, `${d.src} ${d.cap}`); } }
+          { title: 'Ngày mua', field: 'dateStr', sorter: (a, b) => (a.ts || 0) - (b.ts || 0) },
+          { title: 'Nguồn', field: 'src', render: (d) => `<span class="font-bold text-slate-800">${esc(d.src)}</span>` },
+          { title: 'Dung lượng', field: 'cap', render: (d) => esc(d.cap || '-') },
+          { title: 'Hoa hồng đã dùng', field: 'commValue', render: (d) => `<span class="font-extrabold text-amber-700">¥${trimNum(d.commValue)}</span>` },
+          { title: 'Ghi chú', field: 'note', render: (d) => `<span class="text-slate-600">${esc(d.note || '-')}</span>` },
+          { title: 'Thao tác', field: 'id', sortable: false, align: 'center', render: (d) => makeCostActionBtnsHtml(d.id, `${d.src} ${d.cap}`) }
         ]
       });
       const commSearchEl = $('commSearchInput');
       if (commSearchEl) {
-        commSearchEl.addEventListener('input', () => {
+        commSearchEl.oninput = () => {
           if (tabCommTable) tabCommTable.setFilter(buildCostTableFilter(commSearchEl.value));
           renderMobileCostCards(commRows, mobileCommEl, commSearchEl.value, 'Chưa có đơn 0 CNY dùng hoa hồng nào');
-        });
+        };
       }
     }
   }
@@ -1187,10 +1261,6 @@ export function createRevenueModule(deps) {
   }
 
   if (typeof window !== 'undefined') {
-    window.currency = currency;
-    window.CurrencyJs = currency;
-    window.Tabulator = Tabulator;
-    window.Chart = Chart;
     window.saveRevRates = saveRevRates;
     window.setRevMonth = setRevMonth;
     window.setRevTab = setRevTab;

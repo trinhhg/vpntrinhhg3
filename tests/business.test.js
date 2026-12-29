@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import DOMPurify from 'dompurify';
-import currency from 'currency.js';
+
+const roundMoney = (v, prec = 0) => {
+  const f = Math.pow(10, prec);
+  return Math.round((Number(v) || 0) * f) / f;
+};
 
 describe('tests/business.test.js — Nghiệp vụ Tính toán, Phân bổ & CMS', () => {
   describe('Tính toán giá gói & Mã giảm giá (Coupon Calculation)', () => {
@@ -8,8 +12,8 @@ describe('tests/business.test.js — Nghiệp vụ Tính toán, Phân bổ & CMS
       const basePrice = 200000; // 200.000 đ
       const discountPercent = 15; // 15%
       
-      const discountAmount = currency(basePrice).multiply(discountPercent).divide(100).value;
-      const finalPrice = currency(basePrice).subtract(discountAmount).value;
+      const discountAmount = roundMoney((basePrice * discountPercent) / 100);
+      const finalPrice = roundMoney(basePrice - discountAmount);
 
       expect(discountAmount).toBe(30000);
       expect(finalPrice).toBe(170000);
@@ -19,7 +23,7 @@ describe('tests/business.test.js — Nghiệp vụ Tính toán, Phân bổ & CMS
       const basePrice = 50000;
       const couponFixedDiscount = 70000; // Giảm nhiều hơn giá gói
 
-      const finalPrice = Math.max(0, currency(basePrice).subtract(couponFixedDiscount).value);
+      const finalPrice = Math.max(0, roundMoney(basePrice - couponFixedDiscount));
       expect(finalPrice).toBe(0);
     });
 
