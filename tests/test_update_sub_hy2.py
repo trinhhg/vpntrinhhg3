@@ -3,6 +3,7 @@ import base64
 import sys
 import types
 import unittest
+import urllib.parse
 from unittest.mock import AsyncMock, patch
 
 # Allow running unit tests even when PyYAML is not installed locally (GitHub Actions installs it via update.yml).
@@ -162,28 +163,91 @@ class TestUpdateSubHy2(unittest.TestCase):
         self.assertEqual(update_sub.normalize_region_flags("🇨🇳JP02"), "🇯🇵JP02")
         self.assertEqual(update_sub.normalize_region_flags("东京 03"), "🇯🇵 东京 03")
 
-        # Liangxin: strip multipliers ONLY on SG & JP, add leading 0 to 1-2 digit node numbers (idempotent)
+        # Liangxin: compact 1-line format keeping tier, 🎬 for streaming, dropping BGP/ISP/redundant city,
+        # stripping multipliers ONLY on SG & JP, sequential 3-digit numbering per group, safe fallback for new nodes
         sg1 = update_sub.clean_liangxin_node("🇸🇬新加坡专线03|BGP|0.5x")
-        self.assertEqual(sg1, "🇸🇬新加坡专线003|BGP - VPNTrinhHg")
+        self.assertEqual(sg1, "🇸🇬 新加坡专线 003 - VPNTrinhHg")
         self.assertEqual(update_sub.clean_liangxin_node(sg1), sg1)
 
         jp1 = update_sub.clean_liangxin_node("🇧🇩日本高速02 1.5x|CUCM")
-        self.assertEqual(jp1, "🇯🇵日本高速002 - VPNTrinhHg")
+        self.assertEqual(jp1, "🇯🇵 日本高速 002 - VPNTrinhHg")
         self.assertEqual(update_sub.clean_liangxin_node(jp1), jp1)
 
         jp2 = update_sub.clean_liangxin_node("🇯🇵东京[2x] 4")
-        self.assertEqual(jp2, "🇯🇵东京 04 - VPNTrinhHg")
+        self.assertEqual(jp2, "🇯🇵 日本 004 - VPNTrinhHg")
 
         sg2 = update_sub.clean_liangxin_node("🇸🇬SG05|2倍|流媒体")
-        self.assertEqual(sg2, "🇸🇬SG005|流媒体 - VPNTrinhHg")
+        self.assertEqual(sg2, "🇸🇬 新加坡 005 🎬 - VPNTrinhHg")
 
-        # Other regions keep their multiplier, still get leading zero
+        # Other regions keep normalized multiplier and drop BGP/ISP/redundant city
         hk1 = update_sub.clean_liangxin_node("🇨🇳香港专线03|0.5x|CMCU")
-        self.assertEqual(hk1, "🇭🇰香港专线003|0.5x - VPNTrinhHg")
+        self.assertEqual(hk1, "🇭🇰 香港专线 003 0.5x - VPNTrinhHg")
         self.assertEqual(update_sub.clean_liangxin_node(hk1), hk1)
 
-        tw1 = update_sub.clean_liangxin_node("🇨🇳台湾03|2x|CTCU")
-        self.assertEqual(tw1, "🇹🇼台湾003|2x - VPNTrinhHg")
+        tw1 = update_sub.clean_liangxin_node("🇨🇳台湾高速03|BGP|流媒体|2x|CTCU")
+        self.assertEqual(tw1, "🇹🇼 台湾高速 003 🎬 2x - VPNTrinhHg")
+
+        us1 = update_sub.clean_liangxin_node("🇺🇸美国洛杉矶01|流媒体|0.01x")
+        self.assertEqual(us1, "🇺🇸 美国 001 🎬 0.01x - VPNTrinhHg")
+
+        uk1 = update_sub.clean_liangxin_node("🇬🇧英国伦敦02|流媒体|0.1x")
+        self.assertEqual(uk1, "🇬🇧 英国 002 🎬 0.1x - VPNTrinhHg")
+
+        # New / unknown / unusual nodes stay clean and never get dropped
+        self.assertEqual(update_sub.clean_liangxin_node("🇰🇷韩国IEPL01|BGP|CMCU"), "🇰🇷 韩国IEPL 001 - VPNTrinhHg")
+        self.assertEqual(update_sub.clean_liangxin_node("🇫🇷法国专线02|BGP|流媒体"), "🇫🇷 法国专线 002 🎬 - VPNTrinhHg")
+        self.assertEqual(update_sub.clean_liangxin_node("🇧🇷巴西高速01|BGP"), "🇧🇷 巴西高速 001 - VPNTrinhHg")
+        self.assertEqual(update_sub.clean_liangxin_node("🇿🇦南非03|流媒体|0.5x"), "🇿🇦 南非 003 🎬 0.5x - VPNTrinhHg")
+        self.assertEqual(update_sub.clean_liangxin_node("Special Edge Relay"), "Special Edge Relay - VPNTrinhHg")
+
+    def test_liangxin_dynamic_list_sequential_and_idempotent(self):
+        raw_names = [
+            "🇯🇵日本高速01",
+            "🇯🇵日本高速02",
+            "🇯🇵日本高速01|BGP",
+            "🇯🇵日本专线01|BGP|流媒体|1.5x",
+            "🇸🇬新加坡专线01|BGP|流媒体|0.5x",
+            "🇹🇼台湾高速01|BGP|流媒体",
+            "🇺🇸美国高速01|0.1x",
+            "🇺🇸美国洛杉矶01|流媒体|0.01x",
+            "🇬🇧英国伦敦01|0.1x",
+            "🇬🇧英国伦敦01|流媒体|0.1x",
+            "🇰🇷韩国IEPL01|BGP|CMCU",
+            "🇧🇷巴西高速01|BGP",
+            "Special Edge Relay",
+        ]
+        raw_uris = "\n".join(
+            f"vless://11111111-1111-1111-1111-111111111111@s{i}.example.com:443?type=tcp&security=tls#{urllib.parse.quote(n)}"
+            for i, n in enumerate(raw_names)
+        )
+        b64_out, _, _ = update_sub.process_b64(raw_uris, "Liangxin", hy2_pin_cache={})
+        dec_lines = base64.b64decode(b64_out + "=" * ((-len(b64_out)) % 4)).decode("utf-8").splitlines()
+        out_names = [
+            urllib.parse.unquote(l.split("#", 1)[1])
+            for l in dec_lines if "127.0.0.1" not in l
+        ]
+        expected = [
+            "🇯🇵 日本高速 001 - VPNTrinhHg",
+            "🇯🇵 日本高速 002 - VPNTrinhHg",
+            "🇯🇵 日本高速 003 - VPNTrinhHg",
+            "🇯🇵 日本专线 001 🎬 - VPNTrinhHg",
+            "🇸🇬 新加坡专线 001 🎬 - VPNTrinhHg",
+            "🇹🇼 台湾高速 001 🎬 - VPNTrinhHg",
+            "🇺🇸 美国高速 001 0.1x - VPNTrinhHg",
+            "🇺🇸 美国 001 🎬 0.01x - VPNTrinhHg",
+            "🇬🇧 英国 001 0.1x - VPNTrinhHg",
+            "🇬🇧 英国 001 🎬 0.1x - VPNTrinhHg",
+            "🇰🇷 韩国IEPL 001 - VPNTrinhHg",
+            "🇧🇷 巴西高速 001 - VPNTrinhHg",
+            "Special Edge Relay - VPNTrinhHg",
+        ]
+        self.assertEqual(out_names, expected)
+        self.assertEqual(len(out_names), len(set(out_names)))
+
+        # Idempotent second pass
+        counters_2 = {}
+        second_pass = [update_sub.clean_liangxin_node(n, counters_2) for n in out_names]
+        self.assertEqual(second_pass, expected)
 
 
 if __name__ == "__main__":

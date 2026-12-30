@@ -630,20 +630,22 @@ describe('Hidden Subscription & Hysteria2 (hy2) Technical Audit (TDD)', () => {
     expect(cleanKittyNode('🇧🇩Japan 01')).toBe('🇯🇵 VIP 日本 01 - VPNTrinhHg');
 
     const sg1 = cleanLiangxinNode('🇸🇬新加坡专线03|BGP|0.5x');
-    expect(sg1).toBe('🇸🇬新加坡专线003|BGP - VPNTrinhHg');
+    expect(sg1).toBe('🇸🇬 新加坡专线 003 - VPNTrinhHg');
     expect(cleanLiangxinNode(sg1)).toBe(sg1);
 
     const jp1 = cleanLiangxinNode('🇧🇩日本高速02 1.5x|CUCM');
-    expect(jp1).toBe('🇯🇵日本高速002 - VPNTrinhHg');
+    expect(jp1).toBe('🇯🇵 日本高速 002 - VPNTrinhHg');
     expect(cleanLiangxinNode(jp1)).toBe(jp1);
 
-    expect(cleanLiangxinNode('🇯🇵东京[2x] 4')).toBe('🇯🇵东京 04 - VPNTrinhHg');
-    expect(cleanLiangxinNode('🇸🇬SG05|2倍|流媒体')).toBe('🇸🇬SG005|流媒体 - VPNTrinhHg');
+    expect(cleanLiangxinNode('🇯🇵东京[2x] 4')).toBe('🇯🇵 日本 004 - VPNTrinhHg');
+    expect(cleanLiangxinNode('🇸🇬SG05|2倍|流媒体')).toBe('🇸🇬 新加坡 005 🎬 - VPNTrinhHg');
 
     const hk1 = cleanLiangxinNode('🇨🇳香港专线03|0.5x|CMCU');
-    expect(hk1).toBe('🇭🇰香港专线003|0.5x - VPNTrinhHg');
+    expect(hk1).toBe('🇭🇰 香港专线 003 0.5x - VPNTrinhHg');
     expect(cleanLiangxinNode(hk1)).toBe(hk1);
-    expect(cleanLiangxinNode('🇨🇳台湾03|2x|CTCU')).toBe('🇹🇼台湾003|2x - VPNTrinhHg');
+    expect(cleanLiangxinNode('🇨🇳台湾高速03|BGP|流媒体|2x|CTCU')).toBe('🇹🇼 台湾高速 003 🎬 2x - VPNTrinhHg');
+    expect(cleanLiangxinNode('🇺🇸美国洛杉矶01|流媒体|0.01x')).toBe('🇺🇸 美国 001 🎬 0.01x - VPNTrinhHg');
+    expect(cleanLiangxinNode('🇬🇧英国伦敦02|流媒体|0.1x')).toBe('🇬🇧 英国 002 🎬 0.1x - VPNTrinhHg');
 
     // Verify stale GLOBAL_SUBS cache is re-normalized at serve time for single /v1, combo /v4, and custom /v7
     const staleLxB64 = Buffer.from([
@@ -688,9 +690,9 @@ describe('Hidden Subscription & Hysteria2 (hy2) Technical Audit (TDD)', () => {
       { waitUntil: () => {} }
     );
     const ySingle = await rSingle.text();
-    expect(ySingle).toContain('🇹🇼台湾003 - VPNTrinhHg');
-    expect(ySingle).toContain('🇯🇵日本002 - VPNTrinhHg');
-    expect(ySingle).toContain('🇸🇬新加坡专线001 - VPNTrinhHg');
+    expect(ySingle).toContain('🇹🇼 台湾 001 - VPNTrinhHg');
+    expect(ySingle).toContain('🇯🇵 日本 001 - VPNTrinhHg');
+    expect(ySingle).toContain('🇸🇬 新加坡专线 001 - VPNTrinhHg');
     expect(ySingle).not.toContain('🇨🇳台湾');
     expect(ySingle).not.toContain('🇧🇩日本');
     expect(ySingle).not.toContain('1.5x');
@@ -705,8 +707,8 @@ describe('Hidden Subscription & Hysteria2 (hy2) Technical Audit (TDD)', () => {
       { waitUntil: () => {} }
     );
     const sbCombo = await rCombo.text();
-    expect(sbCombo).toContain('🇹🇼台湾003 - VPNTrinhHg');
-    expect(sbCombo).toContain('🇯🇵日本002 - VPNTrinhHg');
+    expect(sbCombo).toContain('🇹🇼 台湾 001 - VPNTrinhHg');
+    expect(sbCombo).toContain('🇯🇵 日本 001 - VPNTrinhHg');
     expect(sbCombo).toContain('🇯🇵日本专线005 - VPNTrinhHg');
     expect(sbCombo).not.toContain('🇨🇳台湾');
     expect(sbCombo).not.toContain('🇧🇩日本');
@@ -723,5 +725,95 @@ describe('Hidden Subscription & Hysteria2 (hy2) Technical Audit (TDD)', () => {
     expect(jCustom.outbounds.find(o => o.server === 'twc.example.com').tag).toBe('🇹🇼台湾01');
     expect(jCustom.outbounds.find(o => o.server === 'jpc.example.com').tag).toBe('🇯🇵日本02');
     expect(jCustom.outbounds.find(o => o.type === 'selector').outbounds).toEqual(['🇹🇼台湾01', '🇯🇵日本02']);
+  });
+
+  it('TC-S16: Liangxin dynamic node list keeps tiers, uses 🎬, avoids (2) collisions, handles unknown/unusual nodes, and is idempotent', async () => {
+    const rawNames = [
+      '🇯🇵日本高速01',
+      '🇯🇵日本高速02',
+      '🇯🇵日本高速01|BGP',
+      '🇯🇵日本专线01|BGP|流媒体|1.5x',
+      '🇸🇬新加坡专线01|BGP|流媒体|0.5x',
+      '🇹🇼台湾高速01|BGP|流媒体',
+      '🇺🇸美国高速01|0.1x',
+      '🇺🇸美国洛杉矶01|流媒体|0.01x',
+      '🇬🇧英国伦敦01|0.1x',
+      '🇬🇧英国伦敦01|流媒体|0.1x',
+      '🇰🇷韩国IEPL01|BGP|CMCU',
+      '🇫🇷法国专线02|BGP|流媒体',
+      '🇧🇷巴西高速01|BGP',
+      '🇿🇦南非03|流媒体|0.5x',
+      'Special Edge Relay',
+    ];
+    const expected = [
+      '🇯🇵 日本高速 001 - VPNTrinhHg',
+      '🇯🇵 日本高速 002 - VPNTrinhHg',
+      '🇯🇵 日本高速 003 - VPNTrinhHg',
+      '🇯🇵 日本专线 001 🎬 - VPNTrinhHg',
+      '🇸🇬 新加坡专线 001 🎬 - VPNTrinhHg',
+      '🇹🇼 台湾高速 001 🎬 - VPNTrinhHg',
+      '🇺🇸 美国高速 001 0.1x - VPNTrinhHg',
+      '🇺🇸 美国 001 🎬 0.01x - VPNTrinhHg',
+      '🇬🇧 英国 001 0.1x - VPNTrinhHg',
+      '🇬🇧 英国 001 🎬 0.1x - VPNTrinhHg',
+      '🇰🇷 韩国IEPL 001 - VPNTrinhHg',
+      '🇫🇷 法国专线 001 🎬 - VPNTrinhHg',
+      '🇧🇷 巴西高速 001 - VPNTrinhHg',
+      '🇿🇦 南非 001 🎬 0.5x - VPNTrinhHg',
+      'Special Edge Relay - VPNTrinhHg',
+    ];
+
+    const rawUris = rawNames
+      .map((n, i) => `vless://11111111-1111-1111-1111-111111111111@s${i}.example.com:443?type=tcp&security=tls#${encodeURIComponent(n)}`)
+      .join('\n');
+    const { newB64, yamlStr, singboxStr, error } = processB64(rawUris, infoNames, VP, 'liangxin');
+    expect(error).toBeUndefined();
+    const outNames = Buffer.from(newB64, 'base64').toString('utf8')
+      .split('\n')
+      .filter(l => l.includes('://') && !l.includes('127.0.0.1'))
+      .map(l => decodeURIComponent(l.slice(l.lastIndexOf('#') + 1)));
+
+    expect(outNames).toEqual(expected);
+    expect(new Set(outNames).size).toBe(outNames.length);
+    expect(outNames.some(n => /\(2\)$/.test(n))).toBe(false);
+    expect(yamlStr).toContain('s14.example.com');
+    const sb = JSON.parse(singboxStr);
+    expect(sb.outbounds.some(o => o.server === 's14.example.com' && o.tag === 'Special Edge Relay - VPNTrinhHg')).toBe(true);
+
+    // Idempotent second pass through processB64 (same as cache re-clean)
+    const cleanUris = outNames
+      .map((n, i) => `vless://11111111-1111-1111-1111-111111111111@s${i}.example.com:443?type=tcp&security=tls#${encodeURIComponent(n)}`)
+      .join('\n');
+    const second = processB64(cleanUris, infoNames, VP, 'liangxin');
+    const outNames2 = Buffer.from(second.newB64, 'base64').toString('utf8')
+      .split('\n')
+      .filter(l => l.includes('://') && !l.includes('127.0.0.1'))
+      .map(l => decodeURIComponent(l.slice(l.lastIndexOf('#') + 1)));
+    expect(outNames2).toEqual(expected);
+
+    // Verify dynamic growth/shrink works cleanly via serve-time KV cache re-clean
+    const shrunkB64 = Buffer.from(
+      ['🇯🇵日本高速01|BGP', '🇯🇵日本高速09|BGP', '🇰🇷韩国IEPL04|BGP']
+        .map((n, i) => `vless://11111111-1111-1111-1111-111111111111@d${i}.example.com:443?type=tcp&security=tls#${encodeURIComponent(n)}`)
+        .join('\n'),
+      'utf8'
+    ).toString('base64');
+    const kvStore = new Map([
+      ['GLOBAL_ROUTER', JSON.stringify({
+        lxDyn1: { origTok: 'lxDynOrig', origUrl: 'https://sub1.7777699.xyz/api/v1/owo?OwO=lxDynOrig', provider: 'lx', protocol: 'v1', expDate: '30/12/2030' },
+      })],
+      ['GLOBAL_SUBS', JSON.stringify({ lxDynOrig: { body_b64: shrunkB64 } })],
+    ]);
+    const resDyn = await workerMod.default.fetch(
+      new Request('https://worker.example.com/v1/VPNTrinhHg?OwO=lxDyn1', {
+        headers: { 'User-Agent': 'FlClash/v0.9.5' },
+      }),
+      { VPN_KV3: { get: async k => kvStore.get(k) ?? null, put: async () => {}, delete: async () => {} } },
+      { waitUntil: () => {} }
+    );
+    const yDyn = await resDyn.text();
+    expect(yDyn).toContain('🇯🇵 日本高速 001 - VPNTrinhHg');
+    expect(yDyn).toContain('🇯🇵 日本高速 002 - VPNTrinhHg');
+    expect(yDyn).toContain('🇰🇷 韩国IEPL 001 - VPNTrinhHg');
   });
 });

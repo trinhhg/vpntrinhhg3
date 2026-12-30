@@ -1500,9 +1500,32 @@ REGION_FLAG_RULES = [
 ]
 FLAG_EMOJI_RE = re.compile(r"[\U0001F1E6-\U0001F1FF]{2}")
 LX_STRIP_MULT_RE = re.compile(r"新加坡|狮城|獅城|singapore|(?<![a-zA-Z])sg(?![a-zA-Z])|🇸🇬|日本|东京|東京|大阪|名古屋|福冈|福岡|札幌|埼玉|冲绳|沖繩|japan|tokyo|osaka|(?<![a-zA-Z])jp(?![a-zA-Z])|🇯🇵", re.IGNORECASE)
-LX_MULT_SEG_RE = re.compile(r"^[(\[【]?\s*(?:\d+(?:\.\d+)?\s*(?:[xX×]|倍率?)|[xX×]\s*\d+(?:\.\d+)?)\s*[)\]】]?$")
-LX_MULT_BRACKET_RE = re.compile(r"[\s\-_]*[(\[【]\s*(?:\d+(?:\.\d+)?\s*(?:[xX×]|倍率?)|[xX×]\s*\d+(?:\.\d+)?)\s*[)\]】]")
-LX_MULT_INLINE_RE = re.compile(r"(?:^|[\s\-_])(?:\d+(?:\.\d+)?\s*(?:[xX×]|倍率?)|[xX×]\s*\d+(?:\.\d+)?)(?=$|[\s\-_])")
+LX_DROP_TAGS = {"BGP", "CUCM", "CMCU", "CTCUCM", "CTCU"}
+LX_STREAM_RE = re.compile(r"流媒体|流媒體|解锁|解鎖|🎬", re.IGNORECASE)
+LX_MULT_SEG_RE = re.compile(r"^[(\[【]?\s*(?:(\d+(?:\.\d+)?)\s*(?:[xX×]|倍率?)|[xX×]\s*(\d+(?:\.\d+)?))\s*[)\]】]?$")
+LX_MULT_BRACKET_RE = re.compile(r"[\s\-_]*[(\[【]\s*(?:(\d+(?:\.\d+)?)\s*(?:[xX×]|倍率?)|[xX×]\s*(\d+(?:\.\d+)?))\s*[)\]】]")
+LX_MULT_INLINE_RE = re.compile(r"(?:^|[\s\-_])(?:(\d+(?:\.\d+)?)\s*(?:[xX×]|倍率?)|[xX×]\s*(\d+(?:\.\d+)?))(?=$|[\s\-_])")
+LX_NUM_RE = re.compile(r"(?<![\d.xX×vV(])(\d{1,3})(?:\s*号)?(?![\d.xX×倍GMKk)])")
+LX_COUNTRY_CANONICAL = [
+    (re.compile(r"香港|hong\s*kong|(?<![a-zA-Z])hk(?![a-zA-Z])", re.IGNORECASE), "🇭🇰", "香港", None),
+    (re.compile(r"[台臺][湾灣]|台北|臺北|新北|高雄|台中|臺中|台南|臺南|桃园|桃園|彰化|新竹|基隆|嘉义|嘉義|taiwan|(?<![a-zA-Z])tw(?![a-zA-Z])", re.IGNORECASE), "🇹🇼", "台湾", re.compile(r"台北|臺北|新北|高雄|台中|臺中|台南|臺南|桃园|桃園|彰化|新竹|基隆|嘉义|嘉義")),
+    (re.compile(r"日本|东京|東京|大阪|名古屋|福冈|福岡|札幌|埼玉|冲绳|沖繩|japan|tokyo|osaka|(?<![a-zA-Z])jp(?![a-zA-Z])", re.IGNORECASE), "🇯🇵", "日本", re.compile(r"东京|東京|大阪|名古屋|福冈|福岡|札幌|埼玉|冲绳|沖繩")),
+    (re.compile(r"新加坡|狮城|獅城|singapore|(?<![a-zA-Z])sg(?![a-zA-Z])", re.IGNORECASE), "🇸🇬", "新加坡", re.compile(r"狮城|獅城")),
+    (re.compile(r"美国|美國|洛杉矶|洛杉磯|圣何塞|聖何塞|西雅图|西雅圖|硅谷|纽约|紐約|达拉斯|芝加哥|凤凰城|亚特兰大|迈阿密|华盛顿|united\s*states|america|(?<![a-zA-Z])us(?![a-zA-Z])", re.IGNORECASE), "🇺🇸", "美国", re.compile(r"洛杉矶|洛杉磯|圣何塞|聖何塞|西雅图|西雅圖|硅谷|纽约|紐約|达拉斯|芝加哥|凤凰城|亚特兰大|迈阿密|华盛顿")),
+    (re.compile(r"英国|英國|伦敦|倫敦|曼彻斯特|united\s*kingdom|(?<![a-zA-Z])uk(?![a-zA-Z])", re.IGNORECASE), "🇬🇧", "英国", re.compile(r"伦敦|倫敦|曼彻斯特")),
+    (re.compile(r"韩国|韓國|首尔|首爾|春川|釜山|korea|seoul|(?<![a-zA-Z])kr(?![a-zA-Z])", re.IGNORECASE), "🇰🇷", "韩国", re.compile(r"首尔|首爾|春川|釜山")),
+    (re.compile(r"德国|德國|法兰克福|法蘭克福|柏林|germany|frankfurt|(?<![a-zA-Z])de(?![a-zA-Z])", re.IGNORECASE), "🇩🇪", "德国", re.compile(r"法兰克福|法蘭克福|柏林")),
+    (re.compile(r"荷兰|荷蘭|阿姆斯特丹|netherlands|(?<![a-zA-Z])nl(?![a-zA-Z])", re.IGNORECASE), "🇳🇱", "荷兰", re.compile(r"阿姆斯特丹")),
+    (re.compile(r"马来西亚|馬來西亞|吉隆坡|malaysia|(?<![a-zA-Z])my(?![a-zA-Z])", re.IGNORECASE), "🇲🇾", "马来西亚", re.compile(r"吉隆坡")),
+    (re.compile(r"法国|法國|巴黎|马赛|france|paris|(?<![a-zA-Z])fr(?![a-zA-Z])", re.IGNORECASE), "🇫🇷", "法国", re.compile(r"巴黎|马赛")),
+    (re.compile(r"加拿大|多伦多|温哥华|蒙特利尔|canada|(?<![a-zA-Z])ca(?![a-zA-Z])", re.IGNORECASE), "🇨🇦", "加拿大", re.compile(r"多伦多|温哥华|蒙特利尔")),
+    (re.compile(r"澳大利亚|澳洲|悉尼|墨尔本|australia|(?<![a-zA-Z])au(?![a-zA-Z])", re.IGNORECASE), "🇦🇺", "澳大利亚", re.compile(r"悉尼|墨尔本")),
+    (re.compile(r"越南|胡志明|河内|vietnam|(?<![a-zA-Z])vn(?![a-zA-Z])", re.IGNORECASE), "🇻🇳", "越南", re.compile(r"胡志明|河内")),
+    (re.compile(r"泰国|泰國|曼谷|thailand|(?<![a-zA-Z])th(?![a-zA-Z])", re.IGNORECASE), "🇹🇭", "泰国", re.compile(r"曼谷")),
+    (re.compile(r"印度|孟买|新德里|india|(?<![a-zA-Z])in(?![a-zA-Z])", re.IGNORECASE), "🇮🇳", "印度", re.compile(r"孟买|新德里")),
+    (re.compile(r"俄罗斯|俄羅斯|莫斯科|圣彼得堡|russia|(?<![a-zA-Z])ru(?![a-zA-Z])", re.IGNORECASE), "🇷🇺", "俄罗斯", re.compile(r"莫斯科|圣彼得堡")),
+    (re.compile(r"土耳其|伊斯坦布尔|turkey|(?<![a-zA-Z])tr(?![a-zA-Z])", re.IGNORECASE), "🇹🇷", "土耳其", re.compile(r"伊斯坦布尔")),
+]
 
 
 def normalize_region_flags(name: str) -> str:
@@ -1533,41 +1556,112 @@ def normalize_region_flags(name: str) -> str:
 
 
 # ── HAI BỘ QUY TẮC CHUẨN HÓA TÊN NODE RIÊNG BIỆT (LIANGXIN & DJJC) ───────────
-# v2.7 — Đồng bộ clean_liangxin_node với worker.js: xóa hệ số nhân SG/JP và thêm 1 số 0 cho số thứ tự 1-2 chữ số
-def clean_liangxin_node(raw_name: str) -> str:
+# v2.8 — Đồng bộ clean_liangxin_node với worker.js: gọn 1 dòng giữ tuyến, 流媒体 → 🎬, bỏ |BGP/ISP/thành phố thừa, đánh số nối liền 3 chữ số
+def clean_liangxin_node(raw_name: str, group_counters: dict | None = None) -> str:
     """
     Quy tắc độc lập Liangxin (khớp 100% cleanLiangxinNode trên worker.js):
-    1. Đổi cờ HK/TW/JP/SG... triệt để (không dính 🇨🇳/中国 hay cờ sai)
-    2. Lọc bỏ ISP: CUCM, CTCU, CMCU, CTCUCM
-    3. Xóa hệ số nhân chỉ riêng trên node Singapore & Nhật Bản
-    4. Thêm 1 số 0 vào số thứ tự node 1-2 chữ số (vd 03 -> 003, 3 -> 03, idempotent với 003)
-    5. Hậu tố: - VPNTrinhHg
+    <Cờ> <Quốc gia> [Tuyến] <STT 3 chữ số> [🎬] [Hệ số] - VPNTrinhHg
+    - Bỏ BGP + ISP (CUCM, CTCU, CMCU, CTCUCM)
+    - Đổi 流媒体/流媒體/解锁/解鎖 → 🎬
+    - Xóa hệ số nhân riêng trên SG/JP; các nước khác giữ chuẩn <số>x
+    - Bỏ thành phố thừa khi khớp từ điển nước; nước/tuyến mới vẫn giữ nguyên
+    - Đánh số nối liền 3 chữ số theo cụm khi truyền group_counters (idempotent)
     """
     if not raw_name: return "Liangxin - VPNTrinhHg"
     try:
-        s = re.sub(r"\s*-\s*VPNTrinhHg$", "", raw_name.strip()).strip()
+        s = re.sub(r"\s*-\s*VPNTrinhHg(?:\s*\(\d+\))?$", "", raw_name.strip()).strip()
         s = normalize_region_flags(s)
-        parts = [p.strip() for p in s.split("|") if p.strip()]
-        clean_parts = [p for p in parts if p.upper() not in ISP_DROP_KEYWORDS]
-        if LX_STRIP_MULT_RE.search(s):
-            next_parts = []
-            for p in clean_parts:
-                if LX_MULT_SEG_RE.match(p):
-                    continue
-                p2 = LX_MULT_BRACKET_RE.sub("", p)
-                p2 = LX_MULT_INLINE_RE.sub(" ", p2)
-                p2 = re.sub(r"[\s\-_]+$", "", p2)
-                p2 = re.sub(r"\s{2,}", " ", p2).strip()
-                if p2:
-                    next_parts.append(p2)
-            clean_parts = next_parts
-        s = "|".join(clean_parts) if clean_parts else s
-        s = re.sub(r"(?<![\d.xX×vV(])(\d{1,2})(?:\s*号)?(?![\d.xX×倍GMKk)])", lambda m: "0" + m.group(1), s)
-        return f"{normalize_region_flags(s)} - VPNTrinhHg"
+        is_sg_or_jp = bool(LX_STRIP_MULT_RE.search(s))
+        has_stream = False
+        mult = ""
+        kept_parts = []
+
+        for raw_part in s.split("|"):
+            p = raw_part.strip()
+            if not p or p.upper() in LX_DROP_TAGS:
+                continue
+            if LX_STREAM_RE.search(p):
+                has_stream = True
+                p = re.sub(r"\s{2,}", " ", LX_STREAM_RE.sub(" ", p)).strip()
+            if not p or p.upper() in LX_DROP_TAGS:
+                continue
+
+            m_seg = LX_MULT_SEG_RE.match(p)
+            if m_seg:
+                val = m_seg.group(1) or m_seg.group(2)
+                if not is_sg_or_jp and not mult and val:
+                    mult = f"{val}x"
+                continue
+
+            def _pick_bracket_mult(m):
+                nonlocal mult
+                val = m.group(1) or m.group(2)
+                if not is_sg_or_jp and not mult and val:
+                    mult = f"{val}x"
+                return ""
+
+            def _pick_inline_mult(m):
+                nonlocal mult
+                val = m.group(1) or m.group(2)
+                if not is_sg_or_jp and not mult and val:
+                    mult = f"{val}x"
+                return " "
+
+            p = LX_MULT_BRACKET_RE.sub(_pick_bracket_mult, p)
+            p = LX_MULT_INLINE_RE.sub(_pick_inline_mult, p)
+            p = re.sub(r"^[\s\-_]+|[\s\-_]+$", "", p)
+            p = re.sub(r"\s{2,}", " ", p).strip()
+            if p:
+                kept_parts.append(p)
+
+        core = re.sub(r"\s{2,}", " ", " ".join(kept_parts)).strip()
+        if not core:
+            fb = normalize_region_flags(re.sub(r"\s*-\s*VPNTrinhHg(?:\s*\(\d+\))?$", "", raw_name.strip()).strip())
+            return f"{fb} - VPNTrinhHg" if fb else "Liangxin - VPNTrinhHg"
+
+        num_match = LX_NUM_RE.search(core)
+        orig_num = num_match.group(1) if num_match else ""
+        if num_match:
+            core = LX_NUM_RE.sub(" ", core, count=1)
+            core = re.sub(r"^[\s\-_]+|[\s\-_]+$", "", core)
+            core = re.sub(r"\s{2,}", " ", core).strip()
+
+        matched_countries = [entry for entry in LX_COUNTRY_CANONICAL if entry[0].search(core)]
+        flag_head_match = re.match(r"^([\U0001F1E6-\U0001F1FF]{2})\s*(.*)$", core)
+        base_label = core
+        has_flag = bool(flag_head_match)
+
+        if len(matched_countries) == 1:
+            country_re, target_flag, canon_name, city_re = matched_countries[0]
+            has_flag = True
+            rest = FLAG_EMOJI_RE.sub(" ", core)
+            rest = country_re.sub(" ", rest)
+            if city_re is not None:
+                rest = city_re.sub(" ", rest)
+            rest = re.sub(r"^[\s\-_·]+|[\s\-_·]+$", "", rest)
+            rest = re.sub(r"\s{2,}", " ", rest).strip()
+            base_label = f"{target_flag} {canon_name}{rest}" if rest else f"{target_flag} {canon_name}"
+        elif flag_head_match:
+            f = flag_head_match.group(1)
+            r = re.sub(r"^[\s\-_·]+|[\s\-_·]+$", "", flag_head_match.group(2))
+            r = re.sub(r"\s{2,}", " ", r).strip()
+            base_label = f"{f} {r}" if r else f
+
+        badges = " ".join(x for x in ("🎬" if has_stream else "", mult) if x)
+        num_str = ""
+        if isinstance(group_counters, dict):
+            if orig_num or has_flag:
+                group_key = f"{base_label}|{badges}"
+                group_counters[group_key] = group_counters.get(group_key, 0) + 1
+                num_str = str(group_counters[group_key]).zfill(3)
+        elif orig_num:
+            num_str = orig_num.zfill(3)
+
+        final_body = re.sub(r"\s{2,}", " ", " ".join(x for x in (base_label, num_str, badges) if x)).strip()
+        return f"{final_body} - VPNTrinhHg"
     except Exception:
         fallback = normalize_region_flags(raw_name.strip())
         return fallback if "VPNTrinhHg" in fallback else f"{fallback} - VPNTrinhHg"
-
 
 def clean_djjc_node(raw_name: str) -> str:
     if not raw_name: return "DJJC - VPNTrinhHg"
@@ -1631,6 +1725,7 @@ def process_b64(raw_b64: str, provider_name: str, hy2_pin_cache: dict | None = N
     proxy_list = []
     hy2_line_refs = []
     seen_names = {}
+    lx_counters = {}
     new_b64_lines = [INFO_VLESS_PREFIX + urllib.parse.quote(n, safe="") for n in INFO_NODES]
     raw_custom_singbox = ""
 
@@ -1655,7 +1750,7 @@ def process_b64(raw_b64: str, provider_name: str, hy2_pin_cache: dict | None = N
                 if "kitty" in p_lower or p_lower == "kt" or "tohno-1.top" in p_lower or "oosaka" in p_lower:
                     new_name = clean_kitty_node(old_name)
                 elif "liangxin" in p_lower or p_lower == "lx" or "7777699.xyz" in p_lower:
-                    new_name = clean_liangxin_node(old_name)
+                    new_name = clean_liangxin_node(old_name, lx_counters)
                 elif "djjc" in p_lower or p_lower == "dj":
                     new_name = clean_djjc_node(old_name)
                 else:
@@ -1854,7 +1949,7 @@ def process_b64(raw_b64: str, provider_name: str, hy2_pin_cache: dict | None = N
                 if "kitty" in p_lower or p_lower == "kt" or "tohno-1.top" in p_lower or "oosaka" in p_lower:
                     new_name = clean_kitty_node(old_name)
                 elif "liangxin" in p_lower or p_lower == "lx" or "7777699.xyz" in p_lower:
-                    new_name = clean_liangxin_node(old_name)
+                    new_name = clean_liangxin_node(old_name, lx_counters)
                 elif "djjc" in p_lower or p_lower == "dj":
                     new_name = clean_djjc_node(old_name)
                 else:
@@ -1891,7 +1986,7 @@ def process_b64(raw_b64: str, provider_name: str, hy2_pin_cache: dict | None = N
             if "kitty" in p_lower or p_lower == "kt" or "tohno-1.top" in p_lower or "oosaka" in p_lower:
                 new_name = clean_kitty_node(old_name)
             elif "liangxin" in p_lower or p_lower == "lx" or "7777699.xyz" in p_lower:
-                new_name = clean_liangxin_node(old_name)
+                new_name = clean_liangxin_node(old_name, lx_counters)
             elif "djjc" in p_lower or p_lower == "dj":
                 new_name = clean_djjc_node(old_name)
             else:

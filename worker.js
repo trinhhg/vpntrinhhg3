@@ -2716,6 +2716,7 @@ export default {
 
           const recleanCachedNodeLines = (lines, mode = "") => {
             const seen = new Set();
+            const lxCounters = {};
             const isLx = String(mode || "").toLowerCase() === "liangxin";
             const out = [];
             for (const line of (lines || [])) {
@@ -2726,7 +2727,7 @@ export default {
               }
               const basePart = line.slice(0, hi);
               const rawName = safeDecode(line.slice(hi + 1)).replace(/\s+\(\d+\)$/, "");
-              const cleaned = isLx ? cleanLiangxinNode(rawName) : normalizeRegionFlags(rawName);
+              const cleaned = isLx ? cleanLiangxinNode(rawName, lxCounters) : normalizeRegionFlags(rawName);
               let uniqueName = cleaned || rawName;
               if (seen.has(uniqueName)) {
                 let suffix = 2;
@@ -6883,9 +6884,32 @@ const REGION_FLAG_RULES = [
 ];
 const FLAG_EMOJI_RE = /(?:[\uD83C][\uDDE6-\uDDFF]){2}/g;
 const LX_STRIP_MULT_RE = /新加坡|狮城|獅城|singapore|(?<![a-zA-Z])sg(?![a-zA-Z])|🇸🇬|日本|东京|東京|大阪|名古屋|福冈|福岡|札幌|埼玉|冲绳|沖繩|japan|tokyo|osaka|(?<![a-zA-Z])jp(?![a-zA-Z])|🇯🇵/i;
-const LX_MULT_SEG_RE = /^[(\[【]?\s*(?:\d+(?:\.\d+)?\s*(?:[xX×]|倍率?)|[xX×]\s*\d+(?:\.\d+)?)\s*[)\]】]?$/;
-const LX_MULT_BRACKET_RE = /[\s\-_]*[(\[【]\s*(?:\d+(?:\.\d+)?\s*(?:[xX×]|倍率?)|[xX×]\s*\d+(?:\.\d+)?)\s*[)\]】]/g;
-const LX_MULT_INLINE_RE = /(?:^|[\s\-_])(?:\d+(?:\.\d+)?\s*(?:[xX×]|倍率?)|[xX×]\s*\d+(?:\.\d+)?)(?=$|[\s\-_])/g;
+const LX_DROP_TAGS = new Set(["BGP", "CUCM", "CMCU", "CTCUCM", "CTCU"]);
+const LX_STREAM_RE = /流媒体|流媒體|解锁|解鎖|🎬/gi;
+const LX_MULT_SEG_RE = /^[(\[【]?\s*(?:(\d+(?:\.\d+)?)\s*(?:[xX×]|倍率?)|[xX×]\s*(\d+(?:\.\d+)?))\s*[)\]】]?$/;
+const LX_MULT_BRACKET_RE = /[\s\-_]*[(\[【]\s*(?:(\d+(?:\.\d+)?)\s*(?:[xX×]|倍率?)|[xX×]\s*(\d+(?:\.\d+)?))\s*[)\]】]/g;
+const LX_MULT_INLINE_RE = /(?:^|[\s\-_])(?:(\d+(?:\.\d+)?)\s*(?:[xX×]|倍率?)|[xX×]\s*(\d+(?:\.\d+)?))(?=$|[\s\-_])/g;
+const LX_NUM_RE = /(?<![\d.xX×vV(])(\d{1,3})(?:\s*号)?(?![\d.xX×倍GMKk)])/;
+const LX_COUNTRY_CANONICAL = [
+  [/香港|hong\s*kong|(?<![a-zA-Z])hk(?![a-zA-Z])/i, "🇭🇰", "香港", null],
+  [/[台臺][湾灣]|台北|臺北|新北|高雄|台中|臺中|台南|臺南|桃园|桃園|彰化|新竹|基隆|嘉义|嘉義|taiwan|(?<![a-zA-Z])tw(?![a-zA-Z])/i, "🇹🇼", "台湾", /台北|臺北|新北|高雄|台中|臺中|台南|臺南|桃园|桃園|彰化|新竹|基隆|嘉义|嘉義/g],
+  [/日本|东京|東京|大阪|名古屋|福冈|福岡|札幌|埼玉|冲绳|沖繩|japan|tokyo|osaka|(?<![a-zA-Z])jp(?![a-zA-Z])/i, "🇯🇵", "日本", /东京|東京|大阪|名古屋|福冈|福岡|札幌|埼玉|冲绳|沖繩/g],
+  [/新加坡|狮城|獅城|singapore|(?<![a-zA-Z])sg(?![a-zA-Z])/i, "🇸🇬", "新加坡", /狮城|獅城/g],
+  [/美国|美國|洛杉矶|洛杉磯|圣何塞|聖何塞|西雅图|西雅圖|硅谷|纽约|紐約|达拉斯|芝加哥|凤凰城|亚特兰大|迈阿密|华盛顿|united\s*states|america|(?<![a-zA-Z])us(?![a-zA-Z])/i, "🇺🇸", "美国", /洛杉矶|洛杉磯|圣何塞|聖何塞|西雅图|西雅圖|硅谷|纽约|紐約|达拉斯|芝加哥|凤凰城|亚特兰大|迈阿密|华盛顿/g],
+  [/英国|英國|伦敦|倫敦|曼彻斯特|united\s*kingdom|(?<![a-zA-Z])uk(?![a-zA-Z])/i, "🇬🇧", "英国", /伦敦|倫敦|曼彻斯特/g],
+  [/韩国|韓國|首尔|首爾|春川|釜山|korea|seoul|(?<![a-zA-Z])kr(?![a-zA-Z])/i, "🇰🇷", "韩国", /首尔|首爾|春川|釜山/g],
+  [/德国|德國|法兰克福|法蘭克福|柏林|germany|frankfurt|(?<![a-zA-Z])de(?![a-zA-Z])/i, "🇩🇪", "德国", /法兰克福|法蘭克福|柏林/g],
+  [/荷兰|荷蘭|阿姆斯特丹|netherlands|(?<![a-zA-Z])nl(?![a-zA-Z])/i, "🇳🇱", "荷兰", /阿姆斯特丹/g],
+  [/马来西亚|馬來西亞|吉隆坡|malaysia|(?<![a-zA-Z])my(?![a-zA-Z])/i, "🇲🇾", "马来西亚", /吉隆坡/g],
+  [/法国|法國|巴黎|马赛|france|paris|(?<![a-zA-Z])fr(?![a-zA-Z])/i, "🇫🇷", "法国", /巴黎|马赛/g],
+  [/加拿大|多伦多|温哥华|蒙特利尔|canada|(?<![a-zA-Z])ca(?![a-zA-Z])/i, "🇨🇦", "加拿大", /多伦多|温哥华|蒙特利尔/g],
+  [/澳大利亚|澳洲|悉尼|墨尔本|australia|(?<![a-zA-Z])au(?![a-zA-Z])/i, "🇦🇺", "澳大利亚", /悉尼|墨尔本/g],
+  [/越南|胡志明|河内|vietnam|(?<![a-zA-Z])vn(?![a-zA-Z])/i, "🇻🇳", "越南", /胡志明|河内/g],
+  [/泰国|泰國|曼谷|thailand|(?<![a-zA-Z])th(?![a-zA-Z])/i, "🇹🇭", "泰国", /曼谷/g],
+  [/印度|孟买|新德里|india|(?<![a-zA-Z])in(?![a-zA-Z])/i, "🇮🇳", "印度", /孟买|新德里/g],
+  [/俄罗斯|俄羅斯|莫斯科|圣彼得堡|russia|(?<![a-zA-Z])ru(?![a-zA-Z])/i, "🇷🇺", "俄罗斯", /莫斯科|圣彼得堡/g],
+  [/土耳其|伊斯坦布尔|turkey|(?<![a-zA-Z])tr(?![a-zA-Z])/i, "🇹🇷", "土耳其", /伊斯坦布尔/g],
+];
 
 function normalizeRegionFlags(name) {
   let s = String(name || "");
@@ -6917,28 +6941,92 @@ function normalizeRegionFlags(name) {
   return s.replace(/\s{2,}/g, " ").trim();
 }
 
-function cleanLiangxinNode(rawName) {
+function cleanLiangxinNode(rawName, groupCounters = null) {
   if (!rawName) return "Liangxin - VPNTrinhHg";
   try {
-    let s = String(rawName).replace(/\s*-\s*VPNTrinhHg$/g, "").trim();
+    let s = String(rawName).replace(/\s*-\s*VPNTrinhHg(?:\s*\(\d+\))?$/g, "").trim();
     s = normalizeRegionFlags(s);
-    let parts = s.split("|").map(p => p.trim()).filter(Boolean);
-    let cleanParts = parts.filter(p => !ISP_DROP_KEYWORDS.has(p.toUpperCase()));
-    const stripMult = LX_STRIP_MULT_RE.test(s);
-    if (stripMult) {
-      cleanParts = cleanParts
-        .filter(p => !LX_MULT_SEG_RE.test(p))
-        .map(p => p
-          .replace(LX_MULT_BRACKET_RE, "")
-          .replace(LX_MULT_INLINE_RE, " ")
-          .replace(/[\s\-_]+$/g, "")
-          .replace(/\s{2,}/g, " ")
-          .trim())
-        .filter(Boolean);
+    const isSgOrJp = LX_STRIP_MULT_RE.test(s);
+    let hasStream = false;
+    let mult = "";
+    const keptParts = [];
+
+    for (let rawPart of s.split("|")) {
+      let p = rawPart.trim();
+      if (!p || LX_DROP_TAGS.has(p.toUpperCase())) continue;
+      if (LX_STREAM_RE.test(p)) {
+        hasStream = true;
+        p = p.replace(LX_STREAM_RE, " ").replace(/\s{2,}/g, " ").trim();
+      }
+      LX_STREAM_RE.lastIndex = 0;
+      if (!p || LX_DROP_TAGS.has(p.toUpperCase())) continue;
+
+      const mSeg = p.match(LX_MULT_SEG_RE);
+      if (mSeg) {
+        const val = mSeg[1] || mSeg[2];
+        if (!isSgOrJp && !mult && val) mult = `${val}x`;
+        continue;
+      }
+
+      p = p.replace(LX_MULT_BRACKET_RE, (_, a, b) => {
+        const val = a || b;
+        if (!isSgOrJp && !mult && val) mult = `${val}x`;
+        return "";
+      });
+      p = p.replace(LX_MULT_INLINE_RE, (_, a, b) => {
+        const val = a || b;
+        if (!isSgOrJp && !mult && val) mult = `${val}x`;
+        return " ";
+      });
+      p = p.replace(/^[\s\-_]+|[\s\-_]+$/g, "").replace(/\s{2,}/g, " ").trim();
+      if (p) keptParts.push(p);
     }
-    s = cleanParts.length ? cleanParts.join("|") : s;
-    s = s.replace(/(?<![\d.xX×vV(])(\d{1,2})(?:\s*号)?(?![\d.xX×倍GMKk)])/g, (_, num) => "0" + num);
-    return `${normalizeRegionFlags(s)} - VPNTrinhHg`;
+
+    let core = keptParts.join(" ").replace(/\s{2,}/g, " ").trim();
+    if (!core) {
+      const fb = normalizeRegionFlags(String(rawName).replace(/\s*-\s*VPNTrinhHg(?:\s*\(\d+\))?$/g, "").trim());
+      return fb ? `${fb} - VPNTrinhHg` : "Liangxin - VPNTrinhHg";
+    }
+
+    const numMatch = core.match(LX_NUM_RE);
+    const origNum = numMatch ? numMatch[1] : "";
+    if (numMatch) {
+      core = core.replace(LX_NUM_RE, " ").replace(/^[\s\-_]+|[\s\-_]+$/g, "").replace(/\s{2,}/g, " ").trim();
+    }
+
+    const matchedCountries = LX_COUNTRY_CANONICAL.filter(([re]) => re.test(core));
+    const flagHeadMatch = core.match(/^((?:[\uD83C][\uDDE6-\uDDFF]){2})\s*(.*)$/);
+    let baseLabel = core;
+    let hasFlag = Boolean(flagHeadMatch);
+
+    if (matchedCountries.length === 1) {
+      const [countryRe, targetFlag, canonName, cityRe] = matchedCountries[0];
+      hasFlag = true;
+      let rest = core.replace(FLAG_EMOJI_RE, " ");
+      rest = rest.replace(new RegExp(countryRe.source, "gi"), " ");
+      if (cityRe) rest = rest.replace(cityRe, " ");
+      rest = rest.replace(/^[\s\-_·]+|[\s\-_·]+$/g, "").replace(/\s{2,}/g, " ").trim();
+      baseLabel = rest ? `${targetFlag} ${canonName}${rest}` : `${targetFlag} ${canonName}`;
+    } else if (flagHeadMatch) {
+      const f = flagHeadMatch[1];
+      const r = flagHeadMatch[2].replace(/^[\s\-_·]+|[\s\-_·]+$/g, "").replace(/\s{2,}/g, " ").trim();
+      baseLabel = r ? `${f} ${r}` : f;
+    }
+
+    const badges = [hasStream ? "🎬" : "", mult].filter(Boolean).join(" ");
+    let numStr = "";
+    if (groupCounters && typeof groupCounters === "object") {
+      if (origNum || hasFlag) {
+        const groupKey = `${baseLabel}|${badges}`;
+        groupCounters[groupKey] = (groupCounters[groupKey] || 0) + 1;
+        numStr = String(groupCounters[groupKey]).padStart(3, "0");
+      }
+    } else if (origNum) {
+      numStr = origNum.padStart(3, "0");
+    }
+
+    const finalBody = [baseLabel, numStr, badges].filter(Boolean).join(" ").replace(/\s{2,}/g, " ").trim();
+    return `${finalBody} - VPNTrinhHg`;
   } catch (e) {
     const fallback = normalizeRegionFlags(String(rawName).trim());
     return fallback.includes("VPNTrinhHg") ? fallback : `${fallback} - VPNTrinhHg`;
@@ -6987,11 +7075,11 @@ function cleanUniversalNode(rawName) {
   return `${normalizeRegionFlags(s)} - VPNTrinhHg`;
 }
 // v1 — 2026-11-06 20:15 (UTC+7) — Hỗ trợ nhận diện Liangxin mới (7777699.xyz / lx) và bảo toàn Sing-box JSON gốc cho Custom V7/V8
-function formatNodeName(rawName, prov = "liangxin") {
+function formatNodeName(rawName, prov = "liangxin", lxCounters = null) {
   const p = String(prov).toLowerCase();
   if (p.includes("custom")) return cleanUniversalNode(rawName);
   if (p.includes("kitty") || p === "kt" || p.includes("tohno-1.top") || p.includes("oosaka")) return cleanKittyNode(rawName);
-  if (p === "true" || p === "lx" || p.includes("liangxin") || p.includes("7777699.xyz")) return cleanLiangxinNode(rawName);
+  if (p === "true" || p === "lx" || p.includes("liangxin") || p.includes("7777699.xyz")) return cleanLiangxinNode(rawName, lxCounters);
   if (p === "dj" || p.includes("djjc")) return cleanDjjcNode(rawName);
   return cleanUniversalNode(rawName);
 }
@@ -7021,6 +7109,7 @@ function processB64(rawB64, infoNames, vp, isLiangxin, sbPinMode = "none") {
   const newB64Lines = infoNames.map(n => vp + encodeURIComponent(n));
   const proxies = [];
   const seenNames = {};
+  const lxCounters = {};
   const isCustomMode = /^custom/i.test(String(isLiangxin || ""));
   let customSingboxStr = "";
   let customYamlStr = "";
@@ -7054,7 +7143,7 @@ function processB64(rawB64, infoNames, vp, isLiangxin, sbPinMode = "none") {
         if (oldName) removedSpamTags.add(oldName);
         continue;
       }
-      let newName = formatNodeName(oldName, isLiangxin);
+      let newName = formatNodeName(oldName, isLiangxin, lxCounters);
       if (seenNames[newName]) {
         seenNames[newName]++;
         newName = `${newName} (${seenNames[newName]})`;
@@ -7214,7 +7303,7 @@ function processB64(rawB64, infoNames, vp, isLiangxin, sbPinMode = "none") {
     for (const pxObj of parsedProxies) {
       const oldName = String(pxObj.name || "");
       if (!oldName || INFO_SKIP.some(k => oldName.includes(k)) || pxObj.server === "127.0.0.1") continue;
-      let newName = formatNodeName(oldName, isLiangxin);
+      let newName = formatNodeName(oldName, isLiangxin, lxCounters);
       if (seenNames[newName]) {
         seenNames[newName]++;
         newName = `${newName} (${seenNames[newName]})`;
@@ -7262,7 +7351,7 @@ function processB64(rawB64, infoNames, vp, isLiangxin, sbPinMode = "none") {
       if (INFO_SKIP.some(k => name.includes(k))) continue;
 
       const base = hi >= 0 ? line.slice(0, hi) : line;
-      let newName = formatNodeName(name, isLiangxin);
+      let newName = formatNodeName(name, isLiangxin, lxCounters);
       if (seenNames[newName]) {
         seenNames[newName]++;
         newName = `${newName} (${seenNames[newName]})`;
