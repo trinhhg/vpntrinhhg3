@@ -7948,6 +7948,7 @@ DOMAIN-SUFFIX,tohno-1.top,DIRECT
 DOMAIN,m1.tohno-2.top,DIRECT
 DOMAIN-SUFFIX,tohno-2.top,DIRECT
 DOMAIN-SUFFIX,oh-node.com,DIRECT
+DST-PORT,123,DIRECT
 IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
 IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
 IP-CIDR,172.16.0.0/12,DIRECT,no-resolve
@@ -8408,6 +8409,7 @@ IP-CIDR,127.0.0.0/8,DIRECT
 IP-CIDR,172.16.0.0/12,DIRECT
 IP-CIDR,192.168.0.0/16,DIRECT
 IP-CIDR,10.0.0.0/8,DIRECT
+IP-CIDR,17.0.0.0/8,DIRECT
 IP-CIDR,100.64.0.0/10,DIRECT
 IP-CIDR,224.0.0.0/4,DIRECT
 IP-CIDR6,fe80::/10,DIRECT
@@ -8502,7 +8504,12 @@ function proxyToInline(p) {
     if (p.flow) out.flow = p.flow;
     if (p["client-fingerprint"]) out["client-fingerprint"] = p["client-fingerprint"];
     if (p.servername) out.servername = p.servername;
-    if (p["reality-opts"]) out["reality-opts"] = p["reality-opts"];
+    if (p["reality-opts"]) {
+      const ro = { ...p["reality-opts"] };
+      if (ro["public-key"] !== undefined) ro["public-key"] = String(ro["public-key"]);
+      if (ro["short-id"] !== undefined) ro["short-id"] = String(ro["short-id"]);
+      out["reality-opts"] = ro;
+    }
     if (p.network) out.network = p.network;
     if (p["ws-opts"]) out["ws-opts"] = p["ws-opts"];
     if (p["grpc-opts"]) out["grpc-opts"] = p["grpc-opts"];
@@ -8663,7 +8670,7 @@ function buildSingboxFull(proxies, infoNames, mode = "liangxin", sbPinMode = "no
     if (sb) outbounds.push(sb);
   }
 
-  const direct_domain = [], direct_suffix = [], direct_kw = [], direct_ip = [], direct_geoip = [], direct_proc = [];
+  const direct_domain = [], direct_suffix = [], direct_kw = [], direct_ip = [], direct_geoip = [], direct_proc = [], direct_port = [];
   const proxy_domain = [], proxy_suffix = [], proxy_kw = [], proxy_ip = [];
   const block_domain = [], block_suffix = [], block_kw = [];
 
@@ -8693,6 +8700,9 @@ function buildSingboxFull(proxies, infoNames, mode = "liangxin", sbPinMode = "no
       if (isDirect) direct_geoip.push(value.toLowerCase());
     } else if (rtype === "PROCESS-NAME" && isDirect) {
       direct_proc.push(value);
+    } else if (rtype === "DST-PORT" && isDirect) {
+      const pn = parseInt(value, 10);
+      if (pn > 0) direct_port.push(pn);
     }
   }
 
@@ -8720,6 +8730,7 @@ function buildSingboxFull(proxies, infoNames, mode = "liangxin", sbPinMode = "no
     routeRules.push(r);
   }
   if (direct_proc.length) routeRules.push({ process_name: direct_proc, outbound: "direct" });
+  if (direct_port.length) routeRules.push({ port: direct_port, outbound: "direct" });
   if (direct_ip.length) routeRules.push({ ip_cidr: direct_ip, outbound: "direct" });
   if (direct_geoip.length) routeRules.push({ geoip: direct_geoip, outbound: "direct" });
   else routeRules.push({ geoip: ["cn"], outbound: "direct" });
@@ -8878,8 +8889,8 @@ function proxyToSingbox(p, sbPinMode = "none") {
       if (p["client-fingerprint"]) tls.utls = { enabled: true, fingerprint: p["client-fingerprint"] };
       if (p["reality-opts"]) tls.reality = {
         enabled: true,
-        public_key: p["reality-opts"]["public-key"] || "",
-        short_id: p["reality-opts"]["short-id"] || ""
+        public_key: String(p["reality-opts"]["public-key"] ?? ""),
+        short_id: String(p["reality-opts"]["short-id"] ?? "")
       };
       out.tls = tls;
     }
@@ -8955,7 +8966,6 @@ export {
   parseYamlProxiesBlock,
   mergeSubscriptionRules,
   buildGlobalRouter,
-  cleanOrderForSupabase,
   isOrderQueued,
   normalizeRegionFlags,
   cleanLiangxinNode,

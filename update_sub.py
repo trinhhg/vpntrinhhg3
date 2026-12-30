@@ -182,6 +182,7 @@ KITTY_RULES = [
     "DOMAIN,m1.tohno-2.top,DIRECT",
     "DOMAIN-SUFFIX,tohno-2.top,DIRECT",
     "DOMAIN-SUFFIX,oh-node.com,DIRECT",
+    "DST-PORT,123,DIRECT",
     # 2. Mạng nội bộ Private
     "IP-CIDR,127.0.0.0/8,DIRECT,no-resolve",
     "IP-CIDR,10.0.0.0/8,DIRECT,no-resolve",
@@ -661,7 +662,7 @@ DJJC_RULES = [
     "DOMAIN,injections.adguard.org,DIRECT", "DOMAIN,local.adguard.org,DIRECT",
     "DOMAIN-SUFFIX,local,DIRECT", "IP-CIDR,127.0.0.0/8,DIRECT",
     "IP-CIDR,172.16.0.0/12,DIRECT", "IP-CIDR,192.168.0.0/16,DIRECT",
-    "IP-CIDR,10.0.0.0/8,DIRECT", "IP-CIDR,100.64.0.0/10,DIRECT",
+    "IP-CIDR,10.0.0.0/8,DIRECT", "IP-CIDR,17.0.0.0/8,DIRECT", "IP-CIDR,100.64.0.0/10,DIRECT",
     "IP-CIDR,224.0.0.0/4,DIRECT", "IP-CIDR6,fe80::/10,DIRECT",
     "DOMAIN-SUFFIX,cn,DIRECT", "DOMAIN-KEYWORD,-cn,DIRECT",
     "GEOIP,CN,DIRECT", "MATCH,VPN Trinh Hg"
@@ -866,8 +867,8 @@ def proxy_to_singbox_outbound(p: dict) -> dict | None:
             if p.get("reality-opts"):
                 tls["reality"] = {
                     "enabled":    True,
-                    "public_key": p["reality-opts"].get("public-key", ""),
-                    "short_id":   p["reality-opts"].get("short-id", "")
+                    "public_key": str(p["reality-opts"].get("public-key", "")),
+                    "short_id":   str(p["reality-opts"].get("short-id", ""))
                 }
             out["tls"] = tls
         if p.get("network") == "ws":
@@ -890,7 +891,7 @@ def proxy_to_singbox_outbound(p: dict) -> dict | None:
         hop = p.get("mport") or p.get("ports")
         if hop:
             out["server_ports"] = [x.strip().replace("-", ":") for x in str(hop).split(",") if x.strip()]
-        tls = {"enabled": True, "insecure": bool(p.get("skip-cert-verify"))}
+        tls = {"enabled": True, "insecure": bool(p.get("skip-cert-verify") or normalize_hex_fp(p.get("fingerprint")))}
         if p.get("sni"):  tls["server_name"] = p["sni"]
         if p.get("alpn"): tls["alpn"] = p["alpn"] if isinstance(p["alpn"], list) else [x.strip() for x in str(p["alpn"]).split(",") if x.strip()]
         out["tls"] = tls
@@ -1019,7 +1020,7 @@ def build_singbox_full(proxy_list: list, mode: str) -> str:
     ]
 
     # ── Route rules — gom nhóm theo outbound ──────────────────────────────
-    dir_d, dir_s, dir_k, dir_ip, dir_geo, dir_proc = [], [], [], [], [], []
+    dir_d, dir_s, dir_k, dir_ip, dir_geo, dir_proc, dir_port = [], [], [], [], [], [], []
     prx_d, prx_s, prx_k, prx_ip         = [], [], [], []
     blk_d, blk_s, blk_k                 = [], [], []
 
@@ -1040,6 +1041,8 @@ def build_singbox_full(proxy_list: list, mode: str) -> str:
             if is_dir: dir_geo.append(value.lower())
         elif rtype == "PROCESS-NAME" and is_dir:
             dir_proc.append(value)
+        elif rtype == "DST-PORT" and is_dir and value.isdigit():
+            dir_port.append(int(value))
 
     route_rules = [
         {"protocol": "dns", "outbound": "dns-out"}
@@ -1064,6 +1067,7 @@ def build_singbox_full(proxy_list: list, mode: str) -> str:
         if dir_k: r["domain_keyword"] = dir_k
         route_rules.append(r)
     if dir_proc: route_rules.append({"process_name": dir_proc, "outbound": "direct"})
+    if dir_port: route_rules.append({"port": dir_port, "outbound": "direct"})
     if dir_ip:  route_rules.append({"ip_cidr": dir_ip, "outbound": "direct"})
     if dir_geo: route_rules.append({"geoip":   dir_geo, "outbound": "direct"})
     else:       route_rules.append({"geoip": ["cn"], "outbound": "direct"})
