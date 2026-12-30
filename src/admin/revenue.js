@@ -13,7 +13,10 @@ import {
   setSourceCommissionRemaining,
   computeCommissionStats,
   calcCashCostSummary,
-  buildCostReportXlsx
+  buildCostReportXlsx,
+  parseCostReportXlsx,
+  parseCostReportCsv,
+  applyImportedCosts
 } from '../cost-helpers.js';
 
 export function createRevenueModule(deps) {
@@ -825,6 +828,8 @@ export function createRevenueModule(deps) {
           <div class="font-bold text-sm text-slate-800 flex items-center gap-2"><i class="fas fa-list-check text-indigo-600"></i>Danh sách Chi phí vốn (${list.length})</div>
           <div class="flex flex-wrap items-center gap-2">
             <button type="button" id="btnExportCostCsvTg" onclick="exportCostCsvToTelegram()" class="px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs shadow-sm transition active:scale-95 flex items-center gap-1.5 shrink-0"><i class="fab fa-telegram-plane"></i><span>Xuất Excel → Telegram</span></button>
+            <button type="button" id="btnImportCostExcel" onclick="triggerImportCostExcel()" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition active:scale-95 flex items-center gap-1.5 shrink-0"><i class="fas fa-file-import"></i><span>Nhập Excel khôi phục</span></button>
+            <input id="costImportFileInput" type="file" accept=".xlsx,.csv" class="hidden">
             <input id="costSearchInput" type="search" placeholder="Tìm nguồn, dung lượng, ngày, ghi chú..." class="w-full sm:w-64 p-2 border border-slate-200 rounded-xl bg-slate-50 text-xs outline-none focus:border-indigo-500">
           </div>
         </div>
@@ -847,6 +852,15 @@ export function createRevenueModule(deps) {
 
     renderCostSourceControls();
     toggleCostCommissionMode(costUiState.payType === 'commission');
+
+    const fileInp = $('costImportFileInput');
+    if (fileInp) {
+      fileInp.onchange = async () => {
+        const file = fileInp.files && fileInp.files[0];
+        fileInp.value = '';
+        if (file) await handleCostImportFile(file);
+      };
+    }
 
     const commCardsEl = $('commSourceCards');
     if (commCardsEl) {
@@ -1260,6 +1274,143 @@ export function createRevenueModule(deps) {
     }
   }
 
+  function triggerImportCostExcel() {
+    const inp = $('costImportFileInput');
+    if (inp) inp.click();
+  }
+
+  function closeCostImportModal() {
+    const modal = document.getElementById('costImportModal');
+    if (modal) modal.remove();
+    if (window.__costImportEscHandler) {
+      document.removeEventListener('keydown', window.__costImportEscHandler);
+      window.__costImportEscHandler = null;
+    }
+  }
+
+  function openCostImportConfirmModal(fileName, imported) {
+    closeCostImportModal();
+    const s = imported.summary || {};
+    const hasComm = s.commSourceCount > 0;
+    const isPartialScope = s.scopeLabel && !/tất cả/i.test(s.scopeLabel);
+    const wrap = document.createElement('div');
+    wrap.id = 'costImportModal';
+    wrap.className = 'fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4';
+    wrap.innerHTML = `
+      <div role="dialog" aria-modal="true" aria-labelledby="costImportModalTitle" class="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2 bg-emerald-50/70">
+          <div id="costImportModalTitle" class="font-extrabold text-sm text-emerald-900 flex items-center gap-2"><i class="fas fa-file-excel text-emerald-600"></i>Xác nhận khôi phục danh sách vốn</div>
+          <button type="button" id="btnCloseCostImportModal" aria-label="Đóng" class="w-8 h-8 rounded-full hover:bg-emerald-100 text-slate-600 flex items-center justify-center"><i class="fas fa-xmark"></i></button>
+        </div>
+        <div class="p-5 space-y-3.5 text-xs text-slate-700 max-h-[75vh] overflow-y-auto">
+          <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1">
+            <div class="font-bold text-slate-900 truncate" title="${esc(fileName)}"><i class="fas fa-paperclip mr-1 text-slate-400"></i>${esc(fileName)}</div>
+            <div class="text-[11px] text-slate-500">Phạm vi file: <strong class="text-slate-800">${esc(imported.scopeLabel || 'Không rõ')}</strong>${imported.exportedAt ? ` · Xuất lúc ${esc(imported.exportedAt)}` : ''}</div>
+          </div>
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="rounded-xl border border-indigo-100 bg-indigo-50/60 p-2.5"><div class="text-[10px] font-bold text-indigo-600 uppercase">Tiền thật</div><div class="text-base font-black text-indigo-900">${s.cashCount || 0}</div><div class="text-[10px] text-indigo-700">¥${trimNum(s.cashCny || 0)} CNY</div></div>
+            <div class="rounded-xl border border-amber-100 bg-amber-50/60 p-2.5"><div class="text-[10px] font-bold text-amber-700 uppercase">Hoa hồng 0¥</div><div class="text-base font-black text-amber-900">${s.commCount || 0}</div><div class="text-[10px] text-amber-700">¥${trimNum(s.commUsedCny || 0)} đã dùng</div></div>
+            <div class="rounded-xl border border-emerald-100 bg-emerald-50/60 p-2.5"><div class="text-[10px] font-bold text-emerald-700 uppercase">Nguồn HH dư</div><div class="text-base font-black text-emerald-900">${s.commSourceCount || 0}</div><div class="text-[10px] text-emerald-700">từ PHẦN 2</div></div>
+          </div>
+          ${s.skippedRows > 0 ? `<div class="rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-800"><i class="fas fa-triangle-exclamation mr-1"></i>Đã bỏ qua <b>${s.skippedRows}</b> dòng thiếu thông tin bắt buộc (nguồn/ngày/số tiền).</div>` : ''}
+          <div class="space-y-2">
+            <div class="font-bold text-slate-800">Chế độ khôi phục</div>
+            <label class="flex items-start gap-2.5 p-2.5 rounded-xl border border-indigo-200 bg-indigo-50/40 cursor-pointer">
+              <input type="radio" name="costImportMode" value="merge" checked class="mt-0.5 accent-indigo-600">
+              <div><div class="font-bold text-slate-900">Gộp thông minh (Khuyên dùng)</div><div class="text-[11px] text-slate-500">Cập nhật bản ghi trùng mã, thêm mới bản ghi chưa có, giữ nguyên các khoản khác hiện tại.</div></div>
+            </label>
+            <label class="flex items-start gap-2.5 p-2.5 rounded-xl border border-rose-200 bg-rose-50/30 cursor-pointer">
+              <input type="radio" name="costImportMode" value="replace" class="mt-0.5 accent-rose-600">
+              <div><div class="font-bold text-rose-800">Ghi đè toàn bộ danh sách vốn</div><div class="text-[11px] text-rose-700/80">Xóa danh sách vốn hiện tại và thay hoàn toàn bằng dữ liệu trong file.${isPartialScope ? ' <b>Lưu ý: file này không phải "Tất cả thời gian"!</b>' : ''}</div></div>
+            </label>
+          </div>
+          ${hasComm ? `<label class="flex items-center gap-2 p-2.5 rounded-xl border border-emerald-200 bg-emerald-50/40 cursor-pointer"><input type="checkbox" id="costImportRestoreComm" checked class="accent-emerald-600"><span class="text-[11px] font-bold text-emerald-900">Khôi phục luôn số dư hoa hồng còn lại (${s.commSourceCount} nguồn)</span></label>` : ''}
+        </div>
+        <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2">
+          <button type="button" id="btnCancelCostImport" class="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs">Hủy</button>
+          <button type="button" id="btnConfirmCostImport" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm flex items-center gap-1.5"><i class="fas fa-check"></i><span>Xác nhận khôi phục</span></button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(wrap);
+    wrap.addEventListener('click', (e) => {
+      if (e.target === wrap) closeCostImportModal();
+    });
+    const closeBtn = wrap.querySelector('#btnCloseCostImportModal');
+    const cancelBtn = wrap.querySelector('#btnCancelCostImport');
+    const confirmBtn = wrap.querySelector('#btnConfirmCostImport');
+    if (closeBtn) closeBtn.onclick = closeCostImportModal;
+    if (cancelBtn) cancelBtn.onclick = closeCostImportModal;
+    window.__costImportEscHandler = (e) => {
+      if (e.key === 'Escape') closeCostImportModal();
+    };
+    document.addEventListener('keydown', window.__costImportEscHandler);
+
+    if (confirmBtn) {
+      confirmBtn.onclick = async () => {
+        const modeEl = wrap.querySelector('input[name="costImportMode"]:checked');
+        const mode = modeEl ? modeEl.value : 'merge';
+        const commEl = wrap.querySelector('#costImportRestoreComm');
+        const restoreCommissions = !!(commEl && commEl.checked);
+        const cmsDb = getCmsDb();
+        confirmBtn.disabled = true;
+        confirmBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i><span>Đang lưu...</span>';
+        try {
+          const result = applyImportedCosts({
+            existingCosts: arr(cmsDb.costs),
+            existingCostMeta: getCostMetaState(),
+            imported,
+            mode,
+            restoreCommissions,
+            nowMsVal: nowMs()
+          });
+          cmsDb.costs = result.costs;
+          cmsDb.costMeta = result.costMeta;
+          await saveCmsDb({ costs: cmsDb.costs, costMeta: cmsDb.costMeta });
+          closeCostImportModal();
+          toast(`Khôi phục thành công: +${result.stats.added} mới, ${result.stats.updated} cập nhật (tổng ${result.stats.total} khoản)${result.stats.restoredCommSources ? ` · ${result.stats.restoredCommSources} nguồn hoa hồng` : ''}!`);
+          logEvent('ok', 'Khôi phục Excel Vốn', `${fileName} (${mode}) · +${result.stats.added}/${result.stats.updated} · tổng ${result.stats.total}`);
+          renderRevenue();
+        } catch (e) {
+          confirmBtn.disabled = false;
+          confirmBtn.innerHTML = '<i class="fas fa-check"></i><span>Xác nhận khôi phục</span>';
+          toast('Lỗi lưu dữ liệu khôi phục: ' + (e.message || e), 'err');
+        }
+      };
+    }
+  }
+
+  async function handleCostImportFile(file) {
+    if (!file) return;
+    const name = String(file.name || '');
+    const ext = name.toLowerCase().split('.').pop();
+    if (!['xlsx', 'csv'].includes(ext)) {
+      return toast('Chỉ hỗ trợ file báo cáo Excel (.xlsx) hoặc CSV (.csv)', 'warn');
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      return toast('File vượt quá giới hạn 10MB', 'warn');
+    }
+    try {
+      let imported;
+      if (ext === 'xlsx') {
+        const buf = await file.arrayBuffer();
+        imported = await parseCostReportXlsx(buf, TZN());
+      } else {
+        const txt = await file.text();
+        imported = parseCostReportCsv(txt, TZN());
+      }
+      if (!imported || !imported.ok) {
+        return toast((imported && imported.error) || 'File không hợp lệ', 'err');
+      }
+      if (!imported.summary.totalCount && !imported.summary.commSourceCount) {
+        return toast('File báo cáo không có khoản chi phí hay số dư hoa hồng nào để khôi phục', 'warn');
+      }
+      openCostImportConfirmModal(name, imported);
+    } catch (e) {
+      toast('Lỗi đọc file: ' + ((e && e.message) || e), 'err');
+    }
+  }
+
   if (typeof window !== 'undefined') {
     window.saveRevRates = saveRevRates;
     window.setRevMonth = setRevMonth;
@@ -1276,6 +1427,7 @@ export function createRevenueModule(deps) {
     window.editCost = editCost;
     window.cancelEditCost = cancelEditCost;
     window.exportCostCsvToTelegram = exportCostCsvToTelegram;
+    window.triggerImportCostExcel = triggerImportCostExcel;
   }
 
   return {
@@ -1297,6 +1449,7 @@ export function createRevenueModule(deps) {
     saveRevRates,
     selectCostQuickSource, toggleCostCustomSource, toggleCostGear, saveCostGear,
     toggleCostCommissionMode, useCommissionForSource, saveSourceCommission,
-    delCostCapPreset, editCost, cancelEditCost, addCost, delCost, exportCostCsvToTelegram
+    delCostCapPreset, editCost, cancelEditCost, addCost, delCost, exportCostCsvToTelegram,
+    triggerImportCostExcel, handleCostImportFile, closeCostImportModal
   };
 }

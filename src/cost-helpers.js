@@ -688,3 +688,647 @@ export function buildCostReportXlsx(opts = {}) {
     summary
   };
 }
+
+// ── ĐỌC & KHÔI PHỤC BÁO CÁO CHI PHÍ VỐN TỪ EXCEL (.xlsx) / CSV ─────────────
+
+function decodeXmlEntities(str) {
+  return String(str ?? '')
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
+function colLettersToIndex(letters) {
+  let idx = 0;
+  const s = String(letters || '').toUpperCase();
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i);
+    if (code >= 65 && code <= 90) idx = idx * 26 + (code - 64);
+  }
+  return Math.max(0, idx - 1);
+}
+
+function stripCsvFormulaGuard(val) {
+  const s = String(val ?? '').trim();
+  if (s.length >= 2 && s[0] === "'" && /^[=+\-@\t\r]/.test(s[1])) {
+    return s.slice(1);
+  }
+  return s;
+}
+
+function parseReportNumber(val) {
+  if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+  const s = String(val ?? '').trim();
+  if (!s) return 0;
+  const cleaned = s.replace(/[¥₫đ,\s]/gi, '');
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function parseReportDateToTs(val, tzName = 'Asia/Ho_Chi_Minh') {
+  if (val === null || val === undefined || val === '') return 0;
+  if (typeof val === 'number' && Number.isFinite(val) && val > 20000 && val < 90000) {
+    const utcMs = Math.round((val - 25569) * 86400000);
+    const iso = new Date(utcMs).toISOString().slice(0, 10);
+    const d = dayjs.tz(`${iso} 00:00:00`, 'YYYY-MM-DD HH:mm:ss', tzName);
+    return d.isValid() ? d.valueOf() : 0;
+  }
+  const s = String(val).trim();
+  if (!s || s === '-') return 0;
+  if (/^\d{4,5}(?:\.\d+)?$/.test(s)) {
+    const serial = Number(s);
+    if (serial > 20000 && serial < 90000) {
+      const utcMs = Math.round((serial - 25569) * 86400000);
+      const iso = new Date(utcMs).toISOString().slice(0, 10);
+      const d = dayjs.tz(`${iso} 00:00:00`, 'YYYY-MM-DD HH:mm:ss', tzName);
+      return d.isValid() ? d.valueOf() : 0;
+    }
+  }
+  const mDmy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+  if (mDmy) {
+    const dd = mDmy[1].padStart(2, '0');
+    const mm = mDmy[2].padStart(2, '0');
+    const yyyy = mDmy[3].length === 2 ? `20${mDmy[3]}` : mDmy[3];
+    const parsed = dayjs.tz(`${yyyy}-${mm}-${dd} 00:00:00`, 'YYYY-MM-DD HH:mm:ss', tzName);
+    if (parsed.isValid()) return parsed.valueOf();
+  }
+  const mIso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (mIso) {
+    const dd = mIso[3].padStart(2, '0');
+    const mm = mIso[2].padStart(2, '0');
+    const parsed = dayjs.tz(`${mIso[1]}-${mm}-${dd} 00:00:00`, 'YYYY-MM-DD HH:mm:ss', tzName);
+    if (parsed.isValid()) return parsed.valueOf();
+  }
+  return 0;
+}
+
+function stableImportId(prefix, keyStr) {
+  let h = 2166136261;
+  const s = String(keyStr || '');
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `${prefix}-${(h >>> 0).toString(36).toUpperCase()}`;
+}
+
+function parseSharedStringsXml(xmlText) {
+  const out = [];
+  if (!xmlText) return out;
+  const siRe = /<si(?:\s[^>]*)?>([\s\S]*?)<\/si>/g;
+  let m;
+  while ((m = siRe.exec(xmlText)) !== null) {
+    const inner = m[1];
+    const tRe = /<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g;
+    let tm;
+    let text = '';
+    while ((tm = tRe.exec(inner)) !== null) {
+      text += decodeXmlEntities(tm[1]);
+    }
+    out.push(text);
+  }
+  return out;
+}
+
+function parseSheetXmlToRows(sheetXml, sharedStrings = []) {
+  const rows = [];
+  const rowRe = /<row\b[^>]*?(?:\/>|>([\s\S]*?)<\/row>)/g;
+  let rm;
+  while ((rm = rowRe.exec(sheetXml)) !== null) {
+    const rowBody = rm[1] || '';
+    if (!rowBody) {
+      rows.push([]);
+      continue;
+    }
+    const cells = [];
+    const cellRe = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
+    let cm;
+    let fallbackCol = 0;
+    while ((cm = cellRe.exec(rowBody)) !== null) {
+      const attrs = cm[1] || '';
+      const body = cm[2] || '';
+      const refM = attrs.match(/\br="([A-Za-z]+)\d+"/);
+      const colIdx = refM ? colLettersToIndex(refM[1]) : fallbackCol;
+      fallbackCol = colIdx + 1;
+      const typeM = attrs.match(/\bt="([^"]+)"/);
+      const cellType = typeM ? typeM[1] : '';
+      let val = '';
+      if (cellType === 'inlineStr') {
+        const tRe = /<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g;
+        let tm;
+        while ((tm = tRe.exec(body)) !== null) val += decodeXmlEntities(tm[1]);
+      } else {
+        const vM = body.match(/<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/);
+        const rawV = vM ? decodeXmlEntities(vM[1]) : '';
+        if (cellType === 's') {
+          const sIdx = parseInt(rawV, 10);
+          val = Number.isFinite(sIdx) && sIdx >= 0 && sIdx < sharedStrings.length ? sharedStrings[sIdx] : '';
+        } else if (cellType === 'str') {
+          val = rawV;
+        } else if (cellType === 'b') {
+          val = rawV === '1' ? 'TRUE' : 'FALSE';
+        } else if (rawV !== '') {
+          const num = Number(rawV);
+          val = Number.isFinite(num) ? num : rawV;
+        }
+      }
+      while (cells.length <= colIdx) cells.push('');
+      cells[colIdx] = val;
+    }
+    rows.push(cells);
+  }
+  return rows;
+}
+
+async function inflateRawBytes(bytes) {
+  if (typeof DecompressionStream !== 'undefined') {
+    const ds = new DecompressionStream('deflate-raw');
+    const writer = ds.writable.getWriter();
+    writer.write(bytes);
+    writer.close();
+    const reader = ds.readable.getReader();
+    const chunks = [];
+    let total = 0;
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      total += value.length;
+    }
+    const out = new Uint8Array(total);
+    let pos = 0;
+    for (const c of chunks) {
+      out.set(c, pos);
+      pos += c.length;
+    }
+    return out;
+  }
+  throw new Error('Trình duyệt không hỗ trợ giải nén file Excel (.xlsx) nén DEFLATE. Vui lòng thử trình duyệt mới hơn hoặc nhập bản .csv.');
+}
+
+async function readZipEntries(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (bytes.length < 22) throw new Error('File không đúng định dạng Excel (.xlsx)');
+  // Tìm End of Central Directory (0x06054b50) từ cuối file
+  let eocdOffset = -1;
+  const minOffset = Math.max(0, bytes.length - 65557);
+  for (let i = bytes.length - 22; i >= minOffset; i--) {
+    if (view.getUint32(i, true) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset < 0) throw new Error('File Excel (.xlsx) bị hỏng hoặc không hợp lệ');
+
+  const cdCount = view.getUint16(eocdOffset + 10, true);
+  const cdOffset = view.getUint32(eocdOffset + 16, true);
+  const td = new TextDecoder('utf-8');
+  const entries = new Map();
+  let ptr = cdOffset;
+
+  for (let i = 0; i < cdCount && ptr + 46 <= bytes.length; i++) {
+    if (view.getUint32(ptr, true) !== 0x02014b50) break;
+    const method = view.getUint16(ptr + 10, true);
+    const compSize = view.getUint32(ptr + 20, true);
+    const nameLen = view.getUint16(ptr + 28, true);
+    const extraLen = view.getUint16(ptr + 30, true);
+    const commentLen = view.getUint16(ptr + 32, true);
+    const localOffset = view.getUint32(ptr + 42, true);
+    const name = td.decode(bytes.subarray(ptr + 46, ptr + 46 + nameLen));
+    ptr += 46 + nameLen + extraLen + commentLen;
+    entries.set(name, { method, compSize, localOffset });
+  }
+
+  const readText = async (entryName) => {
+    const info = entries.get(entryName);
+    if (!info) return null;
+    const lo = info.localOffset;
+    if (lo + 30 > bytes.length || view.getUint32(lo, true) !== 0x04034b50) {
+      throw new Error(`Không đọc được dữ liệu ${entryName} trong file Excel`);
+    }
+    const localNameLen = view.getUint16(lo + 26, true);
+    const localExtraLen = view.getUint16(lo + 28, true);
+    const dataStart = lo + 30 + localNameLen + localExtraLen;
+    const rawSlice = bytes.subarray(dataStart, dataStart + info.compSize);
+    if (info.method === 0) return td.decode(rawSlice);
+    if (info.method === 8) return td.decode(await inflateRawBytes(rawSlice));
+    throw new Error(`Phương thức nén ZIP (${info.method}) trong file Excel không được hỗ trợ`);
+  };
+
+  return { entries, readText };
+}
+
+function normHeader(s) {
+  return String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function findColIdx(headers, patterns, fallback) {
+  for (let i = 0; i < headers.length; i++) {
+    const h = headers[i];
+    if (patterns.some(p => h.includes(p))) return i;
+  }
+  return fallback;
+}
+
+/**
+ * Parse mảng 2 chiều từ file báo cáo Chi phí vốn VPNTrinhHg (.xlsx hoặc .csv).
+ * Hỗ trợ đầy đủ cả 4 phần (Tổng quan, Hoa hồng từng nguồn, Gói tiền thật, Gói hoa hồng 0 CNY).
+ */
+export function parseCostReportRows(rows, tzName = 'Asia/Ho_Chi_Minh') {
+  if (!Array.isArray(rows) || !rows.length) {
+    return { ok: false, error: 'File trống hoặc không có dữ liệu' };
+  }
+
+  let section = 0;
+  let headers = null;
+  let scopeLabel = '';
+  let exportedAt = '';
+  let sawValidStructure = false;
+  let skippedRows = 0;
+  const costs = [];
+  const commissions = {};
+
+  const resetHeaders = (r) => {
+    headers = r.map(normHeader);
+  };
+
+  for (let rIdx = 0; rIdx < rows.length; rIdx++) {
+    const rawRow = Array.isArray(rows[rIdx]) ? rows[rIdx] : [];
+    const firstCell = String(rawRow[0] ?? '').trim();
+    const firstUpper = firstCell.toUpperCase();
+    const isEmpty = rawRow.every(c => String(c ?? '').trim() === '');
+    if (isEmpty) {
+      headers = null;
+      continue;
+    }
+
+    if (firstUpper.includes('PHẦN 1:') && firstUpper.includes('TỔNG QUAN')) {
+      section = 1;
+      headers = null;
+      sawValidStructure = true;
+      continue;
+    }
+    if (firstUpper.includes('PHẦN 2:') && firstUpper.includes('HOA HỒNG')) {
+      section = 2;
+      headers = null;
+      sawValidStructure = true;
+      continue;
+    }
+    if (firstUpper.includes('PHẦN 3:') && firstUpper.includes('TIỀN THẬT')) {
+      section = 3;
+      headers = null;
+      sawValidStructure = true;
+      continue;
+    }
+    if (firstUpper.includes('PHẦN 4:') && firstUpper.includes('HOA HỒNG')) {
+      section = 4;
+      headers = null;
+      sawValidStructure = true;
+      continue;
+    }
+
+    // Tự nhận diện header khi không có dòng banner PHẦN 1..4
+    const rowNorm = rawRow.map(normHeader);
+    const looksLikeCashHeader = rowNorm.some(h => h.includes('ngày mua')) && rowNorm.some(h => h.includes('nguồn')) && rowNorm.some(h => h.includes('tiền tệ gốc') || h.includes('chi phí vốn'));
+    const looksLikeCommOrderHeader = rowNorm.some(h => h.includes('ngày mua')) && rowNorm.some(h => h.includes('nguồn')) && rowNorm.some(h => h.includes('giá trị hoa hồng'));
+    const looksLikeCommBalanceHeader = rowNorm.some(h => h.includes('hoa hồng còn dư')) && rowNorm.some(h => h.includes('nguồn'));
+
+    if (looksLikeCashHeader) {
+      section = 3;
+      resetHeaders(rawRow);
+      sawValidStructure = true;
+      continue;
+    }
+    if (looksLikeCommOrderHeader) {
+      section = 4;
+      resetHeaders(rawRow);
+      sawValidStructure = true;
+      continue;
+    }
+    if (looksLikeCommBalanceHeader) {
+      section = 2;
+      resetHeaders(rawRow);
+      sawValidStructure = true;
+      continue;
+    }
+
+    if (section === 1) {
+      if (firstCell.includes('Phạm vi dữ liệu')) scopeLabel = String(rawRow[1] ?? '').trim();
+      else if (firstCell.includes('Thời gian xuất')) exportedAt = String(rawRow[1] ?? '').trim();
+      continue;
+    }
+
+    if (section === 2) {
+      if (!headers && rowNorm.some(h => h.includes('nguồn'))) {
+        resetHeaders(rawRow);
+        continue;
+      }
+      const sttNum = Number(firstCell);
+      const srcIdx = headers ? findColIdx(headers, ['nguồn'], 1) : 1;
+      const remIdx = headers ? findColIdx(headers, ['còn dư', 'còn lại'], 2) : 2;
+      const src = String(rawRow[srcIdx] ?? '').trim();
+      if (!Number.isFinite(sttNum) || sttNum <= 0 || !src || src.toUpperCase().includes('TỔNG CỘNG')) continue;
+      const rem = parseReportNumber(rawRow[remIdx]);
+      commissions[src] = Math.max(0, roundCny(rem));
+      continue;
+    }
+
+    if (section === 3) {
+      if (!headers && rowNorm.some(h => h.includes('ngày mua') || h.includes('nguồn'))) {
+        resetHeaders(rawRow);
+        continue;
+      }
+      const capIdx = headers ? findColIdx(headers, ['dung lượng', 'gói'], 4) : 4;
+      const capCheck = String(rawRow[capIdx] ?? '').trim();
+      if (/^không có gói/i.test(capCheck) || capCheck.toUpperCase().includes('TỔNG CHI PHÍ VỐN')) continue;
+      const sttNum = Number(firstCell);
+      if (firstCell !== '' && (!Number.isFinite(sttNum) || sttNum <= 0)) continue;
+
+      const idIdx = headers ? findColIdx(headers, ['mã bản ghi', 'id'], 1) : 1;
+      const dateIdx = headers ? findColIdx(headers, ['ngày mua', 'ngày'], 2) : 2;
+      const srcIdx = headers ? findColIdx(headers, ['nguồn'], 3) : 3;
+      const curIdx = headers ? findColIdx(headers, ['tiền tệ gốc', 'tiền tệ'], 7) : 7;
+      const origAmtIdx = headers ? findColIdx(headers, ['số tiền gốc'], 8) : 8;
+      const costCnyIdx = headers ? findColIdx(headers, ['chi phí vốn (cny)'], 6) : 6;
+      const noteIdx = headers ? findColIdx(headers, ['ghi chú'], 10) : 10;
+
+      const src = String(rawRow[srcIdx] ?? '').trim();
+      const ts = parseReportDateToTs(rawRow[dateIdx], tzName);
+      const rawCur = String(rawRow[curIdx] ?? 'CNY').trim().toUpperCase();
+      const cur = ['CNY', 'VND', 'USD'].includes(rawCur) ? rawCur : 'CNY';
+      const origAmt = parseReportNumber(rawRow[origAmtIdx]);
+      const amt = origAmt > 0 ? origAmt : parseReportNumber(rawRow[costCnyIdx]);
+      const capRaw = capCheck === '-' ? '' : capCheck;
+      const note = stripCsvFormulaGuard(rawRow[noteIdx] ?? '');
+      const rawId = stripCsvFormulaGuard(rawRow[idIdx] ?? '');
+
+      if (!src || src === '-' || ts <= 0 || amt <= 0) {
+        skippedRows++;
+        continue;
+      }
+
+      const id = rawId || stableImportId('C-IMP', `cash|${ts}|${src}|${capRaw}|${cur}|${amt}|${note}`);
+      costs.push({
+        id,
+        ts,
+        src,
+        cap: capRaw,
+        unit: roundCny(amt),
+        cur,
+        total: roundCny(amt),
+        payType: cur === 'CNY' ? 'cny' : cur.toLowerCase(),
+        commValue: 0,
+        note
+      });
+      continue;
+    }
+
+    if (section === 4) {
+      if (!headers && rowNorm.some(h => h.includes('ngày mua') || h.includes('nguồn'))) {
+        resetHeaders(rawRow);
+        continue;
+      }
+      const capIdx = headers ? findColIdx(headers, ['dung lượng', 'gói'], 4) : 4;
+      const capCheck = String(rawRow[capIdx] ?? '').trim();
+      if (/^không có gói/i.test(capCheck) || capCheck.toUpperCase().includes('TỔNG GÓI MUA')) continue;
+      const sttNum = Number(firstCell);
+      if (firstCell !== '' && (!Number.isFinite(sttNum) || sttNum <= 0)) continue;
+
+      const idIdx = headers ? findColIdx(headers, ['mã bản ghi', 'id'], 1) : 1;
+      const dateIdx = headers ? findColIdx(headers, ['ngày mua', 'ngày'], 2) : 2;
+      const srcIdx = headers ? findColIdx(headers, ['nguồn'], 3) : 3;
+      const commValIdx = headers ? findColIdx(headers, ['giá trị hoa hồng', 'đã dùng'], 7) : 7;
+      const noteIdx = headers ? findColIdx(headers, ['ghi chú'], 8) : 8;
+
+      const src = String(rawRow[srcIdx] ?? '').trim();
+      const ts = parseReportDateToTs(rawRow[dateIdx], tzName);
+      const commValue = roundCny(Math.max(0, parseReportNumber(rawRow[commValIdx])));
+      const capRaw = capCheck === '-' ? '' : capCheck;
+      const note = stripCsvFormulaGuard(rawRow[noteIdx] ?? '');
+      const rawId = stripCsvFormulaGuard(rawRow[idIdx] ?? '');
+
+      if (!src || src === '-' || ts <= 0) {
+        skippedRows++;
+        continue;
+      }
+
+      const id = rawId || stableImportId('C-IMP', `comm|${ts}|${src}|${capRaw}|${commValue}|${note}`);
+      costs.push({
+        id,
+        ts,
+        src,
+        cap: capRaw,
+        unit: 0,
+        cur: 'CNY',
+        total: 0,
+        payType: 'commission',
+        commValue,
+        note
+      });
+    }
+  }
+
+  if (!sawValidStructure) {
+    return {
+      ok: false,
+      error: 'Không nhận diện được định dạng báo cáo Chi phí vốn VPNTrinhHg. Vui lòng chọn đúng file Excel (.xlsx) hoặc CSV do hệ thống xuất ra.'
+    };
+  }
+
+  const cashCosts = costs.filter(c => c.payType !== 'commission');
+  const commCosts = costs.filter(c => c.payType === 'commission');
+  const cashCny = roundCny(cashCosts.filter(c => c.cur === 'CNY').reduce((a, c) => a + (Number(c.total) || 0), 0));
+  const commUsedCny = roundCny(commCosts.reduce((a, c) => a + (Number(c.commValue) || 0), 0));
+  const commSourceCount = Object.keys(commissions).length;
+
+  return {
+    ok: true,
+    scopeLabel: scopeLabel || 'Không rõ phạm vi',
+    exportedAt,
+    costs,
+    commissions,
+    summary: {
+      totalCount: costs.length,
+      cashCount: cashCosts.length,
+      cashCny,
+      commCount: commCosts.length,
+      commUsedCny,
+      commSourceCount,
+      skippedRows
+    }
+  };
+}
+
+/**
+ * Đọc và phân tích file Excel (.xlsx) báo cáo Chi phí vốn (hỗ trợ cả STORE lẫn DEFLATE).
+ */
+export async function parseCostReportXlsx(arrayBuffer, tzName = 'Asia/Ho_Chi_Minh') {
+  try {
+    const bytes = arrayBuffer instanceof Uint8Array
+      ? arrayBuffer
+      : new Uint8Array(arrayBuffer);
+    const { entries, readText } = await readZipEntries(bytes);
+    const sheetPath = entries.has('xl/worksheets/sheet1.xml')
+      ? 'xl/worksheets/sheet1.xml'
+      : [...entries.keys()].find(k => /^xl\/worksheets\/sheet\d+\.xml$/i.test(k));
+    if (!sheetPath) {
+      return { ok: false, error: 'File Excel (.xlsx) không chứa bảng tính hợp lệ.' };
+    }
+    const ssXml = await readText('xl/sharedStrings.xml');
+    const sharedStrings = ssXml ? parseSharedStringsXml(ssXml) : [];
+    const sheetXml = await readText(sheetPath);
+    if (!sheetXml) {
+      return { ok: false, error: 'Không đọc được nội dung bảng tính trong file Excel.' };
+    }
+    const rows = parseSheetXmlToRows(sheetXml, sharedStrings);
+    return parseCostReportRows(rows, tzName);
+  } catch (e) {
+    return { ok: false, error: (e && e.message) || 'Không thể đọc file Excel (.xlsx)' };
+  }
+}
+
+/**
+ * Đọc và phân tích file CSV (UTF-8 BOM) báo cáo Chi phí vốn.
+ */
+export function parseCostReportCsv(csvText, tzName = 'Asia/Ho_Chi_Minh') {
+  const s = String(csvText ?? '').replace(/^\uFEFF/, '');
+  if (!s.trim()) return { ok: false, error: 'File CSV trống.' };
+  const rows = [];
+  let row = [];
+  let cur = '';
+  let inQuote = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (inQuote) {
+      if (ch === '"') {
+        if (s[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else {
+          inQuote = false;
+        }
+      } else {
+        cur += ch;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inQuote = true;
+    } else if (ch === ',') {
+      row.push(cur);
+      cur = '';
+    } else if (ch === '\r') {
+      if (s[i + 1] === '\n') i++;
+      row.push(cur);
+      rows.push(row);
+      row = [];
+      cur = '';
+    } else if (ch === '\n') {
+      row.push(cur);
+      rows.push(row);
+      row = [];
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur.length || row.length) {
+    row.push(cur);
+    rows.push(row);
+  }
+  return parseCostReportRows(rows, tzName);
+}
+
+/**
+ * Áp dụng kết quả đã parse từ Excel/CSV vào danh sách `costs` và `costMeta`.
+ * - `mode: 'merge'` (mặc định): gộp theo `id` (cập nhật nếu trùng, thêm mới nếu chưa có)
+ * - `mode: 'replace'`: thay thế toàn bộ danh sách `costs`
+ */
+export function applyImportedCosts({
+  existingCosts = [],
+  existingCostMeta = {},
+  imported,
+  mode = 'merge',
+  restoreCommissions = true,
+  nowMsVal = Date.now()
+} = {}) {
+  const incoming = Array.isArray(imported?.costs) ? imported.costs : [];
+  const current = Array.isArray(existingCosts) ? existingCosts.filter(Boolean) : [];
+  let nextCosts = [];
+  let added = 0;
+  let updated = 0;
+  let kept = 0;
+
+  if (mode === 'replace') {
+    const seen = new Set();
+    for (const c of incoming) {
+      if (!c) continue;
+      if (c.id && seen.has(c.id)) continue;
+      if (c.id) seen.add(c.id);
+      nextCosts.push({ ...c });
+      added++;
+    }
+  } else {
+    const byId = new Map();
+    const bySig = new Map();
+    nextCosts = current.map((c, idx) => {
+      const copy = { ...c };
+      if (copy.id) byId.set(String(copy.id), idx);
+      const sig = `${copy.ts}|${copy.src}|${copy.cap || copy.item || ''}|${copy.payType || ''}|${copy.total}|${copy.commValue || 0}`;
+      bySig.set(sig, idx);
+      return copy;
+    });
+    kept = nextCosts.length;
+    for (const c of incoming) {
+      if (!c) continue;
+      const sig = `${c.ts}|${c.src}|${c.cap || c.item || ''}|${c.payType || ''}|${c.total}|${c.commValue || 0}`;
+      const matchIdx = (c.id && byId.has(String(c.id)))
+        ? byId.get(String(c.id))
+        : (bySig.has(sig) ? bySig.get(sig) : -1);
+      if (matchIdx >= 0) {
+        nextCosts[matchIdx] = { ...nextCosts[matchIdx], ...c };
+        updated++;
+      } else {
+        const newIdx = nextCosts.length;
+        nextCosts.push({ ...c });
+        if (c.id) byId.set(String(c.id), newIdx);
+        bySig.set(sig, newIdx);
+        added++;
+      }
+    }
+    kept = Math.max(0, kept - updated);
+  }
+
+  let nextMeta = normalizeCostMeta(existingCostMeta);
+  for (const c of incoming) {
+    if (c && c.cap && (c.cur || 'CNY') === 'CNY') {
+      const price = c.payType === 'commission' ? Number(c.commValue) : Number(c.total);
+      if (price > 0) nextMeta = upsertCapacityPreset(nextMeta, c.src, c.cap, price);
+    }
+  }
+
+  let restoredCommSources = 0;
+  if (restoreCommissions && imported?.commissions && typeof imported.commissions === 'object') {
+    Object.entries(imported.commissions).forEach(([src, remCny]) => {
+      if (!src) return;
+      nextMeta = setSourceCommissionRemaining(nextMeta, src, remCny, nowMsVal);
+      restoredCommSources++;
+    });
+  }
+
+  return {
+    costs: nextCosts,
+    costMeta: nextMeta,
+    stats: {
+      added,
+      updated,
+      kept,
+      total: nextCosts.length,
+      restoredCommSources
+    }
+  };
+}

@@ -1499,11 +1499,15 @@ function autoFillDays() {
     const days = p[2];
     $("mODays").value = days;
     if ($("mOBonusDays")) $("mOBonusDays").value = 0;
-    $("mOExp").value = dmyOf(anchor + days * 864e5);
+    if (!(modalNew && expLocked() && $("mOExp").value.trim())) {
+      $("mOExp").value = dmyOf(anchor + days * 864e5);
+    }
   } else {
     $("mODays").value = "";
     if ($("mOBonusDays")) $("mOBonusDays").value = 0;
-    $("mOExp").value = "Vĩnh viễn";
+    if (!(modalNew && expLocked() && $("mOExp").value.trim())) {
+      $("mOExp").value = "Vĩnh viễn";
+    }
   }
   updMonths();
 }
@@ -1519,7 +1523,10 @@ function onMethodChange() {
 // Khi người dùng sửa ô "Số ngày SD" hoặc ô "Tặng"
 function recalcExpFromDays() {
   updMonths();
-  if (!modalNew && expLocked()) return;
+  if (expLocked()) {
+    if (modalNew) fillAmount();
+    return;
+  }
   const baseDays = parseInt($("mODays").value) || 0;
   const bonusDays = Math.max(0, parseInt($("mOBonusDays")?.value) || 0);
   const totalDays = baseDays > 0 ? (baseDays + bonusDays) : 0;
@@ -1530,23 +1537,9 @@ function recalcExpFromDays() {
   if (modalNew) fillAmount();
 }
 
-// Khi người dùng sửa trực tiếp ô "HSD" (mOExp)
+// Sửa HSD tách biệt hoàn toàn với Số ngày SD / Tặng (không ghi đè ngược)
 function recalcDaysFromExp() {
-  const expStr = $("mOExp").value.trim();
-  if (isLife(expStr)) {
-    $("mODays").value = "";
-    if ($("mOBonusDays")) $("mOBonusDays").value = 0;
-    updMonths();
-    return;
-  }
-  const expTs = parseDmy(expStr);
-  const anchor = getOrderAnchorTs();
-  if (expTs && expTs > anchor) {
-    const diffDays = Math.round((expTs - anchor) / 864e5);
-    const bonusDays = Math.max(0, parseInt($("mOBonusDays")?.value) || 0);
-    $("mODays").value = Math.max(0, diffDays - bonusDays);
-    updMonths();
-  }
+  updMonths();
 }
 function togSF() {
   const s = $("mOStatus").value;
@@ -1675,11 +1668,11 @@ function openOrdModal(id) {
 
   const lockOn = !modalNew && expLocked();
   $("mOExp").disabled = lockOn;
-  $("mODays").disabled = lockOn;
-  if ($("mOBonusDays")) $("mOBonusDays").disabled = lockOn;
+  $("mODays").disabled = false;
+  if ($("mOBonusDays")) $("mOBonusDays").disabled = false;
   const ln = $("mOLockNote");
-  ln.classList.toggle("hidden", !(lockOn || lockFulfillOn() || canEditManual));
-  ln.innerHTML = (lockOn ? '<i class="fas fa-lock mr-1"></i>Đang bật <b>Khóa thông tin hết hạn</b>: HSD &amp; số ngày sẽ KHÔNG đổi. ' : "")
+  ln.classList.toggle("hidden", !(expLocked() || lockFulfillOn() || canEditManual));
+  ln.innerHTML = (lockOn ? '<i class="fas fa-lock mr-1"></i>Đang bật <b>Khóa đổi HSD đơn</b>: HSD được giữ cố định; bạn vẫn có thể sửa riêng Số ngày SD / Tặng mà không ảnh hưởng HSD. ' : (modalNew && expLocked() ? '<i class="fas fa-lock mr-1"></i>Đang bật <b>Khóa đổi HSD đơn</b>: HSD và Số ngày SD tách biệt; sửa Số ngày sẽ KHÔNG đổi HSD. ' : ""))
     + (lockFulfillOn() ? '<i class="fas fa-lock mr-1"></i>Đang bật <b>Khóa fulfillment</b>: lưu đơn sẽ không cấp link / gửi mail tự động. ' : "")
     + (canEditManual ? '<i class="fas fa-pen-to-square text-purple-600 mr-1"></i>Đang bật <b>Sửa tay</b>: bạn có thể sửa 3 ô Link, lưu xong sẽ khóa không bị ghi đè.' : "");
   if (modalNew) {
@@ -1735,8 +1728,6 @@ async function saveOrd() {
   }
   if (!modalNew && expLocked()) {
     delete body.expDate;
-    delete body.days;
-    delete body.bonusDays;
   }
   if (lockFulfillOn()) body.lockAuto = true;
   if (expLocked()) body.lockExpiry = true;

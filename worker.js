@@ -2714,6 +2714,31 @@ export default {
           let subsObj = safeJson(await KV.get("GLOBAL_SUBS"), {});
           if (!subsObj || typeof subsObj !== "object") subsObj = {};
 
+          const recleanCachedNodeLines = (lines, mode = "") => {
+            const seen = new Set();
+            const isLx = String(mode || "").toLowerCase() === "liangxin";
+            const out = [];
+            for (const line of (lines || [])) {
+              const hi = line.lastIndexOf("#");
+              if (hi < 0) {
+                out.push(line);
+                continue;
+              }
+              const basePart = line.slice(0, hi);
+              const rawName = safeDecode(line.slice(hi + 1)).replace(/\s+\(\d+\)$/, "");
+              const cleaned = isLx ? cleanLiangxinNode(rawName) : normalizeRegionFlags(rawName);
+              let uniqueName = cleaned || rawName;
+              if (seen.has(uniqueName)) {
+                let suffix = 2;
+                while (seen.has(`${uniqueName} (${suffix})`)) suffix++;
+                uniqueName = `${uniqueName} (${suffix})`;
+              }
+              seen.add(uniqueName);
+              out.push(basePart + "#" + encodeURIComponent(uniqueName));
+            }
+            return out;
+          };
+
           const extractNodes = (cd) => {
             if (!cd || !cd.body_b64) return [];
             const dec = decB64(cd.body_b64);
@@ -2765,8 +2790,11 @@ export default {
 
             const combinedNodeLines = [];
             const seenComboNames = new Set();
-            for (const cd of cachedLegs) {
-              for (const line of extractNodes(cd)) {
+            for (let legIdx = 0; legIdx < cachedLegs.length; legIdx++) {
+              const cd = cachedLegs[legIdx];
+              const legMode = modeFromProv(provList[legIdx], comboOrigUrls[legIdx] || "");
+              const legLines = recleanCachedNodeLines(extractNodes(cd), legMode);
+              for (const line of legLines) {
                 const hi = line.lastIndexOf("#");
                 const rawName = hi >= 0 ? safeDecode(line.slice(hi + 1)) : "Node";
                 let uniqueName = rawName;
@@ -2819,7 +2847,7 @@ export default {
 
           const serveSingleCached = (entry) => {
             if (!entry) return null;
-            const rawNodes = extractNodes(entry);
+            const rawNodes = recleanCachedNodeLines(extractNodes(entry), singleMode);
             const normalizedRawNodes = normalizeHy2UriLines(rawNodes);
             const proxies = [];
             for (const line of normalizedRawNodes) {
@@ -5043,7 +5071,7 @@ export default {
 
         // ===== Đơn hàng: upsert 1 đơn theo admin.html v2
         //  · newId: đổi Mã đơn của chính đơn đó (đồng bộ link/yêu cầu dung lượng/vệ tinh) · lockAuto: KHÔNG chạy automation (cấp link, sync 3 web)
-        //  · lockExpiry (hoặc settings.lockExpiry): expDate & days của đơn có sẵn KHÔNG bao giờ đổi · unlockInfo: ["info1",...] mở khóa ô đã sửa tay
+        //  · lockExpiry (hoặc settings.lockExpiry): expDate của đơn có sẵn KHÔNG bao giờ đổi (vẫn cho sửa riêng days/bonusDays) · unlockInfo: ["info1",...] mở khóa ô đã sửa tay
         //  · Bank -> totalVnd, Alipay/Weixin -> totalCny · KHÔNG tự sửa totalVnd/totalCny/days/expDate của dữ liệu cũ
         if (p === "/api/admin/order" && m === "POST") {
           const b = await body(), id = normId(b.id);
@@ -5096,7 +5124,7 @@ export default {
           const isManualEdit = b.manualEdit === true;
           for (const k of ["email", "nickname", "zalo", "method", "status", "expDate", "days", "bonusDays", "reason", "info1", "info2", "info3", "totalVnd", "totalCny", "qty"]) {
             if (b[k] === undefined) continue;
-            if (lockExp && (k === "expDate" || k === "days" || k === "bonusDays")) continue;
+            if (lockExp && k === "expDate") continue;
             if (k.startsWith("info")) {
               // Server-side Routing Check: Chỉ cho phép lưu ô thuộc quyền sở hữu của Web này (me.field)
               if (k !== me.field) {
@@ -5158,8 +5186,6 @@ export default {
           }
           if (lockExp) {
             o.expDate = prevExp;
-            if (hadPrevDays) o.days = prevDays;
-            else delete o.days;
             o.expFinal = true;
           }
           let kind = null;
@@ -6843,20 +6869,50 @@ function encB64(str) {
 // v2 — 2026-11-06 22:00 (UTC+7) — Thay từ khóa đơn âm "群", "频道" quá rộng bằng cụm từ cụ thể để không làm rơi node thật ("集群", "群马")
 const INFO_SKIP = ["剩余流量", "已用流量", "套餐总量", "距离下次重置", "套餐到期", "认准官网", "官网地址", "官网", "kitty.fo", "SKYLUMO", "如果现在只能看到", "立即更新教程", "交流群", "官方群", "电报群", "TG群", "售后群", "官方频道", "通知频道", "公告"];
 const ISP_DROP_KEYWORDS = new Set(["CUCM", "CMCU", "CTCUCM", "CTCU"]);
+const REGION_FLAG_RULES = [
+  [/香港|hong\s*kong|(?<![a-zA-Z])hk(?![a-zA-Z])/i, "🇭🇰", "HK"],
+  [/[台臺][湾灣]|台北|臺北|新北|高雄|台中|臺中|台南|臺南|桃园|桃園|彰化|新竹|基隆|嘉义|嘉義|taiwan|(?<![a-zA-Z])tw(?![a-zA-Z])/i, "🇹🇼", "TW"],
+  [/日本|东京|東京|大阪|名古屋|福冈|福岡|札幌|埼玉|冲绳|沖繩|japan|tokyo|osaka|(?<![a-zA-Z])jp(?![a-zA-Z])/i, "🇯🇵", "JP"],
+  [/新加坡|狮城|獅城|singapore|(?<![a-zA-Z])sg(?![a-zA-Z])/i, "🇸🇬", "SG"],
+  [/韩国|韓國|首尔|首爾|春川|korea|seoul|(?<![a-zA-Z])kr(?![a-zA-Z])/i, "🇰🇷", "KR"],
+  [/美国|美國|洛杉矶|洛杉磯|圣何塞|聖何塞|西雅图|西雅圖|硅谷|纽约|紐約|达拉斯|芝加哥|united\s*states|america|(?<![a-zA-Z])us(?![a-zA-Z])/i, "🇺🇸", "US"],
+  [/英国|英國|伦敦|倫敦|united\s*kingdom|(?<![a-zA-Z])uk(?![a-zA-Z])/i, "🇬🇧", "UK"],
+  [/德国|德國|法兰克福|法蘭克福|germany|frankfurt|(?<![a-zA-Z])de(?![a-zA-Z])/i, "🇩🇪", "DE"],
+  [/荷兰|荷蘭|阿姆斯特丹|netherlands|(?<![a-zA-Z])nl(?![a-zA-Z])/i, "🇳🇱", "NL"],
+  [/马来西亚|馬來西亞|吉隆坡|malaysia|(?<![a-zA-Z])my(?![a-zA-Z])/i, "🇲🇾", "MY"],
+];
+const FLAG_EMOJI_RE = /(?:[\uD83C][\uDDE6-\uDDFF]){2}/g;
+const LX_STRIP_MULT_RE = /新加坡|狮城|獅城|singapore|(?<![a-zA-Z])sg(?![a-zA-Z])|🇸🇬|日本|东京|東京|大阪|名古屋|福冈|福岡|札幌|埼玉|冲绳|沖繩|japan|tokyo|osaka|(?<![a-zA-Z])jp(?![a-zA-Z])|🇯🇵/i;
+const LX_MULT_SEG_RE = /^[(\[【]?\s*(?:\d+(?:\.\d+)?\s*(?:[xX×]|倍率?)|[xX×]\s*\d+(?:\.\d+)?)\s*[)\]】]?$/;
+const LX_MULT_BRACKET_RE = /[\s\-_]*[(\[【]\s*(?:\d+(?:\.\d+)?\s*(?:[xX×]|倍率?)|[xX×]\s*\d+(?:\.\d+)?)\s*[)\]】]/g;
+const LX_MULT_INLINE_RE = /(?:^|[\s\-_])(?:\d+(?:\.\d+)?\s*(?:[xX×]|倍率?)|[xX×]\s*\d+(?:\.\d+)?)(?=$|[\s\-_])/g;
+
 function normalizeRegionFlags(name) {
   let s = String(name || "");
   if (!s) return s;
-  s = s.replace(/(?:中国|中國)\s*(?=香港|[台臺][湾灣]|台北|臺北|高雄|新北|hong\s*kong|taiwan)/gi, "");
-  const isHK = /香港|hong\s*kong|\bhk\b/i.test(s);
-  const isTW = /[台臺][湾灣]|台北|臺北|新北|高雄|taiwan|\btw\b/i.test(s);
-  if (isHK) {
-    s = s.replace(/🇨🇳\s*/g, "🇭🇰");
-    s = s.replace(/(🇭🇰\s*){2,}/g, "🇭🇰");
-    if (!/[\uD83C][\uDDE6-\uDDFF][\uD83C][\uDDE6-\uDDFF]/.test(s)) s = "🇭🇰 " + s.trimStart();
-  } else if (isTW) {
-    s = s.replace(/🇨🇳\s*/g, "🇹🇼");
-    s = s.replace(/(🇹🇼\s*){2,}/g, "🇹🇼");
-    if (!/[\uD83C][\uDDE6-\uDDFF][\uD83C][\uDDE6-\uDDFF]/.test(s)) s = "🇹🇼 " + s.trimStart();
+  s = s.replace(/(?:中国|中國)[\s\-·|]*(?=香港|[台臺][湾灣]|台北|臺北|高雄|新北|台中|臺中|台南|臺南|桃园|桃園|彰化|新竹|基隆|嘉义|嘉義|hong\s*kong|taiwan|(?<![a-zA-Z])(?:hk|tw)(?![a-zA-Z]))/gi, "");
+  const matched = [];
+  for (const [re, flag, code] of REGION_FLAG_RULES) {
+    if (re.test(s)) matched.push([flag, code]);
+  }
+  if (!matched.length) return s.replace(/\s{2,}/g, " ").trim();
+  const hasHK = matched.some(([, c]) => c === "HK");
+  const hasTW = matched.some(([, c]) => c === "TW");
+  if (matched.length === 1) {
+    const [targetFlag] = matched[0];
+    if (hasHK || hasTW) {
+      s = s.replace(/^(?:中国|中國)[\s\-·|]*/g, "");
+    }
+    const hasAnyFlag = /(?:[\uD83C][\uDDE6-\uDDFF]){2}/.test(s);
+    if (hasAnyFlag) {
+      s = s.replace(FLAG_EMOJI_RE, targetFlag);
+      s = s.replace(new RegExp(`(?:${targetFlag}\\s*){2,}`, "g"), `${targetFlag} `);
+    } else {
+      s = `${targetFlag} ${s.trimStart()}`;
+    }
+  } else {
+    if (hasHK && !hasTW) s = s.replace(/🇨🇳\s*/g, "🇭🇰");
+    else if (hasTW && !hasHK) s = s.replace(/🇨🇳\s*/g, "🇹🇼");
   }
   return s.replace(/\s{2,}/g, " ").trim();
 }
@@ -6866,9 +6922,22 @@ function cleanLiangxinNode(rawName) {
   try {
     let s = String(rawName).replace(/\s*-\s*VPNTrinhHg$/g, "").trim();
     s = normalizeRegionFlags(s);
-    let parts = s.split("|").map(p => p.trim());
+    let parts = s.split("|").map(p => p.trim()).filter(Boolean);
     let cleanParts = parts.filter(p => !ISP_DROP_KEYWORDS.has(p.toUpperCase()));
+    const stripMult = LX_STRIP_MULT_RE.test(s);
+    if (stripMult) {
+      cleanParts = cleanParts
+        .filter(p => !LX_MULT_SEG_RE.test(p))
+        .map(p => p
+          .replace(LX_MULT_BRACKET_RE, "")
+          .replace(LX_MULT_INLINE_RE, " ")
+          .replace(/[\s\-_]+$/g, "")
+          .replace(/\s{2,}/g, " ")
+          .trim())
+        .filter(Boolean);
+    }
     s = cleanParts.length ? cleanParts.join("|") : s;
+    s = s.replace(/(?<![\d.xX×vV(])(\d{1,2})(?:\s*号)?(?![\d.xX×倍GMKk)])/g, (_, num) => "0" + num);
     return `${normalizeRegionFlags(s)} - VPNTrinhHg`;
   } catch (e) {
     const fallback = normalizeRegionFlags(String(rawName).trim());
@@ -6901,9 +6970,7 @@ function cleanKittyNode(rawName) {
       const m = s.match(re);
       if (m) {
         const num = m[2];
-        const flagMatch = s.match(/[\uD83C][\uDDE6-\uDDFF][\uD83C][\uDDE6-\uDDFF]/);
-        const flag = (flagMatch && flagMatch[0] !== "🇨🇳") ? flagMatch[0] : defaultFlag;
-        return `${flag} VIP ${cn} ${num} - VPNTrinhHg`;
+        return `${defaultFlag} VIP ${cn} ${num} - VPNTrinhHg`;
       }
     }
     const fallback = normalizeRegionFlags(String(rawName).trim());
@@ -8584,12 +8651,21 @@ function patchCustomSingboxStr(rawJson, parsedProxies = [], sbPinMode = "none") 
       }
     }
     let changed = false;
+    const renamedTags = {};
     for (const ob of sbObj.outbounds) {
       if (!ob) continue;
       if (ob.type === "vless" && ob.server === "127.0.0.1" && (!ob.tls || !ob.tls.enabled)) {
         ob.tls = { enabled: true, server_name: "vpntrinhhg.pages.dev" };
         changed = true;
         continue;
+      }
+      if (!["selector", "urltest", "direct", "block", "dns"].includes(ob.type) && ob.server !== "127.0.0.1" && ob.tag) {
+        const normTag = normalizeRegionFlags(ob.tag);
+        if (normTag && normTag !== ob.tag) {
+          renamedTags[ob.tag] = normTag;
+          ob.tag = normTag;
+          changed = true;
+        }
       }
       if (sbPinMode !== "v15" || ob.type !== "hysteria2" || !ob.tls) continue;
       const hpKey = ob.server ? `${String(ob.server).toLowerCase()}:${Number(ob.server_port) || 443}` : "";
@@ -8601,6 +8677,15 @@ function patchCustomSingboxStr(rawJson, parsedProxies = [], sbPinMode = "none") 
         ob.tls.insecure = false;
         ob.tls.certificate_sha256 = [certB64];
         changed = true;
+      }
+    }
+    if (Object.keys(renamedTags).length) {
+      for (const ob of sbObj.outbounds) {
+        if (!ob) continue;
+        if (Array.isArray(ob.outbounds)) {
+          ob.outbounds = ob.outbounds.map(t => renamedTags[t] || t);
+        }
+        if (ob.default && renamedTags[ob.default]) ob.default = renamedTags[ob.default];
       }
     }
     return changed ? JSON.stringify(sbObj, null, 2) : rawJson;

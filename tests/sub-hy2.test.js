@@ -619,4 +619,109 @@ describe('Hidden Subscription & Hysteria2 (hy2) Technical Audit (TDD)', () => {
     expect(hyK.tls.insecure).toBe(true);
     expect(hyK.tls.certificate_sha256).toBeUndefined();
   });
+
+  it('TC-S15: Flags (TW/JP), Liangxin SG/JP multiplier removal & 0-padding, and serve-time cache re-normalization', async () => {
+    expect(normalizeRegionFlags('🇨🇳TW01')).toBe('🇹🇼TW01');
+    expect(normalizeRegionFlags('中国-台湾 02')).toBe('🇹🇼 台湾 02');
+    expect(normalizeRegionFlags('🇨🇳台中 03')).toBe('🇹🇼台中 03');
+    expect(normalizeRegionFlags('🇧🇩日本 01')).toBe('🇯🇵日本 01');
+    expect(normalizeRegionFlags('🇨🇳JP02')).toBe('🇯🇵JP02');
+    expect(normalizeRegionFlags('东京 03')).toBe('🇯🇵 东京 03');
+    expect(cleanKittyNode('🇧🇩Japan 01')).toBe('🇯🇵 VIP 日本 01 - VPNTrinhHg');
+
+    const sg1 = cleanLiangxinNode('🇸🇬新加坡专线03|BGP|0.5x');
+    expect(sg1).toBe('🇸🇬新加坡专线003|BGP - VPNTrinhHg');
+    expect(cleanLiangxinNode(sg1)).toBe(sg1);
+
+    const jp1 = cleanLiangxinNode('🇧🇩日本高速02 1.5x|CUCM');
+    expect(jp1).toBe('🇯🇵日本高速002 - VPNTrinhHg');
+    expect(cleanLiangxinNode(jp1)).toBe(jp1);
+
+    expect(cleanLiangxinNode('🇯🇵东京[2x] 4')).toBe('🇯🇵东京 04 - VPNTrinhHg');
+    expect(cleanLiangxinNode('🇸🇬SG05|2倍|流媒体')).toBe('🇸🇬SG005|流媒体 - VPNTrinhHg');
+
+    const hk1 = cleanLiangxinNode('🇨🇳香港专线03|0.5x|CMCU');
+    expect(hk1).toBe('🇭🇰香港专线003|0.5x - VPNTrinhHg');
+    expect(cleanLiangxinNode(hk1)).toBe(hk1);
+    expect(cleanLiangxinNode('🇨🇳台湾03|2x|CTCU')).toBe('🇹🇼台湾003|2x - VPNTrinhHg');
+
+    // Verify stale GLOBAL_SUBS cache is re-normalized at serve time for single /v1, combo /v4, and custom /v7
+    const staleLxB64 = Buffer.from([
+      'vless://11111111-1111-1111-1111-111111111111@tw.example.com:443?type=tcp&security=tls#' + encodeURIComponent('🇨🇳台湾03|CTCU - VPNTrinhHg'),
+      'vless://11111111-1111-1111-1111-111111111111@jp.example.com:443?type=tcp&security=tls#' + encodeURIComponent('🇧🇩日本02|1.5x - VPNTrinhHg'),
+      'vless://11111111-1111-1111-1111-111111111111@sg.example.com:443?type=tcp&security=tls#' + encodeURIComponent('🇸🇬新加坡专线01|0.5x - VPNTrinhHg'),
+    ].join('\n'), 'utf8').toString('base64');
+    const staleDjB64 = Buffer.from(
+      'vless://22222222-2222-2222-2222-222222222222@djjp.example.com:443?type=tcp&security=tls#' + encodeURIComponent('🇧🇩日本专线005 - VPNTrinhHg'),
+      'utf8'
+    ).toString('base64');
+    const staleCustomSb = JSON.stringify({
+      log: { level: 'info' },
+      outbounds: [
+        { type: 'selector', tag: '节点选择', outbounds: ['🇨🇳台湾01', '🇧🇩日本02'] },
+        { type: 'vless', tag: '🇨🇳台湾01', server: 'twc.example.com', server_port: 443, uuid: '33333333-3333-3333-3333-333333333333' },
+        { type: 'vless', tag: '🇧🇩日本02', server: 'jpc.example.com', server_port: 443, uuid: '33333333-3333-3333-3333-333333333333' },
+      ],
+    });
+
+    const kvStore = new Map([
+      ['GLOBAL_ROUTER', JSON.stringify({
+        lxFresh1: { origTok: 'lxOrig1', origUrl: 'https://sub1.7777699.xyz/api/v1/owo?OwO=lxOrig1', provider: 'lx', protocol: 'v1', expDate: '30/12/2030' },
+        cbFresh1: { isCombo: true, tokens: ['lxOrig1', 'djOrig1'], origUrls: ['https://sub1.7777699.xyz/api/v1/owo?OwO=lxOrig1', 'https://sub.djjc.top/api/v1/client/subscribe?token=djOrig1'], providers: ['lx', 'dj'], expDate: '30/12/2030' },
+        cuFresh1: { origTok: 'cuOrig1', origUrl: 'https://custom.example/sub?token=cuOrig1', provider: 'custom_v7', protocol: 'v7', expDate: '30/12/2030' },
+      })],
+      ['GLOBAL_SUBS', JSON.stringify({
+        lxOrig1: { body_b64: staleLxB64 },
+        djOrig1: { body_b64: staleDjB64 },
+        cuOrig1: { body_b64: staleDjB64, body_singbox: staleCustomSb },
+      })],
+    ]);
+    const mockKV = { get: async k => kvStore.get(k) ?? null, put: async () => {}, delete: async () => {} };
+    const env = { VPN_KV3: mockKV };
+
+    // 1. Single /v1 (FlClash YAML)
+    const rSingle = await workerMod.default.fetch(
+      new Request('https://worker.example.com/v1/VPNTrinhHg?OwO=lxFresh1', {
+        headers: { 'User-Agent': 'FlClash/v0.9.5' },
+      }),
+      env,
+      { waitUntil: () => {} }
+    );
+    const ySingle = await rSingle.text();
+    expect(ySingle).toContain('🇹🇼台湾003 - VPNTrinhHg');
+    expect(ySingle).toContain('🇯🇵日本002 - VPNTrinhHg');
+    expect(ySingle).toContain('🇸🇬新加坡专线001 - VPNTrinhHg');
+    expect(ySingle).not.toContain('🇨🇳台湾');
+    expect(ySingle).not.toContain('🇧🇩日本');
+    expect(ySingle).not.toContain('1.5x');
+    expect(ySingle).not.toContain('0.5x');
+
+    // 2. Combo /v4 (Hiddify Sing-box)
+    const rCombo = await workerMod.default.fetch(
+      new Request('https://worker.example.com/v4/VPNTrinhHg?lidj=cbFresh1', {
+        headers: { 'User-Agent': 'HiddifyNext/5.9.15 (android) like ClashMeta v2ray sing-box' },
+      }),
+      env,
+      { waitUntil: () => {} }
+    );
+    const sbCombo = await rCombo.text();
+    expect(sbCombo).toContain('🇹🇼台湾003 - VPNTrinhHg');
+    expect(sbCombo).toContain('🇯🇵日本002 - VPNTrinhHg');
+    expect(sbCombo).toContain('🇯🇵日本专线005 - VPNTrinhHg');
+    expect(sbCombo).not.toContain('🇨🇳台湾');
+    expect(sbCombo).not.toContain('🇧🇩日本');
+
+    // 3. Custom /v7 (Sing-box tags + selector refs updated)
+    const rCustom = await workerMod.default.fetch(
+      new Request('https://worker.example.com/v7/VPNTrinhHg?OwO=cuFresh1', {
+        headers: { 'User-Agent': 'HiddifyNext/5.9.15 (android) like ClashMeta v2ray sing-box' },
+      }),
+      env,
+      { waitUntil: () => {} }
+    );
+    const jCustom = JSON.parse(await rCustom.text());
+    expect(jCustom.outbounds.find(o => o.server === 'twc.example.com').tag).toBe('🇹🇼台湾01');
+    expect(jCustom.outbounds.find(o => o.server === 'jpc.example.com').tag).toBe('🇯🇵日本02');
+    expect(jCustom.outbounds.find(o => o.type === 'selector').outbounds).toEqual(['🇹🇼台湾01', '🇯🇵日本02']);
+  });
 });

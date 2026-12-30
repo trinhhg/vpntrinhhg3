@@ -1486,35 +1486,62 @@ def build_yaml(proxy_list: list, mode: str) -> str:
     return result
 
 
+REGION_FLAG_RULES = [
+    (re.compile(r"香港|hong\s*kong|(?<![a-zA-Z])hk(?![a-zA-Z])", re.IGNORECASE), "🇭🇰", "HK"),
+    (re.compile(r"[台臺][湾灣]|台北|臺北|新北|高雄|台中|臺中|台南|臺南|桃园|桃園|彰化|新竹|基隆|嘉义|嘉義|taiwan|(?<![a-zA-Z])tw(?![a-zA-Z])", re.IGNORECASE), "🇹🇼", "TW"),
+    (re.compile(r"日本|东京|東京|大阪|名古屋|福冈|福岡|札幌|埼玉|冲绳|沖繩|japan|tokyo|osaka|(?<![a-zA-Z])jp(?![a-zA-Z])", re.IGNORECASE), "🇯🇵", "JP"),
+    (re.compile(r"新加坡|狮城|獅城|singapore|(?<![a-zA-Z])sg(?![a-zA-Z])", re.IGNORECASE), "🇸🇬", "SG"),
+    (re.compile(r"韩国|韓國|首尔|首爾|春川|korea|seoul|(?<![a-zA-Z])kr(?![a-zA-Z])", re.IGNORECASE), "🇰🇷", "KR"),
+    (re.compile(r"美国|美國|洛杉矶|洛杉磯|圣何塞|聖何塞|西雅图|西雅圖|硅谷|纽约|紐約|达拉斯|芝加哥|united\s*states|america|(?<![a-zA-Z])us(?![a-zA-Z])", re.IGNORECASE), "🇺🇸", "US"),
+    (re.compile(r"英国|英國|伦敦|倫敦|united\s*kingdom|(?<![a-zA-Z])uk(?![a-zA-Z])", re.IGNORECASE), "🇬🇧", "UK"),
+    (re.compile(r"德国|德國|法兰克福|法蘭克福|germany|frankfurt|(?<![a-zA-Z])de(?![a-zA-Z])", re.IGNORECASE), "🇩🇪", "DE"),
+    (re.compile(r"荷兰|荷蘭|阿姆斯特丹|netherlands|(?<![a-zA-Z])nl(?![a-zA-Z])", re.IGNORECASE), "🇳🇱", "NL"),
+    (re.compile(r"马来西亚|馬來西亞|吉隆坡|malaysia|(?<![a-zA-Z])my(?![a-zA-Z])", re.IGNORECASE), "🇲🇾", "MY"),
+]
+FLAG_EMOJI_RE = re.compile(r"[\U0001F1E6-\U0001F1FF]{2}")
+LX_STRIP_MULT_RE = re.compile(r"新加坡|狮城|獅城|singapore|(?<![a-zA-Z])sg(?![a-zA-Z])|🇸🇬|日本|东京|東京|大阪|名古屋|福冈|福岡|札幌|埼玉|冲绳|沖繩|japan|tokyo|osaka|(?<![a-zA-Z])jp(?![a-zA-Z])|🇯🇵", re.IGNORECASE)
+LX_MULT_SEG_RE = re.compile(r"^[(\[【]?\s*(?:\d+(?:\.\d+)?\s*(?:[xX×]|倍率?)|[xX×]\s*\d+(?:\.\d+)?)\s*[)\]】]?$")
+LX_MULT_BRACKET_RE = re.compile(r"[\s\-_]*[(\[【]\s*(?:\d+(?:\.\d+)?\s*(?:[xX×]|倍率?)|[xX×]\s*\d+(?:\.\d+)?)\s*[)\]】]")
+LX_MULT_INLINE_RE = re.compile(r"(?:^|[\s\-_])(?:\d+(?:\.\d+)?\s*(?:[xX×]|倍率?)|[xX×]\s*\d+(?:\.\d+)?)(?=$|[\s\-_])")
+
+
 def normalize_region_flags(name: str) -> str:
     s = str(name or "")
     if not s:
         return s
-    s = re.sub(r"(?:中国|中國)\s*(?=香港|[台臺][湾灣]|台北|臺北|高雄|新北|hong\s*kong|taiwan)", "", s, flags=re.IGNORECASE)
-    is_hk = bool(re.search(r"香港|hong\s*kong|\bhk\b", s, re.IGNORECASE))
-    is_tw = bool(re.search(r"[台臺][湾灣]|台北|臺北|新北|高雄|taiwan|\btw\b", s, re.IGNORECASE))
-    if is_hk:
-        s = re.sub(r"🇨🇳\s*", "🇭🇰", s)
-        s = re.sub(r"(🇭🇰\s*){2,}", "🇭🇰", s)
-        if not re.search(r"[\U0001F1E6-\U0001F1FF]{2}", s):
-            s = "🇭🇰 " + s.lstrip()
-    elif is_tw:
-        s = re.sub(r"🇨🇳\s*", "🇹🇼", s)
-        s = re.sub(r"(🇹🇼\s*){2,}", "🇹🇼", s)
-        if not re.search(r"[\U0001F1E6-\U0001F1FF]{2}", s):
-            s = "🇹🇼 " + s.lstrip()
+    s = re.sub(r"(?:中国|中國)[\s\-·|]*(?=香港|[台臺][湾灣]|台北|臺北|高雄|新北|台中|臺中|台南|臺南|桃园|桃園|彰化|新竹|基隆|嘉义|嘉義|hong\s*kong|taiwan|(?<![a-zA-Z])(?:hk|tw)(?![a-zA-Z]))", "", s, flags=re.IGNORECASE)
+    matched = [(flag, code) for rx, flag, code in REGION_FLAG_RULES if rx.search(s)]
+    if not matched:
+        return re.sub(r"\s{2,}", " ", s).strip()
+    has_hk = any(c == "HK" for _, c in matched)
+    has_tw = any(c == "TW" for _, c in matched)
+    if len(matched) == 1:
+        target_flag = matched[0][0]
+        if has_hk or has_tw:
+            s = re.sub(r"^(?:中国|中國)[\s\-·|]*", "", s)
+        if FLAG_EMOJI_RE.search(s):
+            s = FLAG_EMOJI_RE.sub(target_flag, s)
+            s = re.sub(rf"(?:{re.escape(target_flag)}\s*){{2,}}", f"{target_flag} ", s)
+        else:
+            s = f"{target_flag} " + s.lstrip()
+    else:
+        if has_hk and not has_tw:
+            s = re.sub(r"🇨🇳\s*", "🇭🇰", s)
+        elif has_tw and not has_hk:
+            s = re.sub(r"🇨🇳\s*", "🇹🇼", s)
     return re.sub(r"\s{2,}", " ", s).strip()
 
 
 # ── HAI BỘ QUY TẮC CHUẨN HÓA TÊN NODE RIÊNG BIỆT (LIANGXIN & DJJC) ───────────
-# v2.6 — 2026-11-06 21:10 (UTC+7) — Đồng bộ clean_liangxin_node với worker.js và sửa lỗi _pad_dj_num ("0" + num)
+# v2.7 — Đồng bộ clean_liangxin_node với worker.js: xóa hệ số nhân SG/JP và thêm 1 số 0 cho số thứ tự 1-2 chữ số
 def clean_liangxin_node(raw_name: str) -> str:
     """
     Quy tắc độc lập Liangxin (khớp 100% cleanLiangxinNode trên worker.js):
-    1. Đổi cờ HK/TW triệt để (🇭🇰香港, 🇹🇼台湾, không dính 🇨🇳/中国)
+    1. Đổi cờ HK/TW/JP/SG... triệt để (không dính 🇨🇳/中国 hay cờ sai)
     2. Lọc bỏ ISP: CUCM, CTCU, CMCU, CTCUCM
-    3. Giữ nguyên số thứ tự 2 chữ số gốc (01..08) và hệ số nhân (0.5x, 0.1x...)
-    4. Hậu tố: - VPNTrinhHg
+    3. Xóa hệ số nhân chỉ riêng trên node Singapore & Nhật Bản
+    4. Thêm 1 số 0 vào số thứ tự node 1-2 chữ số (vd 03 -> 003, 3 -> 03, idempotent với 003)
+    5. Hậu tố: - VPNTrinhHg
     """
     if not raw_name: return "Liangxin - VPNTrinhHg"
     try:
@@ -1522,7 +1549,20 @@ def clean_liangxin_node(raw_name: str) -> str:
         s = normalize_region_flags(s)
         parts = [p.strip() for p in s.split("|") if p.strip()]
         clean_parts = [p for p in parts if p.upper() not in ISP_DROP_KEYWORDS]
+        if LX_STRIP_MULT_RE.search(s):
+            next_parts = []
+            for p in clean_parts:
+                if LX_MULT_SEG_RE.match(p):
+                    continue
+                p2 = LX_MULT_BRACKET_RE.sub("", p)
+                p2 = LX_MULT_INLINE_RE.sub(" ", p2)
+                p2 = re.sub(r"[\s\-_]+$", "", p2)
+                p2 = re.sub(r"\s{2,}", " ", p2).strip()
+                if p2:
+                    next_parts.append(p2)
+            clean_parts = next_parts
         s = "|".join(clean_parts) if clean_parts else s
+        s = re.sub(r"(?<![\d.xX×vV(])(\d{1,2})(?:\s*号)?(?![\d.xX×倍GMKk)])", lambda m: "0" + m.group(1), s)
         return f"{normalize_region_flags(s)} - VPNTrinhHg"
     except Exception:
         fallback = normalize_region_flags(raw_name.strip())
@@ -1552,9 +1592,7 @@ def clean_kitty_node(raw_name: str) -> str:
             m = re.search(pattern, s, re.IGNORECASE)
             if m:
                 num = m.group(2)
-                flag_match = re.search(r"[\U0001F1E6-\U0001F1FF]{2}", s)
-                flag = flag_match.group(0) if (flag_match and flag_match.group(0) != "🇨🇳") else default_flag
-                return f"{flag} VIP {cn} {num} - VPNTrinhHg"
+                return f"{default_flag} VIP {cn} {num} - VPNTrinhHg"
         fallback = normalize_region_flags(raw_name.strip())
         return fallback if "VPNTrinhHg" in fallback else f"{fallback} - VPNTrinhHg"
     except Exception:

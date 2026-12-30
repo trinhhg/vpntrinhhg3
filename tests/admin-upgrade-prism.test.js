@@ -675,4 +675,56 @@ describe('Admin Upgrade 2026: Link Sub Smart Sync, Kho Thật Export, Prism UI &
     const badgesNone = [...document.querySelectorAll('[data-portal-badge]')].map(el => el.getAttribute('data-portal-badge'));
     expect(badgesNone).toEqual(['0', '0']);
   });
+
+  it('15. Tách riêng HSD và Số ngày SD/Tặng; khi bật Khóa đổi HSD đơn vẫn sửa được Số ngày mà không đổi HSD (UI + Worker)', async () => {
+    setupDomFromFile('admin.html');
+    globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
+    const mod = await import('../src/admin.js');
+    window.cmsDb = window.cmsDb || { settings: {} };
+    await mod.quickToggleOrdSetting('lockExpiry', false);
+    window.ordersDb = [
+      { id: 'DHUNLOCK0001', email: 'u1@test.com', status: 'success', pkgId: 't1', days: 30, bonusDays: 0, expDate: '31/01/2027', createdTs: Date.UTC(2026, 11, 1, 0, 0, 0) },
+    ];
+
+    // 1. Khi TẮT Khóa đổi HSD đơn: sửa HSD KHÔNG đổi Số ngày; sửa Số ngày vẫn cập nhật HSD
+    mod.openOrdModal('DHUNLOCK0001');
+    expect(document.getElementById('mOExp').disabled).toBe(false);
+    expect(document.getElementById('mODays').disabled).toBe(false);
+    expect(document.getElementById('mOBonusDays').disabled).toBe(false);
+
+    document.getElementById('mODays').value = '30';
+    document.getElementById('mOBonusDays').value = '5';
+    document.getElementById('mOExp').value = '20/02/2027';
+    window.recalcDaysFromExp();
+    expect(document.getElementById('mODays').value).toBe('30');
+    expect(document.getElementById('mOBonusDays').value).toBe('5');
+
+    document.getElementById('mODays').value = '60';
+    window.recalcExpFromDays();
+    expect(document.getElementById('mOExp').value).not.toBe('20/02/2027');
+
+    // 2. Khi BẬT Khóa đổi HSD đơn (sửa đơn cũ): HSD bị khóa nhưng Số ngày & Tặng mở và không làm đổi HSD
+    await mod.quickToggleOrdSetting('lockExpiry', true);
+    mod.openOrdModal('DHUNLOCK0001');
+    expect(document.getElementById('mOExp').disabled).toBe(true);
+    expect(document.getElementById('mODays').disabled).toBe(false);
+    expect(document.getElementById('mOBonusDays').disabled).toBe(false);
+
+    document.getElementById('mODays').value = '45';
+    document.getElementById('mOBonusDays').value = '7';
+    window.recalcExpFromDays();
+    expect(document.getElementById('mOExp').value).toBe('31/01/2027');
+
+    // 3. Khi BẬT Khóa đổi HSD đơn (tạo đơn mới): sửa Số ngày vẫn KHÔNG làm đổi HSD đã nhập
+    mod.openOrdModal(null);
+    document.getElementById('mOExp').value = '15/03/2027';
+    document.getElementById('mODays').value = '90';
+    window.recalcExpFromDays();
+    expect(document.getElementById('mOExp').value).toBe('15/03/2027');
+
+    // 4. Kiểm tra Worker /api/admin/order giữ nguyên expDate nhưng cho phép lưu days/bonusDays mới khi lockExpiry bật
+    const workerSrc = readSrc('worker.js');
+    expect(workerSrc).toContain('if (lockExp && k === "expDate") continue;');
+    expect(workerSrc).not.toContain('if (hadPrevDays) o.days = prevDays;');
+  });
 });

@@ -150,7 +150,40 @@ class TestUpdateSubHy2(unittest.TestCase):
 
         self.assertEqual(update_sub.clean_kitty_node("🇨🇳Hong Kong 01"), "🇭🇰 VIP 香港 01 - VPNTrinhHg")
         self.assertEqual(update_sub.clean_kitty_node("🇨🇳Taiwan 02"), "🇹🇼 VIP 台湾 02 - VPNTrinhHg")
+        self.assertEqual(update_sub.clean_kitty_node("🇧🇩Japan 01"), "🇯🇵 VIP 日本 01 - VPNTrinhHg")
         self.assertEqual(update_sub.normalize_region_flags("🇨🇳回国 01"), "🇨🇳回国 01")
+
+    def test_flags_and_liangxin_strip_mult_and_pad_zero(self):
+        # Taiwan & Japan wrong flags fixed even when glued to digits (TW01 / JP01)
+        self.assertEqual(update_sub.normalize_region_flags("🇨🇳TW01"), "🇹🇼TW01")
+        self.assertEqual(update_sub.normalize_region_flags("中国-台湾 02"), "🇹🇼 台湾 02")
+        self.assertEqual(update_sub.normalize_region_flags("🇨🇳台中 03"), "🇹🇼台中 03")
+        self.assertEqual(update_sub.normalize_region_flags("🇧🇩日本 01"), "🇯🇵日本 01")
+        self.assertEqual(update_sub.normalize_region_flags("🇨🇳JP02"), "🇯🇵JP02")
+        self.assertEqual(update_sub.normalize_region_flags("东京 03"), "🇯🇵 东京 03")
+
+        # Liangxin: strip multipliers ONLY on SG & JP, add leading 0 to 1-2 digit node numbers (idempotent)
+        sg1 = update_sub.clean_liangxin_node("🇸🇬新加坡专线03|BGP|0.5x")
+        self.assertEqual(sg1, "🇸🇬新加坡专线003|BGP - VPNTrinhHg")
+        self.assertEqual(update_sub.clean_liangxin_node(sg1), sg1)
+
+        jp1 = update_sub.clean_liangxin_node("🇧🇩日本高速02 1.5x|CUCM")
+        self.assertEqual(jp1, "🇯🇵日本高速002 - VPNTrinhHg")
+        self.assertEqual(update_sub.clean_liangxin_node(jp1), jp1)
+
+        jp2 = update_sub.clean_liangxin_node("🇯🇵东京[2x] 4")
+        self.assertEqual(jp2, "🇯🇵东京 04 - VPNTrinhHg")
+
+        sg2 = update_sub.clean_liangxin_node("🇸🇬SG05|2倍|流媒体")
+        self.assertEqual(sg2, "🇸🇬SG005|流媒体 - VPNTrinhHg")
+
+        # Other regions keep their multiplier, still get leading zero
+        hk1 = update_sub.clean_liangxin_node("🇨🇳香港专线03|0.5x|CMCU")
+        self.assertEqual(hk1, "🇭🇰香港专线003|0.5x - VPNTrinhHg")
+        self.assertEqual(update_sub.clean_liangxin_node(hk1), hk1)
+
+        tw1 = update_sub.clean_liangxin_node("🇨🇳台湾03|2x|CTCU")
+        self.assertEqual(tw1, "🇹🇼台湾003|2x - VPNTrinhHg")
 
 
 if __name__ == "__main__":
