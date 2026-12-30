@@ -37,16 +37,21 @@ function cleanOrderForSupabase(o) {
   } else if (typeof c.lockInfo === "object" && c.lockInfo !== null) {
     li = { ...c.lockInfo };
   }
-  if (c.subLinkDecision || c.targetLink || c.renewOf || c.fulfillResult || c.fallbackNew !== undefined) {
-    li._wf = {
-      ...(li._wf || {}),
-      ...(c.subLinkDecision ? { subLinkDecision: c.subLinkDecision } : {}),
-      ...(c.targetLink ? { targetLink: c.targetLink } : {}),
-      ...(c.renewOf ? { renewOf: c.renewOf } : {}),
-      ...(c.fulfillResult ? { fulfillResult: c.fulfillResult } : {}),
-      ...(c.fallbackNew !== undefined ? { fallbackNew: !!c.fallbackNew } : {})
-    };
+  const wf = { ...(li._wf || {}) };
+  if (c.subLinkDecision) wf.subLinkDecision = c.subLinkDecision;
+  if (c.targetLink) wf.targetLink = c.targetLink;
+  if (c.renewOf) wf.renewOf = c.renewOf;
+  if (c.fulfillResult) wf.fulfillResult = c.fulfillResult;
+  if (c.fallbackNew !== undefined) wf.fallbackNew = !!c.fallbackNew;
+  for (const k of ["startDate", "queuedOf", "groupId"]) {
+    if (c[k] !== undefined) {
+      const v = String(c[k] || "").trim();
+      if (v) wf[k] = k === "queuedOf" ? normId(v) : v;
+      else delete wf[k];
+    }
   }
+  if (Object.keys(wf).length) li._wf = wf;
+  else delete li._wf;
   if (Object.keys(li).length > 0) {
     c.lockInfo = JSON.stringify(li);
   } else {
@@ -83,6 +88,9 @@ function cleanOrderForSupabase(o) {
   delete c.fallbackNew;
   delete c.paymentNote;
   delete c.paymentExpiresAt;
+  delete c.startDate;
+  delete c.queuedOf;
+  delete c.groupId;
   return c;
 }
 
@@ -1304,7 +1312,7 @@ function detectUrlSourceMeta(rawUrl) {
     const hasTop = paramKeysLow.has("top") || paramKeysLow.has("oos");
     const hasHg = paramKeysLow.has("hg");
     const tok = extractSourceToken(s);
-    if (/\/oosaka\/[a-zA-Z0-9_%-]{8,}/i.test(u.pathname) || hasTop || host.includes("tohno-1.top") || host.includes("kitty")) {
+    if (/\/oosaka\/[a-zA-Z0-9_%-]{8,}/i.test(u.pathname) || hasTop || /tohno-\d+\.top/i.test(host) || host.includes("kitty")) {
       return {
         provider: "kt",
         protocol: "v3",
@@ -1700,6 +1708,11 @@ function hydrateOrderPkg(ord) {
       ord.lockInfo = {};
     }
   }
+  if (ord.lockInfo && ord.lockInfo._wf) {
+    for (const k of ["subLinkDecision", "targetLink", "renewOf", "startDate", "queuedOf", "groupId"]) {
+      if (!ord[k] && ord.lockInfo._wf[k]) ord[k] = ord.lockInfo._wf[k];
+    }
+  }
   if ((!ord.pkgName || !ord.pkgData) && (ord.pkg || ord.pkgId)) {
     const pkMap = (typeof PKGS === "object" && PKGS) ? PKGS : DEFAULT_PKGS;
     const pk = (ord.pkgId && pkMap[ord.pkgId]) || pkMap[detectPkg(ord).id];
@@ -1734,11 +1747,6 @@ async function loadAll(KV, env, isTestOverride = null) {
             } catch (e) {
               ord.lockInfo = {};
             }
-          }
-          if (ord.lockInfo && ord.lockInfo._wf) {
-            if (!ord.subLinkDecision && ord.lockInfo._wf.subLinkDecision) ord.subLinkDecision = ord.lockInfo._wf.subLinkDecision;
-            if (!ord.targetLink && ord.lockInfo._wf.targetLink) ord.targetLink = ord.lockInfo._wf.targetLink;
-            if (!ord.renewOf && ord.lockInfo._wf.renewOf) ord.renewOf = ord.lockInfo._wf.renewOf;
           }
           return hydrateOrderPkg(ord);
         });
@@ -1868,6 +1876,9 @@ function publicOrder(o, cms, links, field) {
     totalCny: o.totalCny || 0,
     days: o.days || "",
     expDate: o.expDate || "",
+    startDate: o.startDate || "",
+    queuedOf: o.queuedOf || "",
+    groupId: o.groupId || "",
     createdTs: Number(o.createdTs) || (o.created_at ? new Date(o.created_at).getTime() : 0) || 0,
     reason: o.reason || "",
     isUpgrade: !!o.isUpgrade,
@@ -2089,10 +2100,29 @@ function applyUpgrade(o, st = null) {
   return true;
 }
 
-// Cấp link cho 1 đơn (đã success) trên web này. Trả về: new | renew | already | error | skip
+function isOrderQueued(o, now = NOW()) {
+  const sd = String(o?.startDate || "").trim();
+  if (!sd) return false;
+  const ts = parseDmy(sd);
+  return ts > 0 && now < ts;
+}
+
+function applyQueuedSubDecision(st, o) {
+  if (!o?.queuedOf || o.subLinkDecision) return;
+  const parent = st.orders.find((x) => x && normId(x.id) === normId(o.queuedOf));
+  if (parent && parent.pkgId && o.pkgId && parent.pkgId === o.pkgId) {
+    o.renewOf = o.queuedOf;
+    o.subLinkDecision = "KEEP_EXISTING";
+  } else {
+    o.subLinkDecision = "CREATE_NEW";
+  }
+}
+
+// Cấp link cho 1 đơn (đã success) trên web này. Trả về: new | renew | already | queued | error | skip
 function fulfillOrder(st, o, me, log) {
   const f = me.field, now = NOW(), today0 = day0(now);
   if (normStatus(o.status) !== "success") return "skip";
+  if (isOrderQueued(o, now)) return "queued";
   if (!o.expFinal) {
     const calcNow = o.paidAt || now;
     if (o.orderType || !o.expDate) o.expDate = computeExp(o, st.orders, calcNow, st.cms?.giftRules);
@@ -5123,7 +5153,7 @@ export default {
           const prevExp = o.expDate, prevDays = o.days, hadPrevDays = "days" in o;
           const prevStatus = normStatus(o.status);
           const isManualEdit = b.manualEdit === true;
-          for (const k of ["email", "nickname", "zalo", "method", "status", "expDate", "days", "bonusDays", "reason", "info1", "info2", "info3", "totalVnd", "totalCny", "qty"]) {
+          for (const k of ["email", "nickname", "zalo", "method", "status", "expDate", "days", "bonusDays", "reason", "info1", "info2", "info3", "totalVnd", "totalCny", "qty", "startDate", "queuedOf", "groupId"]) {
             if (b[k] === undefined) continue;
             if (lockExp && k === "expDate") continue;
             if (k.startsWith("info")) {
@@ -5141,6 +5171,11 @@ export default {
             }
             if (k === "totalVnd" || k === "totalCny" || k === "days" || k === "qty" || k === "bonusDays") {
               o[k] = numOrEmpty(b[k]);
+              continue;
+            }
+            if (k === "startDate" || k === "queuedOf" || k === "groupId") {
+              const v = String(b[k] || "").trim();
+              o[k] = k === "queuedOf" && v ? normId(v) : v;
               continue;
             }
             o[k] = b[k];
@@ -5200,8 +5235,13 @@ export default {
                 o.expFinal = false;
               }
             }
-            // Ưu tiên Sửa tay trước fulfillment: Nếu ô của web này đã bị sửa tay (lockInfo) thì fulfillOrder tự trả về 'already'
-            if (!lockAuto) kind = fulfillOrder(st, o, me, log);
+            if (isOrderQueued(o, NOW())) {
+              if (o.expDate) o.expFinal = true;
+              kind = "queued";
+            } else if (!lockAuto) {
+              applyQueuedSubDecision(st, o);
+              kind = fulfillOrder(st, o, me, log);
+            }
           }
           if (!lockExp && o.expDate !== undefined) {
             const normExp = isLifetime(o.expDate) ? "Vĩnh viễn" : String(o.expDate || "").trim();
@@ -5647,6 +5687,22 @@ async function runCron(env, ctx, opt) {
     }
   }
 
+  // 1.5. Kích hoạt tự động Đơn gối đầu khi đã tới ngày bắt đầu (startDate <= hôm nay)
+  if (st.sbOk && !isAutoFulfillDisabled(env, st.cms)) {
+    const sbQ = getSupabase(env, st.isTest);
+    for (const o of st.orders) {
+      if (!o || normStatus(o.status) !== "success" || !o.startDate || isOrderQueued(o, now)) continue;
+      if (o[me.field] || (o.lockInfo && o.lockInfo[me.field])) continue;
+      if (o.expDate && !isLifetime(o.expDate) && now >= lockAt(o.expDate)) continue;
+      applyQueuedSubDecision(st, o);
+      const qKind = fulfillOrder(st, o, me, log);
+      if (qKind === "new" || qKind === "renew") {
+        if (sbQ) await sbQ.upsert(o).catch(() => {});
+        log("ok", "cron", "Kích hoạt đơn gối đầu", `${o.id} (${o.startDate} → ${o.expDate || "—"})`, o.id);
+      }
+    }
+  }
+
   if (opt.force || SIM_OFF !== 0) {
     const live = st.links.filter((l) => l && !l.isLocked && l.expDate && !isLifetime(l.expDate)), next = live.length ? Math.min(...live.map((l) => lockAt(l.expDate, linkTs(l) || now))) : 0;
     log("info", "cron", "Kiểm tra khóa link", `giờ hệ thống ${fmtBank(now)}${SIM_OFF !== 0 ? " (GIỜ TÙY CHỈNH)" : ""} · ${live.length} link còn hoạt động${next ? " · sắp khóa gần nhất lúc " + fmtBank(next) : ""}`);
@@ -5751,7 +5807,7 @@ async function runCron(env, ctx, opt) {
     const t0 = day0(now);
     const sb = getSupabase(env, st.isTest);
     for (const o of st.orders) {
-      if (!o || normStatus(o.status) !== "success" || !o.email || !o.expDate || isLifetime(o.expDate)) continue;
+      if (!o || normStatus(o.status) !== "success" || !o.email || !o.expDate || isLifetime(o.expDate) || isOrderQueued(o, now)) continue;
       const dl = Math.round((parseDmy(o.expDate) - t0) / 864e5);
       if (dl !== 1 && dl !== 2) continue;
       const key = `${dl}D_${today}`;
@@ -7078,7 +7134,7 @@ function cleanUniversalNode(rawName) {
 function formatNodeName(rawName, prov = "liangxin", lxCounters = null) {
   const p = String(prov).toLowerCase();
   if (p.includes("custom")) return cleanUniversalNode(rawName);
-  if (p.includes("kitty") || p === "kt" || p.includes("tohno-1.top") || p.includes("oosaka")) return cleanKittyNode(rawName);
+  if (p.includes("kitty") || p === "kt" || /tohno-\d+\.top/i.test(p) || p.includes("oosaka")) return cleanKittyNode(rawName);
   if (p === "true" || p === "lx" || p.includes("liangxin") || p.includes("7777699.xyz")) return cleanLiangxinNode(rawName, lxCounters);
   if (p === "dj" || p.includes("djjc")) return cleanDjjcNode(rawName);
   return cleanUniversalNode(rawName);
@@ -7494,17 +7550,26 @@ function parseInlineYamlObject(block) {
 function parseYamlProxiesBlock(yamlText) {
   const lines = String(yamlText || "").split(/\r?\n/);
   const result = [];
-  let inProxies = false;
-  let proxiesIndent = -1;
-  let curObj = null;
-  let subKey = null;
-  let subIndent = -1;
+  let inProxies = false, proxiesIndent = -1, itemIndent = -1, curObj = null, stack = [];
 
   const flushCur = () => {
     if (curObj && Object.keys(curObj).length) result.push(curObj);
     curObj = null;
-    subKey = null;
-    subIndent = -1;
+    itemIndent = -1;
+    stack = [];
+  };
+  const assignKey = (target, lineStr, baseIndent) => {
+    const cIdx = lineStr.indexOf(":");
+    if (cIdx < 0) return;
+    const k = lineStr.slice(0, cIdx).trim().replace(/^["']|["']$/g, "");
+    const v = lineStr.slice(cIdx + 1).trim();
+    if (!k) return;
+    if (v === "") {
+      target[k] = {};
+      stack.push({ indent: baseIndent, obj: target[k], parent: target, key: k });
+    } else {
+      target[k] = parseYamlScalar(v);
+    }
   };
 
   for (const raw of lines) {
@@ -7512,10 +7577,7 @@ function parseYamlProxiesBlock(yamlText) {
     if (!noComment || noComment.startsWith("#")) continue;
     const indent = raw.search(/\S/);
     if (!inProxies) {
-      if (/^proxies\s*:/i.test(noComment)) {
-        inProxies = true;
-        proxiesIndent = indent;
-      }
+      if (/^proxies\s*:/i.test(noComment)) { inProxies = true; proxiesIndent = indent; }
       continue;
     }
     if (indent <= proxiesIndent && !noComment.startsWith("-") && /^[a-zA-Z0-9_-]+\s*:/.test(noComment)) {
@@ -7525,8 +7587,11 @@ function parseYamlProxiesBlock(yamlText) {
     }
     if (noComment.startsWith("-")) {
       const afterDash = noComment.slice(1).trim();
-      if (subKey && curObj && Array.isArray(curObj[subKey]) && indent > subIndent) {
-        curObj[subKey].push(parseYamlScalar(afterDash));
+      if (curObj && stack.length && indent > itemIndent) {
+        while (stack.length > 1 && indent < stack[stack.length - 1].indent) stack.pop();
+        const top = stack[stack.length - 1];
+        if (!Array.isArray(top.obj)) { top.obj = []; top.parent[top.key] = top.obj; }
+        top.obj.push(parseYamlScalar(afterDash));
         continue;
       }
       flushCur();
@@ -7536,41 +7601,15 @@ function parseYamlProxiesBlock(yamlText) {
         continue;
       }
       curObj = {};
-      if (afterDash.includes(":")) {
-        const cIdx = afterDash.indexOf(":");
-        const k = afterDash.slice(0, cIdx).trim().replace(/^["']|["']$/g, "");
-        const v = afterDash.slice(cIdx + 1).trim();
-        if (v === "") {
-          subKey = k;
-          subIndent = indent;
-          curObj[k] = {};
-        } else {
-          curObj[k] = parseYamlScalar(v);
-        }
-      }
+      itemIndent = indent;
+      assignKey(curObj, afterDash, indent + 2);
       continue;
     }
-    if (!curObj) continue;
-    if (subKey && indent > subIndent && noComment.includes(":")) {
-      const cIdx = noComment.indexOf(":");
-      const k = noComment.slice(0, cIdx).trim().replace(/^["']|["']$/g, "");
-      const v = noComment.slice(cIdx + 1).trim();
-      if (!curObj[subKey] || typeof curObj[subKey] !== "object" || Array.isArray(curObj[subKey])) curObj[subKey] = {};
-      curObj[subKey][k] = parseYamlScalar(v);
-      continue;
-    }
-    if (noComment.includes(":")) {
-      subKey = null;
-      const cIdx = noComment.indexOf(":");
-      const k = noComment.slice(0, cIdx).trim().replace(/^["']|["']$/g, "");
-      const v = noComment.slice(cIdx + 1).trim();
-      if (v === "") {
-        subKey = k;
-        subIndent = indent;
-        curObj[k] = {};
-      } else {
-        curObj[k] = parseYamlScalar(v);
-      }
+    if (!curObj || !noComment.includes(":")) continue;
+    while (stack.length && indent <= stack[stack.length - 1].indent) stack.pop();
+    const target = stack.length ? stack[stack.length - 1].obj : curObj;
+    if (target && typeof target === "object" && !Array.isArray(target)) {
+      assignKey(target, noComment, indent);
     }
   }
   flushCur();
@@ -7611,6 +7650,7 @@ function proxyToUri(p) {
       qp.push("security=reality");
       qp.push(`pbk=${encodeURIComponent(p["reality-opts"]["public-key"])}`);
       if (p["reality-opts"]["short-id"]) qp.push(`sid=${encodeURIComponent(p["reality-opts"]["short-id"])}`);
+      if (p["reality-opts"]["support-x25519mlkem768"]) qp.push("pq=1");
     } else if (p.tls) {
       qp.push("security=tls");
       if (p["skip-cert-verify"]) qp.push("insecure=1");
@@ -7709,6 +7749,7 @@ function parseURI(line) {
         const ro = {};
         if (p.pbk) ro["public-key"] = p.pbk;
         if (p.sid) ro["short-id"] = p.sid;
+        if (p.pq === "1" || p["support-x25519mlkem768"] === "1" || p["support-x25519mlkem768"] === "true") ro["support-x25519mlkem768"] = true;
         if (Object.keys(ro).length) proxy["reality-opts"] = ro;
       }
 
@@ -7904,6 +7945,8 @@ DOMAIN,dns.google,VPN Trinh Hg
 DOMAIN,dns.cloudflare.com,VPN Trinh Hg
 DOMAIN,m1.tohno-1.top,DIRECT
 DOMAIN-SUFFIX,tohno-1.top,DIRECT
+DOMAIN,m1.tohno-2.top,DIRECT
+DOMAIN-SUFFIX,tohno-2.top,DIRECT
 DOMAIN-SUFFIX,oh-node.com,DIRECT
 IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
 IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
@@ -8407,15 +8450,22 @@ function mergeSubscriptionRules(...ruleLists) {
   return [...specific, ...directs, ...geoips, "MATCH,VPN Trinh Hg"];
 }
 
-const KITTY_RULES = mergeSubscriptionRules(parseRules(KITTY_RULES_RAW));
-const LIANGXIN_RULES = mergeSubscriptionRules(parseRules(LIANGXIN_RULES_RAW));
-const DJJC_RULES = mergeSubscriptionRules(parseRules(DJJC_RULES_RAW));
+const P2P_DIRECT_RULES = [
+  "PROCESS-NAME,qbittorrent.exe,DIRECT", "PROCESS-NAME,qbittorrent,DIRECT", "PROCESS-NAME,qbittorrent-nox,DIRECT",
+  "PROCESS-NAME,BitComet.exe,DIRECT", "PROCESS-NAME,uTorrent.exe,DIRECT", "PROCESS-NAME,BitTorrent.exe,DIRECT",
+  "PROCESS-NAME,Transmission,DIRECT", "PROCESS-NAME,transmission-qt.exe,DIRECT", "PROCESS-NAME,transmission-daemon,DIRECT",
+  "PROCESS-NAME,Thunder.exe,DIRECT", "PROCESS-NAME,tailscaled.exe,DIRECT", "PROCESS-NAME,tailscaled,DIRECT",
+  "PROCESS-NAME,zerotier-one_x64.exe,DIRECT", "PROCESS-NAME,zerotier-one,DIRECT"
+];
+const KITTY_RULES = mergeSubscriptionRules(parseRules(KITTY_RULES_RAW), P2P_DIRECT_RULES);
+const LIANGXIN_RULES = mergeSubscriptionRules(parseRules(LIANGXIN_RULES_RAW), P2P_DIRECT_RULES);
+const DJJC_RULES = mergeSubscriptionRules(parseRules(DJJC_RULES_RAW), P2P_DIRECT_RULES);
 const COMBO_RULES = mergeSubscriptionRules(LIANGXIN_RULES, DJJC_RULES);
 const COMBO_ALL_RULES = mergeSubscriptionRules(LIANGXIN_RULES, DJJC_RULES, KITTY_RULES);
 
 function resolveSubMode(mode = "liangxin") {
   const mLow = String(mode).toLowerCase();
-  if (mLow === "kitty" || mLow === "single_kt") return { dnsStr: KITTY_DNS_STR, rules: KITTY_RULES, kind: "kitty" };
+  if (mLow === "kitty" || mLow === "kt" || mLow === "single_kt" || /tohno-\d+\.top|oosaka/i.test(mLow)) return { dnsStr: KITTY_DNS_STR, rules: KITTY_RULES, kind: "kitty" };
   if (mLow === "combo_liki") return {
     dnsStr: KITTY_DNS_STR,
     rules: mergeSubscriptionRules(LIANGXIN_RULES, KITTY_RULES),
@@ -8504,23 +8554,35 @@ function buildYaml(proxies, infoNames, mode = "liangxin") {
 
   const { dnsStr, rules, kind } = resolveSubMode(mode);
 
-  const lines = ["mixed-port: 7890", "allow-lan: false", "bind-address: '*'", "mode: rule", "log-level: info", "external-controller: '127.0.0.1:9090'", "unified-delay: true", "tcp-concurrent: true"];
-
-  lines.push(dnsStr);
-  lines.push("proxies:");
-  lines.push(...allProxies);
-  lines.push("proxy-groups:");
+  const snifferStr = [
+    "sniffer:",
+    "  enable: true",
+    "  force-dns-mapping: true",
+    "  override-destination: true",
+    "  parse-pure-ip: true",
+    '  skip-domain: ["Mijia Cloud", "+.apple.com"]',
+    "  sniff:",
+    '    HTTP: { ports: [80, "8080-8880"] }',
+    "    TLS: { ports: [443, 8443] }",
+    "    QUIC: { ports: [443, 8443] }"
+  ].join("\n");
+  const lines = [
+    "mixed-port: 7890", "allow-lan: false", "bind-address: '*'", "mode: rule", "log-level: info",
+    "external-controller: '127.0.0.1:9090'", "unified-delay: true", "tcp-concurrent: true",
+    `ipv6: ${kind === "kitty" ? "false" : "true"}`, "keep-alive-idle: 15", "keep-alive-interval: 30",
+    snifferStr, dnsStr, "proxies:", ...allProxies, "proxy-groups:"
+  ];
 
   if (kind === "kitty") {
     lines.push(`    - { name: "VPN Trinh Hg", type: select, proxies: ["Auto Select", "DIRECT", ${allNames}] }`);
-    lines.push(`    - { name: "Auto Select", type: url-test, proxies: [${realNames}], url: "http://cp.cloudflare.com/generate_204", interval: 300, tolerance: 50 }`);
+    lines.push(`    - { name: "Auto Select", type: url-test, proxies: [${realNames}], url: "http://cp.cloudflare.com/generate_204", interval: 300, tolerance: 50, lazy: true }`);
   } else if (kind === "combo_kitty") {
     lines.push(`    - { name: "VPN Trinh Hg", type: select, proxies: ["Auto Select", "Fallback", "DIRECT", ${allNames}] }`);
-    lines.push(`    - { name: "Auto Select", type: url-test, proxies: [${realNames}], url: "http://cp.cloudflare.com/generate_204", interval: 300, tolerance: 50 }`);
+    lines.push(`    - { name: "Auto Select", type: url-test, proxies: [${realNames}], url: "http://cp.cloudflare.com/generate_204", interval: 300, tolerance: 50, lazy: true }`);
     lines.push(`    - { name: "Fallback", type: fallback, proxies: [${realNames}], url: "http://cp.cloudflare.com/generate_204", interval: 7200 }`);
   } else {
     lines.push(`    - { name: "VPN Trinh Hg", type: select, proxies: ["Auto Select", "Fallback", ${allNames}] }`);
-    lines.push(`    - { name: "Auto Select", type: url-test, proxies: [${realNames}], url: "http://www.gstatic.com/generate_204", interval: 86400, tolerance: 50 }`);
+    lines.push(`    - { name: "Auto Select", type: url-test, proxies: [${realNames}], url: "http://www.gstatic.com/generate_204", interval: 86400, tolerance: 50, lazy: true }`);
     lines.push(`    - { name: "Fallback", type: fallback, proxies: [${realNames}], url: "http://www.gstatic.com/generate_204", interval: 7200 }`);
   }
 
@@ -8601,7 +8663,7 @@ function buildSingboxFull(proxies, infoNames, mode = "liangxin", sbPinMode = "no
     if (sb) outbounds.push(sb);
   }
 
-  const direct_domain = [], direct_suffix = [], direct_kw = [], direct_ip = [], direct_geoip = [];
+  const direct_domain = [], direct_suffix = [], direct_kw = [], direct_ip = [], direct_geoip = [], direct_proc = [];
   const proxy_domain = [], proxy_suffix = [], proxy_kw = [], proxy_ip = [];
   const block_domain = [], block_suffix = [], block_kw = [];
 
@@ -8629,6 +8691,8 @@ function buildSingboxFull(proxies, infoNames, mode = "liangxin", sbPinMode = "no
       else proxy_ip.push(value);
     } else if (rtype === "GEOIP") {
       if (isDirect) direct_geoip.push(value.toLowerCase());
+    } else if (rtype === "PROCESS-NAME" && isDirect) {
+      direct_proc.push(value);
     }
   }
 
@@ -8655,6 +8719,7 @@ function buildSingboxFull(proxies, infoNames, mode = "liangxin", sbPinMode = "no
     if (direct_kw.length) r.domain_keyword = direct_kw;
     routeRules.push(r);
   }
+  if (direct_proc.length) routeRules.push({ process_name: direct_proc, outbound: "direct" });
   if (direct_ip.length) routeRules.push({ ip_cidr: direct_ip, outbound: "direct" });
   if (direct_geoip.length) routeRules.push({ geoip: direct_geoip, outbound: "direct" });
   else routeRules.push({ geoip: ["cn"], outbound: "direct" });
@@ -8890,6 +8955,8 @@ export {
   parseYamlProxiesBlock,
   mergeSubscriptionRules,
   buildGlobalRouter,
+  cleanOrderForSupabase,
+  isOrderQueued,
   normalizeRegionFlags,
   cleanLiangxinNode,
   cleanDjjcNode,

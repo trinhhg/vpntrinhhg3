@@ -5231,14 +5231,20 @@ function isPortalOrderExpired(o) {
   return Date.now() + skew >= Date.UTC(+mm[3], mm[2] - 1, +mm[1]) - 7 * 36e5;
 }
 
+function isPortalOrderQueued(o) {
+  const mm = String(o?.startDate || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  return mm ? Date.now() + skew < Date.UTC(+mm[3], mm[2] - 1, +mm[1]) - 7 * 36e5 : false;
+}
+
 function fillDashboard(o) {
   $('displayOrderId').innerText = o.id;
   $('displayEmail').innerText = o.email || '—';
   $('displayPkg').innerText = pkgLine(o);
   $('displayExp').innerText = /vĩnh viễn|lifetime|永久/i.test(o.expDate || '') ? t('lifetime_lbl', lang) : (o.expDate || t('unknown', lang));
   const exp = isPortalOrderExpired(o);
-  $('displayStatus').innerText = exp ? t('expired_lbl', lang) : t('active', lang);
-  $('displayStatus').className = 'text-[9px] md:text-[10px] font-black px-2 py-0.5 rounded uppercase whitespace-nowrap ' + (exp ? 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400' : 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400');
+  const queued = !exp && isPortalOrderQueued(o);
+  $('displayStatus').innerText = exp ? t('expired_lbl', lang) : queued ? 'CHỜ GỐI ĐẦU' : t('active', lang);
+  $('displayStatus').className = 'text-[9px] md:text-[10px] font-black px-2 py-0.5 rounded uppercase whitespace-nowrap ' + (exp ? 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400' : queued ? 'bg-violet-100 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300' : 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400');
   let ut = t('upg_none', lang), uc = 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400';
   if (o.pendingUpgrade) {
     ut = t('upg_pending', lang);
@@ -5253,7 +5259,9 @@ function fillDashboard(o) {
   $('displayUpgradeStatus').innerText = ut;
   $('displayUpgradeStatus').className = 'text-[9px] md:text-[10px] font-black px-2 py-0.5 rounded uppercase whitespace-nowrap ' + uc;
   let fallbackNoticeHtml = '';
-  if (o.fulfillResult === 'fallback_new' || o.fallbackNew) {
+  if (queued) {
+    fallbackNoticeHtml = `<div class="mb-3 p-3 bg-violet-50 dark:bg-violet-950/40 border border-violet-200 dark:border-violet-800/50 rounded-xl text-violet-900 dark:text-violet-200 text-xs font-bold flex items-start gap-2.5"><i class="fas fa-hourglass-half text-violet-500 text-sm mt-0.5 shrink-0"></i><div>Gói gối đầu đã thanh toán — sẽ tự động kích hoạt từ <b>${esc(o.startDate)}</b> đến <b>${esc(o.expDate || '—')}</b>${o.queuedOf ? ` (nối sau đơn ${esc(o.queuedOf)})` : ''}.</div></div>`;
+  } else if (o.fulfillResult === 'fallback_new' || o.fallbackNew) {
     fallbackNoticeHtml = `<div class="mb-3 p-3 bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-300 dark:border-amber-700/50 rounded-xl text-amber-900 dark:text-amber-200 text-xs font-bold leading-relaxed flex items-start gap-2.5"><i class="fas fa-triangle-exclamation text-amber-500 text-sm mt-0.5 shrink-0"></i><div><div class="font-black text-amber-800 dark:text-amber-300">${esc(t('sub_fallback_title', lang))}</div><div>${esc(t('sub_fallback_desc', lang))}</div><div class="mt-1 font-semibold text-rose-600 dark:text-rose-400">${esc(t('sub_fallback_cta', lang))}</div></div></div>`;
   } else if (o.fulfillResult === 'multi_active_new') {
     fallbackNoticeHtml = `<div class="mb-3 p-2.5 bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/40 rounded-xl text-sky-800 dark:text-sky-300 text-xs font-bold flex items-center gap-2"><i class="fas fa-info-circle text-sky-500"></i><span>${esc(t('sub_multi_active_notice', lang))}</span></div>`;

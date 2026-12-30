@@ -816,4 +816,83 @@ describe('Hidden Subscription & Hysteria2 (hy2) Technical Audit (TDD)', () => {
     expect(yDyn).toContain('🇯🇵 日本高速 002 - VPNTrinhHg');
     expect(yDyn).toContain('🇰🇷 韩国IEPL 001 - VPNTrinhHg');
   });
+
+  it('TC-S17: Nested 3-level YAML ws-opts.headers.Host, Kitty support-x25519mlkem768, tohno-2.top, sniffer, lazy, and P2P DIRECT rules (YAML + Sing-box)', () => {
+    // 1. 3-level nested ws-opts.headers.Host in Liangxin YAML survives parseYamlProxiesBlock -> processB64 -> YAML & Sing-box
+    const lxYaml = [
+      'proxies:',
+      '  - name: 🇯🇵日本高速01|BGP',
+      '    type: vless',
+      '    server: edge.example.com',
+      '    port: 443',
+      '    uuid: 11111111-1111-1111-1111-111111111111',
+      '    tls: true',
+      '    servername: jp1-lx.example.com',
+      '    network: ws',
+      '    ws-opts:',
+      '      path: /ws-path',
+      '      headers:',
+      '        Host: jp1-lx.example.com',
+      'proxy-groups:',
+      '  - name: Proxy',
+      '    type: select',
+    ].join('\n');
+
+    const parsedLx = workerMod.parseYamlProxiesBlock(lxYaml);
+    expect(parsedLx).toHaveLength(1);
+    expect(parsedLx[0]['ws-opts']).toEqual({ path: '/ws-path', headers: { Host: 'jp1-lx.example.com' } });
+
+    const lxRes = processB64(lxYaml, infoNames, VP, 'liangxin');
+    expect(lxRes.error).toBeUndefined();
+    const lxDec = Buffer.from(lxRes.newB64, 'base64').toString('utf8');
+    expect(lxDec).toContain('host=jp1-lx.example.com');
+    expect(lxRes.yamlStr).toContain('"Host":"jp1-lx.example.com"');
+    const lxSb = JSON.parse(lxRes.singboxStr);
+    const wsOut = lxSb.outbounds.find(o => o.server === 'edge.example.com');
+    expect(wsOut.transport?.headers?.Host).toBe('jp1-lx.example.com');
+
+    // 2. Kitty YAML with support-x25519mlkem768: true + tohno-2.top detection + sniffer + keep-alive + lazy + P2P DIRECT
+    const ktYaml = [
+      'proxies:',
+      '  - name: "🇺🇸 美国 01"',
+      '    type: vless',
+      '    server: us1.example.com',
+      '    port: 443',
+      '    uuid: 22222222-2222-2222-2222-222222222222',
+      '    tls: true',
+      '    flow: xtls-rprx-vision',
+      '    servername: www.apple.com',
+      '    client-fingerprint: chrome',
+      '    reality-opts:',
+      '      public-key: TEST_PUB_KEY_123',
+      '      short-id: abcd1234',
+      '      support-x25519mlkem768: true',
+    ].join('\n');
+
+    const ktRes = processB64(ktYaml, infoNames, VP, 'https://m1.tohno-2.top/oosaka/demo12345');
+    expect(ktRes.error).toBeUndefined();
+    const ktDec = Buffer.from(ktRes.newB64, 'base64').toString('utf8');
+    expect(ktDec).toContain('pq=1');
+    expect(ktRes.yamlStr).toContain('"support-x25519mlkem768":true');
+    expect(ktRes.yamlStr).toContain('ipv6: false');
+    expect(ktRes.yamlStr).toContain('keep-alive-idle: 15');
+    expect(ktRes.yamlStr).toContain('keep-alive-interval: 30');
+    expect(ktRes.yamlStr).toContain('sniffer:');
+    expect(ktRes.yamlStr).toContain('lazy: true');
+    expect(ktRes.yamlStr).toContain('DOMAIN,m1.tohno-2.top,DIRECT');
+    expect(ktRes.yamlStr).toContain('DOMAIN-SUFFIX,tohno-2.top,DIRECT');
+    expect(ktRes.yamlStr).toContain('PROCESS-NAME,qbittorrent.exe,DIRECT');
+
+    // Sing-box includes process_name DIRECT rule for P2P apps
+    const ktSb = JSON.parse(ktRes.singboxStr);
+    const procRule = ktSb.route.rules.find(r => Array.isArray(r.process_name));
+    expect(procRule).toBeTruthy();
+    expect(procRule.outbound).toBe('direct');
+    expect(procRule.process_name).toContain('qbittorrent.exe');
+    expect(procRule.process_name).toContain('tailscaled');
+
+    // Second pass from cached b64 preserves support-x25519mlkem768
+    const ktRes2 = processB64(ktDec, infoNames, VP, 'kitty');
+    expect(ktRes2.yamlStr).toContain('"support-x25519mlkem768":true');
+  });
 });

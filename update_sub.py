@@ -179,6 +179,8 @@ KITTY_RULES = [
     "DOMAIN,dns.cloudflare.com,VPN Trinh Hg",
     "DOMAIN,m1.tohno-1.top,DIRECT",
     "DOMAIN-SUFFIX,tohno-1.top,DIRECT",
+    "DOMAIN,m1.tohno-2.top,DIRECT",
+    "DOMAIN-SUFFIX,tohno-2.top,DIRECT",
     "DOMAIN-SUFFIX,oh-node.com,DIRECT",
     # 2. Mạng nội bộ Private
     "IP-CIDR,127.0.0.0/8,DIRECT,no-resolve",
@@ -690,9 +692,16 @@ def merge_subscription_rules(*rule_lists) -> list:
                 specific.append(r)
     return specific + directs + geoips + ["MATCH,VPN Trinh Hg"]
 
-KITTY_RULES = merge_subscription_rules(KITTY_RULES)
-LIANGXIN_RULES = merge_subscription_rules(LIANGXIN_RULES)
-DJJC_RULES = merge_subscription_rules(DJJC_RULES)
+P2P_DIRECT_RULES = [
+    "PROCESS-NAME,qbittorrent.exe,DIRECT", "PROCESS-NAME,qbittorrent,DIRECT", "PROCESS-NAME,qbittorrent-nox,DIRECT",
+    "PROCESS-NAME,BitComet.exe,DIRECT", "PROCESS-NAME,uTorrent.exe,DIRECT", "PROCESS-NAME,BitTorrent.exe,DIRECT",
+    "PROCESS-NAME,Transmission,DIRECT", "PROCESS-NAME,transmission-qt.exe,DIRECT", "PROCESS-NAME,transmission-daemon,DIRECT",
+    "PROCESS-NAME,Thunder.exe,DIRECT", "PROCESS-NAME,tailscaled.exe,DIRECT", "PROCESS-NAME,tailscaled,DIRECT",
+    "PROCESS-NAME,zerotier-one_x64.exe,DIRECT", "PROCESS-NAME,zerotier-one,DIRECT",
+]
+KITTY_RULES = merge_subscription_rules(KITTY_RULES, P2P_DIRECT_RULES)
+LIANGXIN_RULES = merge_subscription_rules(LIANGXIN_RULES, P2P_DIRECT_RULES)
+DJJC_RULES = merge_subscription_rules(DJJC_RULES, P2P_DIRECT_RULES)
 COMBO_RULES = merge_subscription_rules(LIANGXIN_RULES, DJJC_RULES)
 COMBO_ALL_RULES = merge_subscription_rules(LIANGXIN_RULES, DJJC_RULES, KITTY_RULES)
 
@@ -767,6 +776,8 @@ def parse_vless(uri: str) -> dict | None:
             ro = {}
             if p.get("pbk"): ro["public-key"] = p["pbk"]
             if p.get("sid"): ro["short-id"]   = p["sid"]
+            if str(p.get("pq") or p.get("support-x25519mlkem768") or "").lower() in ("1", "true"):
+                ro["support-x25519mlkem768"] = True
             if ro: proxy["reality-opts"] = ro
         if net == "ws":
             proxy["network"] = "ws"
@@ -1008,7 +1019,7 @@ def build_singbox_full(proxy_list: list, mode: str) -> str:
     ]
 
     # ── Route rules — gom nhóm theo outbound ──────────────────────────────
-    dir_d, dir_s, dir_k, dir_ip, dir_geo = [], [], [], [], []
+    dir_d, dir_s, dir_k, dir_ip, dir_geo, dir_proc = [], [], [], [], [], []
     prx_d, prx_s, prx_k, prx_ip         = [], [], [], []
     blk_d, blk_s, blk_k                 = [], [], []
 
@@ -1027,6 +1038,8 @@ def build_singbox_full(proxy_list: list, mode: str) -> str:
             (dir_ip if is_dir else prx_ip).append(value)
         elif rtype == "GEOIP":
             if is_dir: dir_geo.append(value.lower())
+        elif rtype == "PROCESS-NAME" and is_dir:
+            dir_proc.append(value)
 
     route_rules = [
         {"protocol": "dns", "outbound": "dns-out"}
@@ -1050,6 +1063,7 @@ def build_singbox_full(proxy_list: list, mode: str) -> str:
         if dir_s: r["domain_suffix"]  = dir_s
         if dir_k: r["domain_keyword"] = dir_k
         route_rules.append(r)
+    if dir_proc: route_rules.append({"process_name": dir_proc, "outbound": "direct"})
     if dir_ip:  route_rules.append({"ip_cidr": dir_ip, "outbound": "direct"})
     if dir_geo: route_rules.append({"geoip":   dir_geo, "outbound": "direct"})
     else:       route_rules.append({"geoip": ["cn"], "outbound": "direct"})
@@ -1372,6 +1386,7 @@ def proxy_to_uri(p: dict) -> str:
             qp.append("security=reality")
             qp.append(f"pbk={urllib.parse.quote(str(ro['public-key']), safe='')}")
             if ro.get("short-id"): qp.append(f"sid={urllib.parse.quote(str(ro['short-id']), safe='')}")
+            if ro.get("support-x25519mlkem768"): qp.append("pq=1")
         elif p.get("tls"):
             qp.append("security=tls")
             if p.get("skip-cert-verify"): qp.append("insecure=1")
@@ -1404,6 +1419,7 @@ def group_to_inline(g: dict) -> str:
     if "url"      in g: line += f", url: {_q(g['url'])}"
     if "interval" in g: line += f", interval: {g['interval']}"
     if "tolerance" in g: line += f", tolerance: {g['tolerance']}"
+    if "lazy" in g:      line += f", lazy: {str(g['lazy']).lower()}"
     return line + " }"
 
 def build_yaml(proxy_list: list, mode: str) -> str:
@@ -1429,7 +1445,7 @@ def build_yaml(proxy_list: list, mode: str) -> str:
             {"name": "Auto Select", "type": "url-test",
              "proxies": real_names,
              "url": "http://cp.cloudflare.com/generate_204",
-             "interval": 300, "tolerance": 50},
+             "interval": 300, "tolerance": 50, "lazy": True},
         ]
     elif kind == "combo_kitty":
         groups = [
@@ -1438,7 +1454,7 @@ def build_yaml(proxy_list: list, mode: str) -> str:
             {"name": "Auto Select", "type": "url-test",
              "proxies": real_names,
              "url": "http://cp.cloudflare.com/generate_204",
-             "interval": 300, "tolerance": 50},
+             "interval": 300, "tolerance": 50, "lazy": True},
             {"name": "Fallback", "type": "fallback",
              "proxies": real_names,
              "url": "http://cp.cloudflare.com/generate_204",
@@ -1451,18 +1467,33 @@ def build_yaml(proxy_list: list, mode: str) -> str:
             {"name": "Auto Select", "type": "url-test",
              "proxies": real_names,
              "url": "http://www.gstatic.com/generate_204",
-             "interval": 86400, "tolerance": 50},
+             "interval": 86400, "tolerance": 50, "lazy": True},
             {"name": "Fallback", "type": "fallback",
              "proxies": real_names,
              "url": "http://www.gstatic.com/generate_204",
              "interval": 7200},
         ]
 
+    sniffer_str = "\n".join([
+        "sniffer:",
+        "  enable: true",
+        "  force-dns-mapping: true",
+        "  override-destination: true",
+        "  parse-pure-ip: true",
+        '  skip-domain: ["Mijia Cloud", "+.apple.com"]',
+        "  sniff:",
+        '    HTTP: { ports: [80, "8080-8880"] }',
+        "    TLS: { ports: [443, 8443] }",
+        "    QUIC: { ports: [443, 8443] }",
+    ])
     lines = [
         "mixed-port: 7890", "allow-lan: false", "bind-address: '*'",
         "mode: rule", "log-level: info",
         "external-controller: '127.0.0.1:9090'",
         "unified-delay: true", "tcp-concurrent: true",
+        f"ipv6: {'false' if kind == 'kitty' else 'true'}",
+        "keep-alive-idle: 15", "keep-alive-interval: 30",
+        sniffer_str,
     ]
     lines.append(dns_clash)
     lines.append("proxies:")
@@ -1677,6 +1708,10 @@ def clean_djjc_node(raw_name: str) -> str:
         fallback = normalize_region_flags(raw_name.strip())
         return fallback if "VPNTrinhHg" in fallback else f"{fallback} - VPNTrinhHg"
 
+def is_kitty_source(s: str) -> bool:
+    s = str(s or "").lower()
+    return "kitty" in s or s == "kt" or "oosaka" in s or bool(re.search(r"tohno-\d+\.top", s))
+
 def clean_kitty_node(raw_name: str) -> str:
     if not raw_name: return "Kitty - VPNTrinhHg"
     try:
@@ -1747,7 +1782,7 @@ def process_b64(raw_b64: str, provider_name: str, hy2_pin_cache: dict | None = N
                 if is_spam_node(old_name): continue
                 if ob.get("server") in ("127.0.0.1", "1.1.1.1"): continue
 
-                if "kitty" in p_lower or p_lower == "kt" or "tohno-1.top" in p_lower or "oosaka" in p_lower:
+                if is_kitty_source(p_lower):
                     new_name = clean_kitty_node(old_name)
                 elif "liangxin" in p_lower or p_lower == "lx" or "7777699.xyz" in p_lower:
                     new_name = clean_liangxin_node(old_name, lx_counters)
@@ -1946,7 +1981,7 @@ def process_b64(raw_b64: str, provider_name: str, hy2_pin_cache: dict | None = N
                 if not isinstance(px, dict): continue
                 old_name = str(px.get("name") or "")
                 if is_spam_node(old_name) or px.get("server") in ("127.0.0.1", "1.1.1.1"): continue
-                if "kitty" in p_lower or p_lower == "kt" or "tohno-1.top" in p_lower or "oosaka" in p_lower:
+                if is_kitty_source(p_lower):
                     new_name = clean_kitty_node(old_name)
                 elif "liangxin" in p_lower or p_lower == "lx" or "7777699.xyz" in p_lower:
                     new_name = clean_liangxin_node(old_name, lx_counters)
@@ -1983,7 +2018,7 @@ def process_b64(raw_b64: str, provider_name: str, hy2_pin_cache: dict | None = N
 
             # v2.6 — 2026-11-06 21:10 (UTC+7) — Nhận diện nguồn Liangxin mới (7777699.xyz / OwO), đọc provider metadata và hỗ trợ ?hg=
             p_lower = provider_name.lower()
-            if "kitty" in p_lower or p_lower == "kt" or "tohno-1.top" in p_lower or "oosaka" in p_lower:
+            if is_kitty_source(p_lower):
                 new_name = clean_kitty_node(old_name)
             elif "liangxin" in p_lower or p_lower == "lx" or "7777699.xyz" in p_lower:
                 new_name = clean_liangxin_node(old_name, lx_counters)
@@ -2019,7 +2054,7 @@ def process_b64(raw_b64: str, provider_name: str, hy2_pin_cache: dict | None = N
     new_b64 = base64.b64encode("\n".join(new_b64_lines).encode("utf-8")).decode("ascii")
     print(f"  Parsed {len(proxy_list)} real proxies")
     p_low = provider_name.lower()
-    if "kitty" in p_low or p_low == "kt" or "tohno-1.top" in p_low or "oosaka" in p_low:
+    if is_kitty_source(p_low):
         mode = "kitty"
     elif "liangxin" in p_low or p_low == "lx" or "7777699.xyz" in p_low:
         mode = "liangxin"
@@ -2167,7 +2202,7 @@ def update_all():
         elif saved_p in ("dj", "djjc"):
             provider = "DJJC"
         # Ưu tiên 2: Tự động nhận diện theo URL khi chưa có saved_p
-        elif "tohno-1.top" in u_low or "oosaka" in u_low or "kitty" in u_low:
+        elif is_kitty_source(u_low):
             provider = "Kitty"
         elif "liangxin" in u_low or "7777699.xyz" in u_low or "owo=" in u_low or "/api/v1/owo" in u_low:
             provider = "Liangxin"

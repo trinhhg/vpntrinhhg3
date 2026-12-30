@@ -1261,10 +1261,16 @@ const ordAmountTxt = o => {
   if (c) return "¥" + trimNum(c);
   return p && p.cny ? "¥" + trimNum(p.cny * (Number(o.qty) || 1)) + " (theo gói)" : "—";
 };
+const isOrdQueued = (o, now = nowMs()) => {
+  const sd = String(o?.startDate || "").trim();
+  if (!sd) return false;
+  const ts = parseDmy(sd);
+  return ts > 0 && now < ts;
+};
 function ordCard(o, ro) {
-  const now = nowMs(), st = normSt(o.status);
+  const now = nowMs(), st = normSt(o.status), queued = st === "success" && isOrdQueued(o, now);
   let daysLeft = null, expiring = false, expired = false;
-  if (st === "success" && o.expDate && !isLife(o.expDate)) {
+  if (st === "success" && !queued && o.expDate && !isLife(o.expDate)) {
     const lockTs = parseDmy(o.expDate); // 00:00:00 ngày hết hạn theo chuẩn Worker
     if (lockTs) {
       if (now >= lockTs) {
@@ -1279,13 +1285,15 @@ function ordCard(o, ro) {
       }
     }
   }
-  const dot = expired ? '<div class="dot-gray"></div>' : st === "success" ? '<div class="dot-green"></div>' : st === "pending" ? '<div class="dot-yellow"></div>' : '<div class="dot-red"></div>';
-  const card = expired ? 'card-expired-done border border-slate-300' : expiring ? 'card-expiring' : 'bg-white border border-slate-200';
+  const dot = expired ? '<div class="dot-gray"></div>' : queued ? '<div class="w-2.5 h-2.5 rounded-full bg-violet-500 shrink-0"></div>' : st === "success" ? '<div class="dot-green"></div>' : st === "pending" ? '<div class="dot-yellow"></div>' : '<div class="dot-red"></div>';
+  const card = expired ? 'card-expired-done border border-slate-300' : queued ? 'bg-violet-50/40 border border-violet-200' : expiring ? 'card-expiring' : 'bg-white border border-slate-200';
   let bu = "";
   if (o.pendingUpgrade) bu = `<span class="bg-yellow-100 text-yellow-800 border border-yellow-200 text-[9px] font-black px-1.5 py-0.5 rounded ml-1 uppercase">Xác minh Nâng gói</span>`;
   else if (o.upgradeStatus === "failed") bu = `<span class="bg-red-100 text-red-800 border border-red-200 text-[9px] font-black px-1.5 py-0.5 rounded ml-1 uppercase">Từ chối Nâng gói</span>`;
   else if (o.isUpgrade) bu = `<span class="bg-green-100 text-green-800 border border-green-200 text-[9px] font-black px-1.5 py-0.5 rounded ml-1 uppercase">Nâng gói Thành công</span>`;
   const kind = o.orderType === "renew" ? `<span class="bg-sky-100 text-sky-700 text-[9px] font-black px-1.5 py-0.5 rounded ml-1 uppercase">Gia hạn</span>` : "";
+  const qBadge = queued ? `<span class="bg-violet-100 text-violet-800 border border-violet-200 text-[9px] font-black px-1.5 py-0.5 rounded ml-1"><i class="fas fa-hourglass-half mr-0.5"></i>Gối đầu · ${esc(o.startDate)}${o.queuedOf ? ` · sau ${esc(o.queuedOf)}` : ""}</span>` : "";
+  const gBadge = o.groupId ? `<span class="bg-slate-100 text-slate-600 border border-slate-200 text-[9px] font-bold px-1.5 py-0.5 rounded ml-1">#${esc(o.groupId)}</span>` : "";
   const nick = o.nickname ? `<span class="text-[10px] font-black bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded ml-1"><i class="fas fa-user-tag mr-0.5"></i>${esc(o.nickname)}</span>` : "";
   let lockObj = {};
   if (typeof o.lockInfo === "string") {
@@ -1309,10 +1317,10 @@ function ordCard(o, ro) {
   const amtBadge = `<span class="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded text-[10px] font-bold">Thực nhận: ${esc(ordAmountTxt(o))}</span>`;
   const mBadge = `<span class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded text-[10px] font-bold">${pkgOf(o)&&pkgOf(o).m===0?"Vĩnh viễn":ordMonths(o)+" tháng"}</span>`;
 
-  const acts = ro ? "" : `<div class="flex gap-1.5">${st==="success"&&o.expDate&&!expired&&!isLife(o.expDate)?`<button type="button" onclick="sendExpMail(${q(o.id)})" title="Nhắc hết hạn" aria-label="Nhắc hết hạn đơn ${esc(o.id)}" class="text-amber-500 font-bold h-7 min-w-[34px] px-2 py-1 bg-amber-50 border border-amber-100 rounded-lg text-[11px] hover:bg-amber-500 hover:text-white inline-flex items-center justify-center transition"><i class="fas fa-clock" aria-hidden="true"></i></button>`:""}<button type="button" onclick="sendZaloMail(${q(o.id)})" title="Nhắc hỗ trợ cài đặt (Zalo)" aria-label="Nhắc hỗ trợ Zalo đơn ${esc(o.id)}" class="text-blue-500 font-bold h-7 min-w-[34px] px-2 py-1 bg-blue-50 border border-blue-100 rounded-lg text-[11px] hover:bg-blue-500 hover:text-white inline-flex items-center justify-center transition"><i class="fas fa-comment-dots" aria-hidden="true"></i></button><button type="button" onclick="openOrdModal(${q(o.id)})" title="Sửa" aria-label="Sửa đơn ${esc(o.id)}" class="text-indigo-600 font-bold h-7 min-w-[34px] px-2.5 py-1 bg-indigo-50 border border-indigo-100 rounded-lg text-[11px] hover:bg-indigo-600 hover:text-white inline-flex items-center justify-center transition"><i class="fas fa-pen md:mr-1" aria-hidden="true"></i><span class="hidden md:inline">Sửa</span></button><button type="button" onclick="delOrd(${q(o.id)})" title="Xóa" aria-label="Xóa đơn ${esc(o.id)}" class="text-red-500 font-bold h-7 min-w-[34px] px-2 py-1 bg-red-50 border border-red-100 rounded-lg text-[11px] hover:bg-red-500 hover:text-white inline-flex items-center justify-center transition"><i class="fas fa-trash" aria-hidden="true"></i></button></div>`;
+  const acts = ro ? "" : `<div class="flex gap-1.5">${queued ? `<button type="button" onclick="activateQueuedOrd(${q(o.id)})" title="Kích hoạt sớm ngay bây giờ" aria-label="Kích hoạt đơn gối đầu ${esc(o.id)}" class="text-violet-700 font-bold h-7 px-2 py-1 bg-violet-100 border border-violet-200 rounded-lg text-[10px] hover:bg-violet-600 hover:text-white inline-flex items-center justify-center gap-1 transition whitespace-nowrap"><i class="fas fa-play text-[9px]" aria-hidden="true"></i><span>Bật ngay</span></button>` : ""}${st==="success"&&!queued&&o.expDate&&!expired&&!isLife(o.expDate)?`<button type="button" onclick="sendExpMail(${q(o.id)})" title="Nhắc hết hạn" aria-label="Nhắc hết hạn đơn ${esc(o.id)}" class="text-amber-500 font-bold h-7 min-w-[34px] px-2 py-1 bg-amber-50 border border-amber-100 rounded-lg text-[11px] hover:bg-amber-500 hover:text-white inline-flex items-center justify-center transition"><i class="fas fa-clock" aria-hidden="true"></i></button>`:""}<button type="button" onclick="sendZaloMail(${q(o.id)})" title="Nhắc hỗ trợ cài đặt (Zalo)" aria-label="Nhắc hỗ trợ Zalo đơn ${esc(o.id)}" class="text-blue-500 font-bold h-7 min-w-[34px] px-2 py-1 bg-blue-50 border border-blue-100 rounded-lg text-[11px] hover:bg-blue-500 hover:text-white inline-flex items-center justify-center transition"><i class="fas fa-comment-dots" aria-hidden="true"></i></button><button type="button" onclick="openOrdModal(${q(o.id)})" title="Sửa" aria-label="Sửa đơn ${esc(o.id)}" class="text-indigo-600 font-bold h-7 min-w-[34px] px-2.5 py-1 bg-indigo-50 border border-indigo-100 rounded-lg text-[11px] hover:bg-indigo-600 hover:text-white inline-flex items-center justify-center transition"><i class="fas fa-pen md:mr-1" aria-hidden="true"></i><span class="hidden md:inline">Sửa</span></button><button type="button" onclick="delOrd(${q(o.id)})" title="Xóa" aria-label="Xóa đơn ${esc(o.id)}" class="text-red-500 font-bold h-7 min-w-[34px] px-2 py-1 bg-red-50 border border-red-100 rounded-lg text-[11px] hover:bg-red-500 hover:text-white inline-flex items-center justify-center transition"><i class="fas fa-trash" aria-hidden="true"></i></button></div>`;
 
   return `<div class="${card} rounded-xl p-3 shadow-sm flex flex-col md:flex-row md:items-stretch justify-between gap-2 md:gap-3 w-full min-w-0"><div class="flex-1 min-w-0">
-  <div class="flex items-center gap-2 mb-1 flex-wrap">${dot}<span class="font-bold text-[10px] text-slate-400">#${ordersDb.indexOf(o)+1}</span><span class="font-mono font-extrabold text-indigo-600 text-xs md:text-base cp order-id-text" onclick="cp(${q(o.id)})">${esc(o.id)}</span>${nick}${kind}${st==="pending"?`<span class="bg-yellow-100 text-yellow-800 text-[10px] font-bold px-1.5 py-0.5 rounded ml-1">Chưa xác nhận CK</span>`:""}${bu}${lkb}</div>
+  <div class="flex items-center gap-2 mb-1 flex-wrap">${dot}<span class="font-bold text-[10px] text-slate-400">#${ordersDb.indexOf(o)+1}</span><span class="font-mono font-extrabold text-indigo-600 text-xs md:text-base cp order-id-text" onclick="cp(${q(o.id)})">${esc(o.id)}</span>${nick}${kind}${qBadge}${gBadge}${st==="pending"?`<span class="bg-yellow-100 text-yellow-800 text-[10px] font-bold px-1.5 py-0.5 rounded ml-1">Chưa xác nhận CK</span>`:""}${bu}${lkb}</div>
   <div class="font-bold text-slate-800 text-xs md:text-sm cp truncate pl-5 order-email-text" onclick="cp(${q(o.email)})">${esc(o.email||"—")}</div>
   <div class="text-[11px] md:text-sm text-slate-500 mt-1 pl-5 order-meta-text flex items-center gap-2 w-full"><div class="shrink-0 whitespace-nowrap">${zaloPart}</div><div class="flex-1 min-w-0 truncate">${hsdPart}</div></div>
   <div class="pl-5 mt-2 flex flex-wrap items-center gap-1.5">${methodBadge}${amtBadge}${mBadge}</div></div>
@@ -1455,11 +1463,74 @@ function fillAmount() {
   $("mOAmount").value = v ? trimNum(v) : "";
   updAmountUi();
 }
-// Tính ngày 2 chiều tức thì, mỏ neo createdTs cố định, 1 tháng = 30 ngày, 1 năm = 365 ngày
+// Tính ngày 2 chiều tức thì, ưu tiên ngày bắt đầu gối đầu nếu có, mỏ neo createdTs cố định
 function getOrderAnchorTs() {
+  if ($("mOQueued")?.checked) {
+    const startTs = parseDmy($("mOStartDate")?.value?.trim() || "");
+    if (startTs) return startTs;
+  }
   const curDateStr = $("mODate")?.value || "";
   const parsed = parseAny(curDateStr);
   return parsed || Number(modalInit.createdTs) || nowMs();
+}
+
+function populateQueuedOfSelect(selectedId = "") {
+  const sel = $("mOQueuedOf");
+  if (!sel) return;
+  const em = ($("mOEmail")?.value || "").trim().toLowerCase();
+  const curId = normId($("mOId")?.value || "");
+  const now = nowMs();
+  const cands = ordersDb.filter(o => o && normSt(o.status) === "success" && normId(o.id) !== curId && (!em || String(o.email || "").toLowerCase() === em) && o.expDate && !isLife(o.expDate) && parseDmy(o.expDate) > now);
+  const opts = ['<option value="">— Tự nhập ngày bắt đầu —</option>'];
+  cands.forEach(o => opts.push(`<option value="${esc(o.id)}">${esc(o.id)} · ${esc(o.pkgName || o.pkg || "Gói")} · HSD ${esc(o.expDate)}</option>`));
+  if (selectedId && !cands.some(o => normId(o.id) === normId(selectedId))) {
+    opts.push(`<option value="${esc(selectedId)}">${esc(selectedId)} (đơn đã chọn)</option>`);
+  }
+  sel.innerHTML = opts.join("");
+  sel.value = selectedId || "";
+}
+function toggleOrdQueued() {
+  const on = !!$("mOQueued")?.checked;
+  if ($("mOQueuedBox")) $("mOQueuedBox").classList.toggle("hidden", !on);
+  if (on) {
+    populateQueuedOfSelect($("mOQueuedOf")?.value || "");
+    if (!$("mOStartDate")?.value?.trim() && $("mOQueuedOf")?.options.length > 1) {
+      $("mOQueuedOf").selectedIndex = 1;
+      onQueuedOfChange();
+    }
+  } else {
+    if ($("mOQueuedOf")) $("mOQueuedOf").value = "";
+    if ($("mOStartDate")) $("mOStartDate").value = "";
+    if ($("mOGroupId")) $("mOGroupId").value = "";
+  }
+}
+function onQueuedOfChange() {
+  const pid = normId($("mOQueuedOf")?.value || "");
+  const parent = pid ? ordersDb.find(o => o && normId(o.id) === pid) : null;
+  if (parent && parent.expDate && !isLife(parent.expDate) && $("mOStartDate")) {
+    $("mOStartDate").value = parent.expDate;
+    onStartDateInput();
+  }
+}
+function onStartDateInput() {
+  if (!expLocked() && parseDmy($("mOStartDate")?.value?.trim() || "")) {
+    if (modalNew && !(parseInt($("mODays")?.value) > 0)) autoFillDays();
+    else recalcExpFromDays();
+  }
+}
+async function activateQueuedOrd(id) {
+  if (!confirm(`Kích hoạt sớm đơn gối đầu ${id} ngay bây giờ?`)) return;
+  try {
+    const j = await aj("/api/admin/order", { method: "POST", body: { id, startDate: "" } });
+    const idx = ordersDb.findIndex(x => x && x.id === id);
+    if (idx >= 0 && j.order) ordersDb[idx] = j.order;
+    lastSig.o = JSON.stringify(ordersDb);
+    renderOrd();
+    updateCheckBadge();
+    toast(`Đã kích hoạt đơn ${id}` + (j.kind === "new" || j.kind === "renew" ? " & đã cấp link" : ""));
+  } catch (e) {
+    toast("Lỗi kích hoạt: " + (e.message || e), "err");
+  }
 }
 
 function autoFillDays() {
@@ -1470,7 +1541,7 @@ function autoFillDays() {
     return;
   }
 
-  if (modalNew) {
+  if (modalNew && !$("mOQueued")?.checked) {
     const em = $("mOEmail").value.trim().toLowerCase();
     if (em) {
       const pastOrders = ordersDb.filter(o => o && normSt(o.status) === "success" && String(o.email || "").toLowerCase() === em && o.id !== $("mOId").value);
@@ -1574,7 +1645,10 @@ function readModal() {
     info2: $("mOLink2").value.trim(),
     info3: $("mOLink3").value.trim(),
     pkgId: $("mOPkg").value,
-    amount: $("mOAmount").value.trim()
+    amount: $("mOAmount").value.trim(),
+    startDate: $("mOQueued")?.checked ? ($("mOStartDate")?.value || "").trim() : "",
+    queuedOf: $("mOQueued")?.checked ? ($("mOQueuedOf")?.value || "").trim() : "",
+    groupId: $("mOQueued")?.checked ? ($("mOGroupId")?.value || "").trim() : ""
   };
 }
 function openOrdModal(id) {
@@ -1609,6 +1683,12 @@ function openOrdModal(id) {
   $("mOReason").value = o?.reason || "";
   $("mOStatus").value = o ? normSt(o.status) : "pending";
   $("mOMethod").value = /alipay/i.test(o?.method || "") ? "Alipay" : /weixin|wechat/i.test(o?.method || "") ? "Weixin" : "Ngân hàng VN";
+  const hasQueued = !!(o && (o.startDate || o.queuedOf || o.groupId));
+  if ($("mOQueued")) $("mOQueued").checked = hasQueued;
+  if ($("mOQueuedBox")) $("mOQueuedBox").classList.toggle("hidden", !hasQueued);
+  if ($("mOStartDate")) $("mOStartDate").value = o?.startDate || "";
+  if ($("mOGroupId")) $("mOGroupId").value = o?.groupId || "";
+  populateQueuedOfSelect(o?.queuedOf || "");
   const sel = $("mOPkg");
   const dynamicList = getOrdPkgEntries();
   let pid = "";
@@ -1748,13 +1828,14 @@ async function saveOrd() {
     else ordersDb.unshift(o);
     lastSig.o = JSON.stringify(ordersDb);
     renderOrd();
+    updateCheckBadge();
     closeAdminModal("mOrd");
-    toast("Đã lưu" + ((j.kind === "new" || j.kind === "renew") && !lockFulfillOn() ? " & đã cấp link" : ""));
+    toast(j.kind === "queued" ? "Đã lưu (đơn gối đầu · chờ tới ngày bắt đầu)" : "Đã lưu" + ((j.kind === "new" || j.kind === "renew") && !lockFulfillOn() ? " & đã cấp link" : ""));
     if (modalNew) {
       triggerTelegramBackupNow(`Đơn hàng mới #${o.id} (${o.email || "Khách"})`);
     }
     const st = normSt(o.status);
-    if (mailOnSaveOn() && !lockFulfillOn() && o.email && (body.status === "success" || body.status === "failed") && (st === "success" || st === "failed")) {
+    if (mailOnSaveOn() && !lockFulfillOn() && o.email && (body.status === "success" || body.status === "failed") && (st === "success" || st === "failed") && !(st === "success" && isOrdQueued(o, nowMs()))) {
       if (!isMailMaster()) toast("Web đang ở chế độ SLAVE, bỏ qua gửi mail", "warn");
       else {
         const key = st === "success" ? mailKeyOf(o) : "failed";
@@ -1770,6 +1851,7 @@ async function saveOrd() {
 }
 function onOrdEmailBlur() {
   autoFillNickname();
+  populateQueuedOfSelect($("mOQueuedOf")?.value || "");
   if (modalNew) autoFillDays();
 }
 window.onOrdEmailBlur = onOrdEmailBlur;
@@ -1802,7 +1884,7 @@ function isOrderStillActiveForHeal(o, now) {
 function getMissingOrders() {
   const now = nowMs();
   const me = getMe();
-  return ordersDb.filter(o => o && normSt(o.status) === "success" && isOrderStillActiveForHeal(o, now) && !String(o[me.field] || "").trim());
+  return ordersDb.filter(o => o && normSt(o.status) === "success" && !isOrdQueued(o, now) && isOrderStillActiveForHeal(o, now) && !String(o[me.field] || "").trim());
 }
 
 function updateCheckBadge() {
@@ -7389,6 +7471,7 @@ if (typeof window !== 'undefined') {
   switchOrdTab, ordCard, renderOrd, updateOrderTogglesUI, autoFillNickname, updMonths,
   updAmountUi, fillAmount, getOrderAnchorTs, autoFillDays, onPkgChange, onMethodChange,
   recalcExpFromDays, recalcDaysFromExp, togSF, syncUpg, readModal, openOrdModal,
+  toggleOrdQueued, onQueuedOfChange, onStartDateInput, activateQueuedOrd, isOrdQueued,
   saveOrd, delOrd, getMissingOrders, updateCheckBadge, renderCheckTab, saveCheckManual,
   healSingleOrder, healAllMissingWithProgress, mailRender, orderVars, sendExpMail, sendZaloMail,
   revList, costSum, monthTotals, renderRevenue, revOver, revPay,

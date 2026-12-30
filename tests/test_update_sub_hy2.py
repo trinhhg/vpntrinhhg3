@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import json
 import sys
 import types
 import unittest
@@ -248,6 +249,48 @@ class TestUpdateSubHy2(unittest.TestCase):
         counters_2 = {}
         second_pass = [update_sub.clean_liangxin_node(n, counters_2) for n in out_names]
         self.assertEqual(second_pass, expected)
+
+    def test_kitty_pq_tohno2_sniffer_lazy_and_p2p_rules(self):
+        kt_proxy = {
+            "name": "🇺🇸 美国 01",
+            "type": "vless",
+            "server": "us1.example.com",
+            "port": 443,
+            "uuid": "22222222-2222-2222-2222-222222222222",
+            "tls": True,
+            "flow": "xtls-rprx-vision",
+            "servername": "www.apple.com",
+            "client-fingerprint": "chrome",
+            "reality-opts": {
+                "public-key": "TEST_PUB_KEY_123",
+                "short-id": "abcd1234",
+                "support-x25519mlkem768": True,
+            },
+        }
+        uri = update_sub.proxy_to_uri(kt_proxy)
+        self.assertIn("pq=1", uri)
+
+        b64_out, yaml_str, sb_str = update_sub.process_b64(uri, "https://m1.tohno-2.top/oosaka/demo12345", hy2_pin_cache={})
+        dec = base64.b64decode(b64_out + "=" * ((-len(b64_out)) % 4)).decode("utf-8")
+        self.assertIn("pq=1", dec)
+        self.assertIn("support-x25519mlkem768: true", yaml_str)
+        self.assertIn("ipv6: false", yaml_str)
+        self.assertIn("keep-alive-idle: 15", yaml_str)
+        self.assertIn("keep-alive-interval: 30", yaml_str)
+        self.assertIn("sniffer:", yaml_str)
+        self.assertIn("lazy: true", yaml_str)
+        self.assertIn("DOMAIN,m1.tohno-2.top,DIRECT", yaml_str)
+        self.assertIn("PROCESS-NAME,qbittorrent.exe,DIRECT", yaml_str)
+
+        sb = json.loads(sb_str)
+        proc_rules = [r for r in sb["route"]["rules"] if "process_name" in r]
+        self.assertEqual(len(proc_rules), 1)
+        self.assertEqual(proc_rules[0]["outbound"], "direct")
+        self.assertIn("qbittorrent.exe", proc_rules[0]["process_name"])
+
+        # Round-trip from URI keeps support-x25519mlkem768
+        _, yaml_str2, _ = update_sub.process_b64(dec, "Kitty", hy2_pin_cache={})
+        self.assertIn("support-x25519mlkem768: true", yaml_str2)
 
 
 if __name__ == "__main__":

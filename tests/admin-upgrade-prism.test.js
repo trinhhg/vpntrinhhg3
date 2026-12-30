@@ -727,4 +727,73 @@ describe('Admin Upgrade 2026: Link Sub Smart Sync, Kho Thật Export, Prism UI &
     expect(workerSrc).toContain('if (lockExp && k === "expDate") continue;');
     expect(workerSrc).not.toContain('if (hadPrevDays) o.days = prevDays;');
   });
+
+  it('16. Đơn gối đầu (startDate + queuedOf + groupId): 0 cột SQL mới (lưu lockInfo._wf), UI modal tính HSD từ startDate, không báo thiếu link & Portal hiện Chờ gối đầu', async () => {
+    // 1. Worker helpers: cleanOrderForSupabase đóng gói vào lockInfo._wf & bỏ cột rời
+    const workerMod = await import('../worker.js');
+    const cleaned = workerMod.cleanOrderForSupabase({
+      id: 'DHQUEUE00002',
+      email: 'q@test.com',
+      status: 'success',
+      startDate: '31/01/2030',
+      queuedOf: 'dhqueue00001',
+      groupId: 'GRP01',
+    });
+    expect(cleaned.startDate).toBeUndefined();
+    expect(cleaned.queuedOf).toBeUndefined();
+    expect(cleaned.groupId).toBeUndefined();
+    const lockParsed = JSON.parse(cleaned.lockInfo);
+    expect(lockParsed._wf.startDate).toBe('31/01/2030');
+    expect(lockParsed._wf.queuedOf).toBe('DHQUEUE00001');
+    expect(lockParsed._wf.groupId).toBe('GRP01');
+
+    // Khi xóa startDate/queuedOf/groupId -> xóa sạch khỏi _wf
+    const cleared = workerMod.cleanOrderForSupabase({
+      id: 'DHQUEUE00002',
+      lockInfo: cleaned.lockInfo,
+      startDate: '',
+      queuedOf: '',
+      groupId: '',
+    });
+    expect(cleared.lockInfo).toBeNull();
+    expect(workerMod.isOrderQueued({ startDate: '31/01/2030' }, Date.UTC(2026, 11, 30))).toBe(true);
+    expect(workerMod.isOrderQueued({ startDate: '01/01/2025' }, Date.UTC(2026, 11, 30))).toBe(false);
+
+    // 2. Admin UI modal + card + Tab Kiểm tra bù link
+    setupDomFromFile('admin.html');
+    globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
+    const mod = await import('../src/admin.js');
+    window.cmsDb = window.cmsDb || { settings: {} };
+    await mod.quickToggleOrdSetting('lockExpiry', false);
+    window.ordersDb = [
+      { id: 'DHQUEUE00001', email: 'q@test.com', status: 'success', pkgId: 't1', pkgName: 'Gói 1 tháng', days: 30, expDate: '31/01/2030', info3: 'https://vpntrinhhg3.pages.dev/v1/VPNTrinhHg?OwO=act1' },
+      { id: 'DHQUEUE00002', email: 'q@test.com', status: 'success', pkgId: 't2', pkgName: 'Gói 3 tháng', days: 90, startDate: '31/01/2030', queuedOf: 'DHQUEUE00001', groupId: 'GRP01', expDate: '01/05/2030', info3: '' },
+    ];
+
+    // Đơn gối đầu không bị báo thiếu link ở Tab Kiểm tra
+    expect(window.getMissingOrders().map(x => x.id)).toEqual([]);
+
+    // Card hiển thị badge Gối đầu, mã nhóm và nút Bật ngay
+    const html = window.ordCard(window.ordersDb[1], false);
+    expect(html).toContain('Gối đầu · 31/01/2030 · sau DHQUEUE00001');
+    expect(html).toContain('#GRP01');
+    expect(html).toContain('Bật ngay');
+
+    // Tạo đơn mới + nhập email có đơn đang hoạt động (onOrdEmailBlur xóa trống số ngày) -> tích Đơn gối đầu phải tự khôi phục số ngày theo gói & tính HSD nối tiếp
+    mod.openOrdModal(null);
+    document.getElementById('mOEmail').value = 'q@test.com';
+    window.onOrdEmailBlur();
+    expect(document.getElementById('mODays').value).toBe('');
+    document.getElementById('mOQueued').checked = true;
+    window.toggleOrdQueued();
+    expect(document.getElementById('mOQueuedOf').value).toBe('DHQUEUE00001');
+    expect(document.getElementById('mOStartDate').value).toBe('31/01/2030');
+    expect(document.getElementById('mODays').value).toBe('30');
+    expect(document.getElementById('mOExp').value).toBe('02/03/2030');
+
+    // 3. Customer Portal hiển thị trạng thái CHỜ GỐI ĐẦU
+    const customerSrc = readSrc('src/customer.js');
+    expect(customerSrc).toContain('isPortalOrderQueued');
+    expect(customerSrc).toContain('CHỜ GỐI ĐẦU');
+  });
 });
