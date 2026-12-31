@@ -4,8 +4,8 @@
 
 ## 1. Operating principles and precedence
 
-- **Audit-only by default.** Unless the owner explicitly asks the agent to implement/edit code, agents may inspect files, test, diagnose, and prepare exact manual patch instructions—but MUST NOT edit, create, delete, rename, format, or otherwise modify any project file, including in the local workspace. An audit, review, test, or request to find/fix issues is not permission to modify code.
-- **Production safety is the default.** Do not write directly to GitHub, commit, push, create/merge PRs, publish, deploy, release, or mutate production unless the current task explicitly authorizes that exact action. An instruction to fix code is not permission to deploy.
+- **Direct local workspace editing & verification.** Agents may directly inspect, edit, create, or remove local project files inside the workspace to implement requested fixes and features, then verify changes on localhost (`npm run dev` / local build) using the Browser Subagent and automated checks (`npm test`, `npm run build`). When needed to reproduce an issue before fixing, agents may inspect the live test site `https://vpntrinhhg3.pages.dev` with the Browser Subagent (read-only unless safe test-mode actions are appropriate). Only stay read-only when the owner explicitly asks for an audit-only or review-only pass.
+- **Production safety is the default.** Do not write directly to GitHub, commit, push, create/merge PRs, publish, deploy, release, or mutate production unless the current task explicitly authorizes that exact action. An instruction to fix local code is not permission to deploy.
 - **Protect behavior and contracts, not obsolete implementation.** Keep user-facing behavior and important integrations unless the task calls for a change or evidence supports removal. Do not preserve dead code, duplication, needless guards/fallbacks, or bad architecture merely because they already exist.
 - **Scope work to the task.** Read the entry point and relevant modules/dependencies. Expand the scope only when needed for root cause, shared contracts, isolation, tests, or a safe complete fix. Avoid repository-wide scans for small tasks.
 - **Resolve conflicts by priority:** security and production-safety requirements → explicit current-task requirements → stable contracts/data compatibility → applicable skill guidance → simplest maintainable implementation. If a conflict is consequential or ambiguous, explain it and ask before taking a risky action.
@@ -23,61 +23,21 @@ Before acting, understand the requested outcome, identify affected workflows, an
 - Do not force irrelevant skills. If no applicable skill exists, or activation is unavailable, continue with a sensible standard workflow and state the limitation only if it materially affects the result.
 
 ### Work stages
-1. **Inspect:** Read this file; check `PROJECT_MAP.md` when useful; inspect relevant source, callers, dependencies, state, API, and tests.
-2. **Plan:** Establish expected behavior, risks, impacted paths, and test strategy. Keep the plan lightweight for small changes.
-3. **Propose fixes (audit-only default):** Do not modify files. Prepare exact, copy/paste manual patch instructions in the required format below. Only implement changes if the owner explicitly says to edit/implement in the current task.
-4. **Verify:** For audit-only tasks, test the current unchanged code and clearly separate confirmed failures from inferred issues. After the owner manually applies changes, verify the updated code only when asked to do the follow-up audit.
-5. **Review:** If implementation was explicitly authorized, examine the diff for correctness, regressions, duplication, unnecessary complexity, security, and scope. If not authorized, review proposed patches for completeness and safety without applying them.
-6. **Report:** Clearly state whether any files were changed. Audit-only tasks must report `Files changed: 0` and hand off manual instructions; do not publish/deploy.
+1. **Inspect & Reproduce:** Read this file; check `PROJECT_MAP.md` when useful; inspect relevant source, callers, dependencies, state, API, and tests. When useful to reproduce a bug before changing code, check `https://vpntrinhhg3.pages.dev` or localhost via Browser Subagent.
+2. **Plan:** Establish expected behavior, risks, impacted paths, and test strategy. Keep the plan lightweight for small changes; align on design first for major UI/architecture changes.
+3. **Implement locally:** Edit project files directly in the local workspace with focused, minimal diffs. Do not require the owner to manually copy/paste Find/Replace patches unless the owner specifically requests manual patches.
+4. **Verify:** Run unit tests (`npm test`), build (`npm run build`), start the local server (`npm run dev`), and verify the updated UI/flows in a real browser using the Browser Subagent on localhost. If Browser Subagent finds any remaining bug, fix it locally and retest until clean.
+5. **Review:** Examine the diff for correctness, regressions, duplication, unnecessary complexity, security, and scope.
+6. **Report:** Clearly list changed files, root causes, and actual verification results (`PASS` / `FAIL` / `BLOCKED`); do not commit, push, or deploy unless authorized.
 
-## 2A. Audit-only default and manual patch format (mandatory)
+## 2A. Local editing & verification workflow (mandatory)
 
-- **Audit/review/test/fix-finding requests are not permission to edit code.** Default to audit-only: inspect source, run safe read-only checks, identify and validate issues, and provide proposed fixes for the owner to apply manually.
-- Do not modify any file in the workspace: no edits, auto-formatting, generated-file changes, file creation/deletion/renaming, dependency installation that changes lockfiles, or scripted patching. Keep the workspace unchanged.
-- The only exception is when the owner explicitly authorizes code implementation/editing in the current task (e.g. “implement these fixes”, “edit the files”). If authorized, scope permission to that task only; it does not imply commit, push, deploy, or production writes.
-- Every proposed code fix must be given as an exact manual patch that can be located with Ctrl+F. Do not use ellipses (`...`) or omit lines inside the search block. Include enough unchanged surrounding lines to make the match unique and safe.
-- **Manual patch format (mandatory):** briefly describe finding/severity, exact file/location, issue, current vs expected behavior, and evidence. Then present each proposed fix separately and numbered, labeled MANUAL CHANGE — NOT APPLIED. Use the Find/Replace presentation below exactly, with full verified code and anchor context; do not add a different patch format. Explain briefly what the fix changes and which regression to retest.
-- Never use ellipses, placeholders, pseudo-code, “same as above,” partial snippets, or invented source to represent code that the owner must paste. Keep the original indentation and surrounding syntax. If exact original code cannot be verified, provide no paste-ready patch and label the instruction **NOT VERIFIED** with the reason.
-- Use these formats exactly:
-  - Template examples below are illustrative; use verified complete source snippets in real patches, never placeholder text.
-  - **INSERT (keep anchor):**
-    **Find:**
-    ```
-    ABC
-    ```
-    **Replace:**
-    ```
-    D
-    E
-    ABC
-    ```
-  - **DELETE (keep surrounding anchors):**
-    **Find:**
-    ```
-    A
-    B
-    C
-    D
-    E
-    ```
-    **Replace:**
-    ```
-    A
-    B
-    E
-    ```
-  - **EDIT:**
-    **Find:**
-    ```
-    [exact old code]
-    ```
-    **Replace:**
-    ```
-    [exact new code]
-    ```
-- If a target block is long, provide separate small patches only when each search block is exact and unique; never abbreviate source with ellipses. If the patch cannot be safely expressed this way, say so and ask before proposing a risky manual edit.
-- Do not provide vague instructions such as “change the color”, “add aria”, or “fix the button” without the exact source and replacement. If the code cannot be located/verified, report the file/section and mark the patch `NOT VERIFIED`; do not invent old code.
-- **After owner-applied manual edits:** When the owner requests a re-audit, compare the actual source to the proposed patches, confirm which were applied, then test those changes. Do not assume they were applied correctly.
+- **Edit local project files directly** when fixing bugs or implementing approved features in the workspace. Do not hand off manual Find/Replace patch instructions as a substitute for editing local code unless the owner explicitly requests audit-only / manual patches.
+- **Reproduce & verify with Browser Subagent:**
+  - Before fixing a tricky UI or runtime issue, you may inspect `https://vpntrinhhg3.pages.dev` with Browser Subagent to confirm the exact behavior.
+  - After editing local files, run `npm test` and `npm run build`, start localhost preview, and test the modified workflows directly on localhost with Browser Subagent (desktop and mobile viewports when UI is affected).
+  - If Browser Subagent surfaces any error, console exception, layout defect, or broken state, fix it in the local workspace and re-verify on localhost before handing off.
+- **Scope & safety:** Local edits never authorize `git commit`, `git push`, PR creation, Cloudflare deployment, or mutations to live production records.
 
 ## 2B. Source-led full real-browser E2E audit and mandatory skill-assisted evaluation (mandatory)
 
@@ -196,8 +156,8 @@ Choose tests appropriate to the task. When applicable:
 - Responsive desktop/mobile checks.
 - Regression tests for affected shared modules, Admin↔Customer propagation, security, and data paths.
 
-### Diagnosis and fix loop (audit-only unless explicitly authorized)
-When a test fails, collect evidence and trace root cause. In audit-only mode, do not patch files; provide exact manual patch instructions using the mandatory Ctrl+F format, then test the unchanged code and clearly label the fix as proposed—not applied. If the owner explicitly authorized implementation in the current task, make a focused patch, rerun the failing test, and run relevant regression checks. Do not remove/disable tests, weaken assertions/validation/security, fake results, or conceal failures to force a pass.
+### Diagnosis and fix loop
+When a test fails, collect evidence and trace root cause. Make a focused local patch in the workspace, rerun the failing unit/build checks, and re-verify on localhost with Browser Subagent plus relevant regression checks. Only stay read-only when the owner explicitly requests an audit-only review. Do not remove/disable tests, weaken assertions/validation/security, fake results, or conceal failures to force a pass.
 
 ### Gate and truthful status
 - Do not hand off as ready while a feasible relevant test remains unrun or a serious failure remains unresolved.
@@ -249,9 +209,8 @@ Clearly explain how the score was derived; do not use fake precision. If there i
 
 ### File-by-file change ledger (mandatory)
 List **every file inspected that was relevant to the audit** and classify it:
-- `CHANGED`: path — only if code edits were explicitly authorized; what changed, why, and which finding(s) it addresses.
+- `CHANGED`: path — what changed, why, and which finding(s) it addresses.
 - `NO CHANGE`: path — reviewed, no edit; state whether it passed or why.
-- For default audit-only work, the `CHANGED` list must be empty. List proposed patches separately and label them `PROPOSED MANUAL FIX — NOT APPLIED`.
 - `ADDED` / `DELETED`: path — purpose and reason.
 Group files by area if the list is long. Avoid vague descriptions such as “UI improvements”; name the concrete change.
 If a file was not inspected, do not imply it was.

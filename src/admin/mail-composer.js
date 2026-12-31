@@ -16,6 +16,7 @@ export function createMailComposerModule(deps) {
     pkgOf,
     pkgLabel,
     payOf,
+    getOrdPkgEntries,
     htmlEscape,
     mailGrad,
     mailRender,
@@ -192,6 +193,35 @@ export function createMailComposerModule(deps) {
     if ($("mcExtraBtn")) $("mcExtraBtn").innerHTML = mcTab === "sys"
       ? '<i class="fas fa-rotate-left"></i><span>Mặc định</span>'
       : '<i class="fas fa-trash"></i><span>Xóa mẫu</span>';
+    if (mcTab === "free") mcRefreshPkgFilterOptions();
+  }
+
+  function mcRefreshPkgFilterOptions() {
+    const pkgSel = $("mcScanPkgFilter");
+    if (!pkgSel) return;
+    const prevVal = pkgSel.value || "all";
+    const entries = typeof getOrdPkgEntries === "function"
+      ? getOrdPkgEntries().map(([id, lbl]) => [id, lbl])
+      : ((Array.isArray(getAdminPkgsList()) && getAdminPkgsList().length)
+        ? getAdminPkgsList().filter(p => p && p.id && p.id !== "custom" && !p.isCustom).map(p => [p.id, `${p.name || p.id}${p.data ? ` (${p.data})` : ""}`])
+        : PKG_LIST.map(([id, lbl]) => [id, lbl]));
+    const seen = new Set();
+    let optsHtml = '<option value="all">Tất cả gói cước</option>';
+    entries.forEach(([id, lbl]) => {
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      optsHtml += `<option value="${esc(id)}">${esc(lbl)}</option>`;
+    });
+    pkgSel.innerHTML = optsHtml;
+    pkgSel.value = [...pkgSel.options].some(o => o.value === prevVal) ? prevVal : "all";
+  }
+
+  function mcSyncRecCheckboxesUI() {
+    const n = mcRecs.filter(r => r.sel).length;
+    const allChk = $("mcRecCheckAll");
+    const cntEl = $("mcRecCountTxt");
+    if (allChk) allChk.checked = mcRecs.length > 0 && n === mcRecs.length;
+    if (cntEl) cntEl.textContent = `Chọn tất cả (${n}/${mcRecs.length})`;
   }
 
   function mcRenderPresetOptions(keep) {
@@ -211,8 +241,19 @@ export function createMailComposerModule(deps) {
   }
   function mcSelectBlock(idx) { mcSel = idx; }
   function mcRequestStop() { mcStop = true; }
-  function mcToggleAllRecs(checked) { mcRecs.forEach(r => { r.sel = !!checked; }); mcRenderRecs(); }
-  function mcToggleRec(idx, checked) { if (mcRecs[idx]) mcRecs[idx].sel = !!checked; mcRenderRecs(); }
+  function mcToggleAllRecs(checked) {
+    const on = !!checked;
+    mcRecs.forEach((r, idx) => {
+      r.sel = on;
+      const box = $("mcRecChk-" + idx);
+      if (box) box.checked = on;
+    });
+    mcSyncRecCheckboxesUI();
+  }
+  function mcToggleRec(idx, checked) {
+    if (mcRecs[idx]) mcRecs[idx].sel = !!checked;
+    mcSyncRecCheckboxesUI();
+  }
 
   function mcNewTemplate() {
     if (mcTab !== "free") {
@@ -478,22 +519,7 @@ export function createMailComposerModule(deps) {
   }
 
   function mcScan(silent = false) {
-    const pkgSel = $("mcScanPkgFilter");
-    const adminPkgsList = getAdminPkgsList();
-    if (pkgSel && pkgSel.options.length <= 1) {
-      const dyn = Array.isArray(adminPkgsList) && adminPkgsList.length
-        ? adminPkgsList.map(p => [p.id, `${p.name || p.id} (${p.data || ""})`])
-        : PKG_LIST.map(([id, lbl]) => [id, lbl]);
-      const seen = new Set();
-      dyn.forEach(([id, lbl]) => {
-        if (!id || seen.has(id)) return;
-        seen.add(id);
-        const opt = document.createElement("option");
-        opt.value = id;
-        opt.textContent = lbl;
-        pkgSel.appendChild(opt);
-      });
-    }
+    mcRefreshPkgFilterOptions();
     const qText = ($("mcScanSearch")?.value || "").trim().toLowerCase();
     const expMode = $("mcScanExpFilter")?.value || "active";
     const pkgFilter = $("mcScanPkgFilter")?.value || "all";
@@ -509,7 +535,7 @@ export function createMailComposerModule(deps) {
       if (expMode === "lifetime" && !life) return;
       if (pkgFilter !== "all") {
         const pObj = pkgOf(o);
-        const oid = o.pkgId || (pObj ? Object.keys(PKG_DB).find(k => PKG_DB[k] === pObj) : "");
+        const oid = pObj?.id || o.pkgId || "";
         if (oid !== pkgFilter) return;
       }
       if (methodFilter !== "all" && payOf(o) !== methodFilter) return;
@@ -554,7 +580,7 @@ export function createMailComposerModule(deps) {
       ok: '<i class="fas fa-circle-check text-emerald-500"></i>',
       err: '<i class="fas fa-circle-xmark text-red-500"></i>'
     };
-    el.innerHTML = `<label class="flex items-center gap-2 text-xs font-bold text-slate-700 mb-2"><input type="checkbox" ${n === mcRecs.length ? "checked" : ""} onchange="mcToggleAllRecs(this.checked)" class="w-4 h-4 accent-indigo-600">Chọn tất cả (${n}/${mcRecs.length})</label><div class="max-h-72 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100">${mcRecs.map((r, i) => {
+    el.innerHTML = `<label class="flex items-center gap-2 text-xs font-bold text-slate-700 mb-2 cursor-pointer"><input type="checkbox" id="mcRecCheckAll" ${n === mcRecs.length ? "checked" : ""} onchange="mcToggleAllRecs(this.checked)" class="w-4 h-4 accent-indigo-600"><span id="mcRecCountTxt">Chọn tất cả (${n}/${mcRecs.length})</span></label><div class="border border-slate-200 rounded-xl divide-y divide-slate-100">${mcRecs.map((r, i) => {
       const expBadge = r.life
         ? '<span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 font-bold text-[10px]">Vĩnh viễn</span>'
         : r.daysLeft < 0
@@ -563,7 +589,7 @@ export function createMailComposerModule(deps) {
             ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold text-[10px]">Còn ${r.daysLeft}n (${esc(r.exp)})</span>`
             : `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 font-bold text-[10px]">HSD ${esc(r.exp)}</span>`;
       return `<label class="flex flex-wrap sm:flex-nowrap items-start sm:items-center gap-2 px-3 py-2.5 text-xs cursor-pointer hover:bg-slate-50">
-        <input type="checkbox" ${r.sel ? "checked" : ""} onchange="mcToggleRec(${i}, this.checked)" class="w-4 h-4 accent-indigo-600 mt-0.5 sm:mt-0 shrink-0">
+        <input type="checkbox" id="mcRecChk-${i}" ${r.sel ? "checked" : ""} onchange="mcToggleRec(${i}, this.checked)" class="w-4 h-4 accent-indigo-600 mt-0.5 sm:mt-0 shrink-0">
         <div class="min-w-0 flex-1 space-y-0.5">
           <div class="font-bold text-slate-800 break-all">${esc(r.email)}</div>
           <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">

@@ -9,6 +9,7 @@ export function createFaqFooterModule(deps) {
     saveCmsDb,
     broadcastAdminSync,
     logEvent,
+    saveAdminSubTab,
     getCmsDb,
     getCurSettingsTab,
     switchSettingsTab
@@ -202,6 +203,7 @@ export function createFaqFooterModule(deps) {
 
   function switchFaqFooterPane(pane) {
     curStudioPane = pane === "faq" ? "faq" : "footer";
+    if (typeof saveAdminSubTab === "function") saveAdminSubTab("t-settings_faqfooter", curStudioPane);
     const pFooter = $("subpane-footer");
     const pFaq = $("subpane-faq");
     const bFooter = $("btnStudioFooterPane");

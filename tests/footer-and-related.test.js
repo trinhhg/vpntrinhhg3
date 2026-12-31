@@ -66,13 +66,13 @@ describe('Phần 1.1: Admin & Index Footer Toggle', () => {
     expect(document.getElementById('footerDynCols').textContent).toContain('Hướng dẫn');
   });
 
-  it('admin.html đặt block Bật/Tắt Footer trong lưới sau Cấu hình Làm mờ / Bảo trì và gắn saveFooterDisplayToggle', () => {
+  it('admin.html đặt block Bật/Tắt Footer trong card Hiển thị Portal & Trang chủ và gắn savePortalDisplayConfig', () => {
     const adminHtml = readSrc('admin.html');
-    const blurIdx = adminHtml.indexOf('Cấu hình Làm mờ / Bảo trì (Web này)');
+    const guardIdx = adminHtml.indexOf('Kiểm tra Email (3 ô Link Sub');
     const toggleIdx = adminHtml.indexOf('id="toggleShowFullFooter"');
-    const saveIdx = adminHtml.indexOf('saveFooterDisplayToggle()');
-    expect(blurIdx).toBeGreaterThan(-1);
-    expect(toggleIdx).toBeGreaterThan(blurIdx);
+    const saveIdx = adminHtml.indexOf('savePortalDisplayConfig()');
+    expect(guardIdx).toBeGreaterThan(-1);
+    expect(toggleIdx).toBeGreaterThan(guardIdx);
     expect(saveIdx).toBeGreaterThan(toggleIdx);
   });
 

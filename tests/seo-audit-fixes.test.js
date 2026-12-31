@@ -229,46 +229,62 @@ describe('SEO Audit Fixes (P0–P2) & Edge Worker (Step 3)', () => {
     }
   });
 
-  it('admin.html Quản trị Web tách Kiểm tra Email riêng, đổi Khóa -> Bảo trì, nhóm Thời gian QR + Xác minh và đẩy Thanh Thông Báo xuống cuối', () => {
+  it('admin.html Trang chủ bỏ ô text Link Sub & Làm mờ, gộp Bảo trì + Kiểm tra Email, nhóm Thời gian + Hiển thị (3 nút lưu) và chuyển Định tuyến Gốc sang Set Web', () => {
     const adminHtml = readSrc('admin.html');
     const adminJs = readSrc('src/admin.js');
     const wpaneStart = adminHtml.indexOf('<div id="wpane-ui"');
     const wpaneEnd = adminHtml.indexOf('<!-- 1B. SUB-TAB PHẲNG: FAQ & FOOTER PHÁP LÝ -->');
     const wpane = adminHtml.slice(wpaneStart, wpaneEnd);
+    const setWebStart = adminHtml.indexOf('<div id="settings-view-setweb"');
+    const setWebEnd = adminHtml.indexOf('<!-- 3. VIEW NHẬT KÝ & THIẾT BỊ');
+    const setWebPane = adminHtml.slice(setWebStart, setWebEnd);
 
-    expect(wpane).toContain('id="blurHiddenInputHint"');
-    expect(wpane).toContain('Cấu hình Làm mờ / Bảo trì (Web này)');
-    expect(wpane).toContain('Cấu hình Kiểm tra Email (Web này)');
-    expect(wpane).toContain('id="verifyRows"');
-    expect(wpane).toContain('onclick="saveVerifyConfig()"');
+    // Không còn ô text Link Sub, Làm mờ & công tắc Bảo trì ở Trang chủ
+    expect(wpane).not.toContain('id="toggleShowSubLinkInput"');
+    expect(wpane).not.toContain('id="blurHiddenInputHint"');
+    expect(wpane).not.toContain('Cấu hình Làm mờ / Bảo trì');
+
+    // Card Kiểm tra Email, Thời gian 1 nút lưu, Hiển thị Portal & Footer (+ ẩn theo slug) 1 nút lưu
+    expect(wpane).toContain('Kiểm tra Email (3 ô Link Sub · Web này)');
+    expect(wpane).toContain('id="slotGuardRows"');
+    expect(wpane).toContain('onclick="saveSlotSecurityConfig()"');
+    expect(wpane).toContain('onclick="savePortalTimingConfig()"');
+    expect(wpane).toContain('onclick="savePortalDisplayConfig()"');
     expect(wpane).toContain('id="toggleShowFullFooter"');
-    expect(wpane).toContain('id="toggleShowSubLinkInput"');
+    expect(wpane).toContain('id="hideFooterCustomSlugs"');
     expect(wpane).toContain('id="toggleOneClickImport"');
     expect(wpane).toContain('id="toggleCollapseSubSlots"');
 
-    // Chỉ còn 1 grid lg:grid-cols-2 cân bằng 2 cột
+    // Định tuyến Gốc & Múi giờ VN/TQ nằm trong Set Web (đã xóa Giờ web đang chạy & Bảo trì nâng cao)
+    expect(wpane).not.toContain('id="routeRows"');
+    expect(setWebPane).toContain('id="routeRows"');
+    expect(setWebPane).toContain('Chỉ web này');
+    expect(setWebPane).toContain('id="tzCardVN"');
+    expect(setWebPane).toContain('id="tzCardCN"');
+    expect(setWebPane).not.toContain('id="clkWeb"');
+    expect(setWebPane).not.toContain('id="advancedMaintDetails"');
+    expect(adminJs).toContain('function syncRouteRowsLock()');
+
+    // Chỉ còn 1 grid lg:grid-cols-2 cân bằng 2 cột trong Trang chủ
     const twoColMatches = wpane.match(/grid grid-cols-1 lg:grid-cols-2 gap-4 items-start/g) || [];
     expect(twoColMatches.length).toBe(1);
 
-    // Ưu tiên: Làm mờ / Bảo trì & Kiểm tra Email ở trên, Icon Dock & Thanh Thông Báo Đầu Trang ở cuối
-    const idxBlur = wpane.indexOf('Cấu hình Làm mờ / Bảo trì (Web này)');
-    const idxVerify = wpane.indexOf('Cấu hình Kiểm tra Email (Web này)');
+    // Ưu tiên: Kiểm tra Email + Thời gian ở trên, Icon Dock & Thanh Thông Báo Đầu Trang ở cuối
+    const idxGuard = wpane.indexOf('Kiểm tra Email (3 ô Link Sub · Web này)');
     const idxQr = wpane.indexOf('id="qrExpireSecondsInp"');
     const idxEmailTtl = wpane.indexOf('id="emailVerifyTtlSecondsInp"');
     const idxDock = wpane.indexOf('Icon Dock Trang chủ');
     const idxNotice = wpane.indexOf('Thanh Thông Báo Đầu Trang');
-    expect(idxBlur).toBeGreaterThan(-1);
-    expect(idxVerify).toBeGreaterThan(idxBlur);
+    expect(idxGuard).toBeGreaterThan(-1);
+    expect(idxQr).toBeGreaterThan(idxGuard);
     expect(idxEmailTtl - idxQr).toBeLessThan(1800);
-    expect(idxDock).toBeGreaterThan(idxVerify);
+    expect(idxDock).toBeGreaterThan(idxEmailTtl);
     expect(idxNotice).toBeGreaterThan(idxDock);
 
-    // saveBlur chỉ lưu blur/lock, không ghi đè verifyOn; saveVerifyConfig lưu verifyOn riêng
-    const saveBlurBlock = adminJs.slice(adminJs.indexOf('async function saveBlur()'), adminJs.indexOf('async function saveVerifyConfig()'));
-    expect(saveBlurBlock).not.toContain('verifyOn');
-    expect(adminJs).toContain('<span>Bảo trì</span>');
-    expect(adminJs).toContain('async function saveVerifyConfig()');
-    expect(adminJs).toContain('function renderVerifyRows()');
+    // saveSlotSecurityConfig chỉ giữ Kiểm tra Email và luôn tắt lockOn/blurOn/showSubLinkInput
+    expect(adminJs).toContain('async function saveSlotSecurityConfig()');
+    expect(adminJs).toContain('function renderSlotSecurityRows()');
+    expect(adminJs).toContain('<span>Kiểm tra Email</span>');
 
     // Nhật ký: cột Mức không bị xuống dòng
     const renderLogsBlock = adminJs.slice(adminJs.indexOf('function renderLogs()'), adminJs.indexOf('function renderDev()'));

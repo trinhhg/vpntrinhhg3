@@ -305,7 +305,7 @@ describe('Admin Upgrade 2026: Link Sub Smart Sync, Kho Thật Export, Prism UI &
     expect(adminCss).toContain('#ordBody > div:not(.month-header) > div');
     expect(adminHtml).toContain('id="ordQuickMailOnSave"');
     expect(adminHtml).toContain('id="lnkCreateDetails"');
-    expect(adminHtml).toContain('id="advancedMaintDetails"');
+    expect(adminHtml).toContain('id="tzCardVN"');
 
     setupDomFromFile('admin.html');
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
@@ -474,10 +474,10 @@ describe('Admin Upgrade 2026: Link Sub Smart Sync, Kho Thật Export, Prism UI &
     expect(opsHtml).toContain('prism-toggle-sm');
     expect(adminCss).toContain('.toggle-wrap.prism-toggle-sm');
 
-    // 2. Cài đặt làm phẳng tối đa 1 tầng sub-tab (7 tab cấp 2, bỏ hoàn toàn #wtab-footer & #btn-sub-faq)
+    // 2. Cài đặt làm phẳng gọn còn 5 sub-tab (Set Web gộp Thời gian, Trang chủ, FAQ & Footer, Giao diện, Nhật ký & Thiết bị)
     const setHeader = adminHtml.slice(adminHtml.indexOf('id="t-settings"'), adminHtml.indexOf('id="settings-view-webadmin"'));
     const setBtns = [...setHeader.matchAll(/id="stab-([a-z]+)"/g)].map(m => m[1]);
-    expect(setBtns).toEqual(['setweb', 'webadmin', 'faqfooter', 'theme', 'log', 'dev', 'time']);
+    expect(setBtns).toEqual(['setweb', 'webadmin', 'faqfooter', 'theme', 'log']);
     expect(adminHtml).not.toContain('id="wtab-footer"');
     expect(adminHtml).not.toContain('id="btn-sub-faq"');
     expect(adminHtml).toContain('id="settings-view-faqfooter"');
@@ -511,12 +511,11 @@ describe('Admin Upgrade 2026: Link Sub Smart Sync, Kho Thật Export, Prism UI &
     const workerSrc = readSrc('worker.js');
     const customerJsSrc = readSrc('src/customer.js');
 
-    // 1. Worker /api/gc hỗ trợ dryRun: true để quét thử key legacy không xóa thật
+    // 1. Worker /api/gc vẫn giữ dryRun: true ở backend để tương thích tool ngoài (đã dọn nút thừa khỏi UI Set Web)
     const gcBlock = workerSrc.slice(workerSrc.indexOf('if (p === "/api/gc"'), workerSrc.indexOf('if (p === "/api/deadlinks"'));
     expect(gcBlock).toContain('dryRun');
     expect(gcBlock).toContain('counts');
-    expect(adminHtml).toContain('onclick="runGC(true)"');
-    expect(adminHtml).toContain('id="gcReport"');
+    expect(adminHtml).not.toContain('id="advancedMaintDetails"');
 
     // 2. Xóa Đã xóa & Kho nguồn khỏi #t-more & MORE_SUB_TABS; bỏ #tx-raw khỏi Đối soát
     const mod = await import('../src/admin.js');

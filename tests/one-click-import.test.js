@@ -173,7 +173,7 @@ describe('Portal 1-Click Import (Official Logos, Hidden Input, Collapsible Slots
     // Slot #3 mở -> dòng thông báo khóa ẩn
     expect(document.getElementById('subLockNotice3').classList.contains('hidden')).toBe(true);
 
-    // Khi Admin bật showSubLinkInput: true -> ô <input> xuất hiện lại
+    // Kể cả khi payload cũ có showSubLinkInput: true -> Portal vẫn KHÔNG bao giờ vẽ ô <input> text Link Sub (chỉ giữ nút thao tác gọn)
     mod.updatePortalInfo({
       id: 'DH123456',
       email: 'kha***************',
@@ -185,7 +185,9 @@ describe('Portal 1-Click Import (Official Logos, Hidden Input, Collapsible Slots
       hasInfo3: true, info3: 'https://vpntrinhhg3.pages.dev/........................................',
       blur3: false, lock3: false, verify3: true
     });
-    expect(document.getElementById('subLink3')).toBeTruthy();
+    expect(document.getElementById('subLink3')).toBeNull();
+    expect(document.getElementById('btnCopySub3')).toBeTruthy();
+    expect(document.getElementById('btnQrSub3')).toBeTruthy();
   });
 
   it('Thu gọn các slot phụ tùy chỉnh (#1,#2 hoặc #2,#3) vào mũi tên và giữ trạng thái mở khi polling', () => {

@@ -836,7 +836,7 @@ function paintLangButtons(val) {
   const m = LANG_META[val] || LANG_META.vi;
   const bm = $('langBtnMobile'), bd = $('langBtnDesktop');
   if (bm) bm.innerHTML = `<img src="${m.flag}" class="w-4 h-3 object-cover rounded-[2px] shadow-sm"><i class="fas fa-chevron-down text-[9px] opacity-70 ml-0.5"></i>`;
-  if (bd) bd.innerHTML = `<img src="${m.flag}" class="w-5 h-3.5 object-cover rounded-[2px] shadow-sm"><span>${m.full}</span><i class="fas fa-chevron-down text-[10px] opacity-70 ml-0.5"></i>`;
+  if (bd) bd.innerHTML = `<img src="${m.flag}" class="w-5 h-3.5 object-cover rounded-[2px] shadow-sm"><span class="hidden xl:inline">${m.full}</span><i class="fas fa-chevron-down text-[10px] opacity-70 ml-0.5"></i>`;
 }
 function toggleLangMenu(kind, ev) {
   if (ev) ev.stopPropagation();
@@ -1488,6 +1488,11 @@ async function loadConfig() {
         updateAppRoutes(cfgCache.routes);
       }
       renderDynamicFooter(cfgCache.footer && typeof cfgCache.footer === 'object' ? cfgCache.footer : {});
+      if (Array.isArray(cfgCache.notices)) {
+        noticesCache = cfgCache.notices.filter(n => n && n.hidden !== true);
+        updateNoticeBadges();
+        if ($('p-notice')?.classList.contains('active')) renderNoticesTab();
+      }
       renderTopNoticeBar(cfgCache.headerDrawer || (cfgCache.settings && cfgCache.settings.headerDrawer));
       if (oCache && !isSwitchingPortalOrder && $('view-portal')?.classList.contains('active')) {
         let portalCfgChanged = false;
@@ -1706,15 +1711,46 @@ function renderWpFooterWidget(w, ft) {
   return '';
 }
 
+function applyFooterSlugVisibility(explicitTabId = '') {
+  const footerEl = $('footerArea');
+  if (!footerEl) return;
+  const ft = (cfgCache && cfgCache.footer && typeof cfgCache.footer === 'object') ? cfgCache.footer : {};
+  const rawSlugs = Array.isArray(ft.hiddenSlugs) ? ft.hiddenSlugs : [];
+  if (!rawSlugs.length) {
+    footerEl.classList.remove('hidden');
+    return;
+  }
+  const slugs = rawSlugs.map(s => {
+    let x = String(s || '').trim().toLowerCase();
+    if (!x) return '';
+    if (!x.startsWith('/')) x = '/' + x;
+    return x.replace(/\/+$/, '') || '/';
+  }).filter(Boolean);
+  const curPath = (String(typeof location !== 'undefined' ? location.pathname : '/').toLowerCase().replace(/\/+$/, '') || '/');
+  const inPortal = !!$('view-portal')?.classList.contains('active');
+  const activeTab = explicitTabId || (inPortal ? (['p-home', 'p-notice', 'p-store', 'p-guide'].find(id => $(id)?.classList.contains('active')) || '') : '');
+  const tabSlugMap = { 'p-home': '/portal/order', 'p-notice': '/portal/notices', 'p-store': '/portal/packages', 'p-guide': '/portal/guide' };
+  const curTabSlug = tabSlugMap[activeTab] || '';
+  const shouldHide = slugs.some(s => {
+    if (curTabSlug && s === curTabSlug) return true;
+    if (s === '/portal/order' && inPortal && activeTab === 'p-home') return true;
+    if (s === '/') return curPath === '/' && !inPortal;
+    return curPath === s || curPath.startsWith(s + '/');
+  });
+  footerEl.classList.toggle('hidden', shouldHide);
+}
+
 function renderDynamicFooter(ft) {
   ft = ft || {};
   try {
     localStorage.setItem('vpn_footer_cache', JSON.stringify(ft));
   } catch (e) {}
+  if (cfgCache && typeof cfgCache === 'object') cfgCache.footer = ft;
   const showFull = ft.showFullFooter !== false;
   const footerEl = $('footerArea');
   const fullColsWrap = $('footerFullColsWrap');
   if (fullColsWrap) fullColsWrap.classList.toggle('hidden', !showFull);
+  applyFooterSlugVisibility();
 
   const wp = ft.wpBuilder && typeof ft.wpBuilder === 'object' ? ft.wpBuilder : null;
   const wpActive = !!(wp && wp.enabled && Array.isArray(wp.rows) && wp.rows.length);
@@ -5207,8 +5243,9 @@ function getEffectiveSubLink(o, optIndex) {
     idx = location.hostname.includes('vpntrinhhg2') ? 2 : location.hostname.includes('vpntrinhhg3') ? 3 : 1;
   }
   const field = 'info' + idx;
-  const isBlur = !!(o['blur' + idx] !== undefined ? o['blur' + idx] : (cfgCache && cfgCache.blur && cfgCache.blur[idx - 1]));
-  const isLock = !!(o['lock' + idx] !== undefined ? o['lock' + idx] : (cfgCache && cfgCache.lock && cfgCache.lock[idx - 1]));
+  const collapsedSlots = getCollapsedSubSlotsConfig(o);
+  const isBlur = false;
+  const isLock = collapsedSlots.includes(idx) || !!(o['lock' + idx] === true);
   const isVerify = !!(o['verify' + idx] !== undefined ? o['verify' + idx] : (cfgCache && cfgCache.verify && cfgCache.verify[idx - 1]));
   const hasLink = !!(o['hasInfo' + idx] !== undefined ? o['hasInfo' + idx] : o[field]);
   const maskedDisplay = hasLink ? `https://vpntrinhhg${idx === 1 ? '' : idx}.pages.dev/v${idx}/••••••••••••••••••••••••` : '';
@@ -5273,7 +5310,6 @@ function fillDashboard(o) {
     portalExtraSlotsExpanded = false;
   }
   const oneClickOn = isOneClickImportEnabled(o);
-  const showInput = isSubLinkInputVisible(o);
   const collapsedSlots = getCollapsedSubSlotsConfig(o);
   const primarySlots = [1, 2, 3].filter(i => !collapsedSlots.includes(i));
 
@@ -5287,46 +5323,25 @@ function fillDashboard(o) {
     </button>
   `;
 
-  const renderSubSlotHtml = (i) => {
-    const inputBlock = showInput ? `
-      <div class="flex flex-col sm:flex-row gap-2 w-full items-stretch">
-        <div class="relative w-full sm:flex-1 flex items-center overflow-hidden rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0a0a0a]">
-          <input type="text" id="subLink${i}" aria-label="Subscription URL #${i}" readonly placeholder="" class="w-full bg-transparent text-green-600 dark:text-green-400 p-2.5 md:p-3 font-mono font-bold text-[10px] md:text-sm outline-none rounded-xl select-none">
-          <div id="subBlurOverlay${i}" onclick="copyToClipboard('subLink${i}')" class="hidden absolute inset-0 z-10 flex items-center justify-start pl-3.5 pr-3 bg-white/65 dark:bg-black/65 backdrop-blur-[2px] cursor-not-allowed select-none">
-            <span class="text-amber-800 dark:text-amber-200 font-bold text-[11px] md:text-xs text-left leading-tight">${esc(t('web3_maintenance', lang))}</span>
-          </div>
-        </div>
-        <div class="flex gap-2 shrink-0 w-full sm:w-auto">
-          <button type="button" id="btnCopySub${i}" onclick="copyToClipboard('subLink${i}')" class="flex-1 sm:flex-none sm:w-[105px] bg-green-600 hover:bg-green-700 text-white font-extrabold px-2.5 sm:px-3 py-2 rounded-2xl text-xs md:text-sm transition flex items-center justify-center gap-1.5 z-10 shadow-sm"><i class="fas fa-copy" aria-hidden="true"></i><span>COPY</span></button>
-          <button type="button" id="btnQrSub${i}" onclick="openQrModal('subLink${i}', ${i})" class="flex-1 sm:flex-none sm:w-[105px] bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-2.5 sm:px-3 py-2 rounded-2xl text-xs md:text-sm transition flex items-center justify-center z-10 shadow-sm"><i class="fas fa-qrcode mr-1" aria-hidden="true"></i>${esc(t('btn_qr_get', lang))}</button>
-        </div>
-      </div>
-    ` : `
-      <div class="grid grid-cols-2 gap-2 w-full">
-        <button type="button" id="btnCopySub${i}" onclick="copyToClipboard('subLink${i}')" class="bg-green-600 hover:bg-green-700 text-white font-extrabold px-3 py-2.5 rounded-2xl text-xs md:text-sm transition flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98]"><i class="fas fa-copy" aria-hidden="true"></i><span>COPY</span></button>
-        <button type="button" id="btnQrSub${i}" onclick="openQrModal('subLink${i}', ${i})" class="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-3 py-2.5 rounded-2xl text-xs md:text-sm transition flex items-center justify-center shadow-sm active:scale-[0.98]"><i class="fas fa-qrcode mr-1.5" aria-hidden="true"></i>${esc(t('btn_qr_get', lang))}</button>
-      </div>
-    `;
-
-    return `
+  const renderSubSlotHtml = (i) => `
       <div id="subSlotCard${i}" class="w-full">
         <div class="flex items-center justify-between mb-1.5">
           <h3 class="text-green-700 dark:text-green-500 font-extrabold text-xs md:text-sm"><i class="fas fa-link mr-1" aria-hidden="true"></i>Subscription URL #${i}:</h3>
         </div>
         <div id="subSlotActionsWrap${i}" class="relative rounded-2xl">
-          ${inputBlock}
+          <div class="grid grid-cols-2 gap-2 w-full">
+            <button type="button" id="btnCopySub${i}" onclick="copyToClipboard('subLink${i}')" class="bg-green-600 hover:bg-green-700 text-white font-extrabold px-3 py-2.5 rounded-2xl text-xs md:text-sm transition flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98]"><i class="fas fa-copy" aria-hidden="true"></i><span>COPY</span></button>
+            <button type="button" id="btnQrSub${i}" onclick="openQrModal('subLink${i}', ${i})" class="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-3 py-2.5 rounded-2xl text-xs md:text-sm transition flex items-center justify-center shadow-sm active:scale-[0.98]"><i class="fas fa-qrcode mr-1.5" aria-hidden="true"></i>${esc(t('btn_qr_get', lang))}</button>
+          </div>
           <div id="subOneClickWrap${i}" class="${oneClickOn ? '' : 'hidden '}mt-2 grid grid-cols-3 gap-2">
             ${renderAppBtn(i, 'Hiddify', 'Hiddify', APP_IMPORT_META.hiddify.logo)}
             ${renderAppBtn(i, 'Flclash', 'FlClash', APP_IMPORT_META.flclash.logo)}
             ${renderAppBtn(i, 'Karing', 'Karing', APP_IMPORT_META.karing.logo)}
           </div>
-          ${showInput ? '' : `
-            <p id="subLockNotice${i}" class="hidden mt-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300/90 leading-snug">${esc(t('web3_maintenance', lang))}</p>
-          `}
+          <p id="subLockNotice${i}" class="hidden mt-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300/90 leading-snug">${esc(t('web3_maintenance', lang))}</p>
         </div>
       </div>
     `;
-  };
 
   const primaryHtml = primarySlots.map(renderSubSlotHtml).join('');
   const extraHtml = collapsedSlots.length ? `
@@ -5351,27 +5366,13 @@ function fillDashboard(o) {
 
   [1, 2, 3].forEach(i => {
     const slotData = getEffectiveSubLink(o, i);
-    const inp = $('subLink' + i), ov = $('subBlurOverlay' + i), lockNotice = $('subLockNotice' + i);
+    const lockNotice = $('subLockNotice' + i);
     const cardWrap = $('subSlotActionsWrap' + i);
     const btnCopy = $('btnCopySub' + i), btnQr = $('btnQrSub' + i);
     const slotBtns = [btnCopy, btnQr, $('btnImportHiddify' + i), $('btnImportFlclash' + i), $('btnImportKaring' + i)];
 
-    // 1. Khi hiển thị ô input: gán giá trị đại diện và trạng thái blur
-    if (inp) {
-      inp.value = slotData.hasLink ? slotData.url : '';
-      if (slotData.isBlur) {
-        inp.classList.add('blur-link', 'select-none', 'pointer-events-none');
-        inp.dataset.blurred = '1';
-      } else {
-        inp.classList.remove('blur-link', 'select-none', 'pointer-events-none');
-        inp.dataset.blurred = '';
-      }
-      inp.dataset.locked = (slotData.isLock || !slotData.hasLink) ? '1' : '';
-    }
-
-    // 2. Khóa (Lock) hoặc chưa có link: chỉ làm mờ xám và khóa bấm các nút, đặt 1 dòng thông báo bảo trì gọn bên dưới
+    // Bảo trì (Lock) hoặc chưa có link: làm xám và khóa bấm các nút, hiện 1 dòng thông báo bảo trì gọn bên dưới
     if (slotData.isLock) {
-      if (ov) ov.classList.remove('hidden');
       if (lockNotice) lockNotice.classList.remove('hidden');
       if (cardWrap) cardWrap.dataset.locked = '1';
       slotBtns.forEach(btn => {
@@ -5381,7 +5382,6 @@ function fillDashboard(o) {
         }
       });
     } else {
-      if (ov) ov.classList.add('hidden');
       if (lockNotice) lockNotice.classList.add('hidden');
       if (cardWrap) cardWrap.dataset.locked = '';
       const disableNoLink = !slotData.hasLink;
@@ -5396,6 +5396,8 @@ function fillDashboard(o) {
     }
   });
   const cd = localStorage.getItem('data_req_' + o.id), btn = $('btnRequestData');
+  updateNoticeBadges();
+  if ($('p-notice')?.classList.contains('active')) renderNoticesTab();
   if (exp) {
     btn.innerHTML = `<i class="fas fa-chart-pie mr-1.5"></i><span>${esc(t('btn_check_data', lang))}</span>`;
     btn.disabled = true;
@@ -5532,16 +5534,16 @@ function pushOverlayState(modalName) {
 
 function highlightNavBtns(tabId) {
   document.querySelectorAll('.desktop-tab-btn').forEach(el => {
-    el.classList.remove('active', 'text-white', 'bg-indigo-600');
-    el.classList.add('text-slate-600', 'dark:text-slate-300', 'hover:bg-slate-100', 'dark:hover:bg-slate-800');
+    el.classList.remove('active', 'text-white', 'bg-indigo-600', 'hover:bg-indigo-700');
+    el.classList.add('text-slate-600', 'dark:text-slate-300', 'hover:bg-white/70', 'dark:hover:bg-white/10');
   });
   document.querySelectorAll('.mobile-tab-btn').forEach(el => {
     el.classList.remove('active', 'text-indigo-600', 'bg-[#e0e7ff]', 'dark:text-[#818cf8]', 'dark:bg-[#312e81]');
     el.classList.add('text-slate-500', 'dark:text-slate-400');
   });
   document.querySelectorAll('.desktop-tab-btn.btn-nav-' + tabId).forEach(el => {
-    el.classList.add('active', 'bg-indigo-600', 'text-white');
-    el.classList.remove('text-slate-600', 'dark:text-slate-300', 'hover:bg-slate-100', 'dark:hover:bg-slate-800');
+    el.classList.add('active', 'bg-indigo-600', 'hover:bg-indigo-700', 'text-white');
+    el.classList.remove('text-slate-600', 'dark:text-slate-300', 'hover:bg-white/70', 'dark:hover:bg-white/10');
   });
   document.querySelectorAll('.mobile-tab-btn.btn-nav-' + tabId).forEach(el => {
     el.classList.add('active', 'text-indigo-600', 'bg-[#e0e7ff]', 'dark:text-[#818cf8]', 'dark:bg-[#312e81]');
@@ -5804,6 +5806,7 @@ function showLandingPage() {
   });
   renderPackages('all');
   updateFloatingSupportVisibility();
+  applyFooterSlugVisibility();
   updatePwaVisibility();
 }
 
@@ -5825,6 +5828,7 @@ function showPolicyPage(targetSection, skipPush = false) {
   $('view-policy')?.classList.add('active');
   $('desktopPortalNav')?.classList.add('hidden');
   $('mobileNavWrapper')?.classList.add('hidden');
+  applyFooterSlugVisibility();
   updatePwaVisibility();
   syncActivePageH1('policyPageTitle');
   const policyTitleKeys = {
@@ -5851,6 +5855,220 @@ function showPolicyPage(targetSection, skipPush = false) {
   }
 }
 
+// ==================== TAB THÔNG BÁO (RIÊNG ĐƠN HÀNG + HỆ THỐNG) ====================
+let noticesCache = [];
+let curNoticeSubTab = 'order';
+
+function getNoticeReadSet(storageKey) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(storageKey) || '[]');
+    return new Set(Array.isArray(raw) ? raw.map(String) : []);
+  } catch (e) {
+    return new Set();
+  }
+}
+
+function saveNoticeReadSet(storageKey, set) {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify([...set].slice(-200)));
+  } catch (e) {}
+}
+
+function getOrderNoticeStorageKey() {
+  const oid = normOrderIdClean((oCache && oCache.id) || currentUrlOrderId || '');
+  return oid ? `vpn_notice_read_ord_${oid}` : '';
+}
+
+function getUnreadNoticeCounts() {
+  const ordList = Array.isArray(oCache?.orderNotices) ? oCache.orderNotices : [];
+  const ordKey = getOrderNoticeStorageKey();
+  const ordRead = ordKey ? getNoticeReadSet(ordKey) : new Set();
+  const ordUnread = ordList.filter(n => n && n.id && !ordRead.has(String(n.id))).length;
+
+  const sysList = Array.isArray(noticesCache) ? noticesCache.filter(n => n && n.hidden !== true) : [];
+  const sysRead = getNoticeReadSet('vpn_notice_read_sys');
+  const sysUnread = sysList.filter(n => n && (n.id || n.slug) && !sysRead.has(String(n.id || n.slug))).length;
+
+  return { ordUnread, sysUnread, total: ordUnread + sysUnread };
+}
+
+function updateNoticeBadges() {
+  const { ordUnread, sysUnread, total } = getUnreadNoticeCounts();
+  ['desktopNoticeTotalBadge', 'mobileNoticeTotalBadge'].forEach(id => {
+    const el = $(id);
+    if (!el) return;
+    el.textContent = total > 99 ? '99+' : String(total);
+    el.classList.toggle('hidden', total <= 0);
+  });
+  const ob = $('noticeSubOrderBadge');
+  if (ob) {
+    ob.textContent = ordUnread > 99 ? '99+' : String(ordUnread);
+    ob.classList.toggle('hidden', ordUnread <= 0);
+  }
+  const sb = $('noticeSubSystemBadge');
+  if (sb) {
+    sb.textContent = sysUnread > 99 ? '99+' : String(sysUnread);
+    sb.classList.toggle('hidden', sysUnread <= 0);
+  }
+}
+
+function fmtNoticeTime(ts) {
+  const n = Number(ts) || 0;
+  if (!n) return '';
+  try {
+    return new Date(n).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
+  } catch (e) {
+    return '';
+  }
+}
+
+function switchNoticeSubTab(sub) {
+  curNoticeSubTab = sub === 'system' ? 'system' : 'order';
+  const bOrd = $('btnNoticeSubOrder');
+  const bSys = $('btnNoticeSubSystem');
+  if (bOrd) {
+    bOrd.classList.toggle('bg-white', curNoticeSubTab === 'order');
+    bOrd.classList.toggle('dark:bg-[#14161e]', curNoticeSubTab === 'order');
+    bOrd.classList.toggle('text-indigo-700', curNoticeSubTab === 'order');
+    bOrd.classList.toggle('dark:text-indigo-300', curNoticeSubTab === 'order');
+    bOrd.classList.toggle('shadow-xs', curNoticeSubTab === 'order');
+    bOrd.classList.toggle('text-slate-600', curNoticeSubTab !== 'order');
+  }
+  if (bSys) {
+    bSys.classList.toggle('bg-white', curNoticeSubTab === 'system');
+    bSys.classList.toggle('dark:bg-[#14161e]', curNoticeSubTab === 'system');
+    bSys.classList.toggle('text-indigo-700', curNoticeSubTab === 'system');
+    bSys.classList.toggle('dark:text-indigo-300', curNoticeSubTab === 'system');
+    bSys.classList.toggle('shadow-xs', curNoticeSubTab === 'system');
+    bSys.classList.toggle('text-slate-600', curNoticeSubTab !== 'system');
+  }
+  closeNoticeArticle(true);
+  renderNoticesTab();
+}
+
+function markOrderNoticeRead(id) {
+  const key = getOrderNoticeStorageKey();
+  if (!key || !id) return;
+  const set = getNoticeReadSet(key);
+  set.add(String(id));
+  saveNoticeReadSet(key, set);
+  updateNoticeBadges();
+  renderNoticesTab();
+}
+
+function openNoticeArticle(slugOrId) {
+  const sysList = Array.isArray(noticesCache) ? noticesCache.filter(n => n && n.hidden !== true) : [];
+  const item = sysList.find(n => String(n.slug || '') === String(slugOrId) || String(n.id || '') === String(slugOrId));
+  if (!item) return;
+  const sysRead = getNoticeReadSet('vpn_notice_read_sys');
+  sysRead.add(String(item.id || item.slug));
+  saveNoticeReadSet('vpn_notice_read_sys', sysRead);
+  updateNoticeBadges();
+  $('noticeListPane')?.classList.add('hidden');
+  $('noticeDetailView')?.classList.remove('hidden');
+  if ($('noticeDetailTitle')) $('noticeDetailTitle').textContent = item.title || '';
+  if ($('noticeDetailMeta')) {
+    $('noticeDetailMeta').innerHTML = `
+      <span class="px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 font-black text-[10px] whitespace-nowrap">${esc(item.tag || 'Thông báo')}</span>
+      ${item.pinned ? '<span class="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 font-bold text-[10px] whitespace-nowrap">📌 Ghim</span>' : ''}
+      <span class="text-slate-400 font-semibold">${esc(fmtNoticeTime(item.updatedTs || item.ts))}</span>
+    `;
+  }
+  if ($('noticeDetailBody')) {
+    const safeHtml = typeof DOMPurify !== 'undefined' && DOMPurify.sanitize
+      ? DOMPurify.sanitize(item.html || `<p>${esc(item.summary || '')}</p>`)
+      : `<p>${esc(item.summary || '')}</p>`;
+    $('noticeDetailBody').innerHTML = safeHtml;
+  }
+}
+
+function closeNoticeArticle(silent = false) {
+  $('noticeDetailView')?.classList.add('hidden');
+  $('noticeListPane')?.classList.remove('hidden');
+  if (!silent) renderNoticesTab();
+}
+
+function markAllPortalNoticesRead() {
+  const ordKey = getOrderNoticeStorageKey();
+  if (ordKey && Array.isArray(oCache?.orderNotices)) {
+    const s = getNoticeReadSet(ordKey);
+    oCache.orderNotices.forEach(n => { if (n && n.id) s.add(String(n.id)); });
+    saveNoticeReadSet(ordKey, s);
+  }
+  if (Array.isArray(noticesCache)) {
+    const s = getNoticeReadSet('vpn_notice_read_sys');
+    noticesCache.forEach(n => { if (n && (n.id || n.slug)) s.add(String(n.id || n.slug)); });
+    saveNoticeReadSet('vpn_notice_read_sys', s);
+  }
+  updateNoticeBadges();
+  renderNoticesTab();
+}
+
+function renderNoticesTab() {
+  updateNoticeBadges();
+  const wrap = $('noticeItemsWrap');
+  if (!wrap) return;
+  if (curNoticeSubTab === 'order') {
+    const list = Array.isArray(oCache?.orderNotices) ? oCache.orderNotices : [];
+    const ordKey = getOrderNoticeStorageKey();
+    const readSet = ordKey ? getNoticeReadSet(ordKey) : new Set();
+    if (!list.length) {
+      wrap.innerHTML = `<div class="p-6 text-center rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/70 dark:border-white/10 text-xs text-slate-500 dark:text-slate-400 font-semibold">${esc(t('notice_empty_order', lang))}</div>`;
+      return;
+    }
+    wrap.innerHTML = list.map(n => {
+      const unread = n.id && !readSet.has(String(n.id));
+      return `
+        <div onclick="markOrderNoticeRead('${esc(n.id || '')}')" class="cursor-pointer rounded-2xl p-3.5 sm:p-4 border transition flex items-start justify-between gap-3 ${unread ? 'border-indigo-300 dark:border-indigo-500/40 bg-indigo-50/60 dark:bg-indigo-950/30' : 'border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-white/5 opacity-85'}">
+          <div class="min-w-0 flex-1 space-y-1">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="w-2 h-2 rounded-full shrink-0 ${unread ? 'bg-rose-500' : 'bg-slate-300 dark:bg-slate-600'}"></span>
+              ${n.gb ? `<span class="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-black text-[10px] whitespace-nowrap">${esc(n.gb)} GB</span>` : ''}
+              <span class="font-extrabold text-xs sm:text-sm text-slate-800 dark:text-slate-100">${esc(n.title || 'Thông báo đơn hàng')}</span>
+            </div>
+            ${n.body ? `<p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed pl-4">${esc(n.body)}</p>` : ''}
+          </div>
+          <span class="text-[10.5px] font-semibold text-slate-400 whitespace-nowrap shrink-0">${esc(fmtNoticeTime(n.ts))}</span>
+        </div>
+      `;
+    }).join('');
+    return;
+  }
+
+  const sysList = (Array.isArray(noticesCache) ? noticesCache.filter(n => n && n.hidden !== true) : [])
+    .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (Number(b.ts) || 0) - (Number(a.ts) || 0));
+  const sysRead = getNoticeReadSet('vpn_notice_read_sys');
+  if (!sysList.length) {
+    wrap.innerHTML = `<div class="p-6 text-center rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/70 dark:border-white/10 text-xs text-slate-500 dark:text-slate-400 font-semibold">${esc(t('notice_empty_system', lang))}</div>`;
+    return;
+  }
+  const tagCls = {
+    'Bảo trì': 'bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300',
+    'Cập nhật': 'bg-indigo-100 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300',
+    'Khuyến mãi': 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300',
+    'Thông báo': 'bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300'
+  };
+  wrap.innerHTML = sysList.map(n => {
+    const key = String(n.id || n.slug || '');
+    const unread = key && !sysRead.has(key);
+    const tc = tagCls[n.tag] || 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200';
+    return `
+      <div onclick="openNoticeArticle('${esc(n.slug || n.id || '')}')" class="cursor-pointer rounded-2xl p-3.5 sm:p-4 border transition flex items-start justify-between gap-3 hover:border-indigo-300 dark:hover:border-indigo-500/50 ${unread ? 'border-indigo-300 dark:border-indigo-500/40 bg-indigo-50/50 dark:bg-indigo-950/25' : 'border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-white/5'}">
+        <div class="min-w-0 flex-1 space-y-1">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="w-2 h-2 rounded-full shrink-0 ${unread ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-600'}"></span>
+            ${n.pinned ? '<span class="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-black text-[10px] whitespace-nowrap">📌 Ghim</span>' : ''}
+            <span class="px-2 py-0.5 rounded-md font-black text-[10px] whitespace-nowrap ${tc}">${esc(n.tag || 'Thông báo')}</span>
+            <span class="font-extrabold text-xs sm:text-sm text-slate-800 dark:text-slate-100">${esc(n.title || '')}</span>
+          </div>
+          ${n.summary ? `<p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed pl-3.5 line-clamp-2">${esc(n.summary)}</p>` : ''}
+        </div>
+        <span class="text-[10.5px] font-semibold text-slate-400 whitespace-nowrap shrink-0">${esc(fmtNoticeTime(n.updatedTs || n.ts))}</span>
+      </div>
+    `;
+  }).join('');
+}
+
 function switchPortalTab(tabId, fromUpgrade = false, skipPush = false) {
   if (!fromUpgrade) {
     disableUpgradeMode();
@@ -5869,6 +6087,7 @@ function switchPortalTab(tabId, fromUpgrade = false, skipPush = false) {
     document.querySelectorAll('.portal-tab-content').forEach(el => el.classList.remove('active'));
     $('p-home')?.classList.add('active');
     highlightNavBtns('p-home');
+    applyFooterSlugVisibility('p-home');
     if (!skipPush) {
       if (targetOid) {
         router.navigate(`/portal/order/${encodeURIComponent(normOrderIdClean(targetOid))}`);
@@ -5886,11 +6105,31 @@ function switchPortalTab(tabId, fromUpgrade = false, skipPush = false) {
     return;
   }
 
+  // 1B. Tab Thông báo (Riêng đơn hàng + Hệ thống)
+  if (tabId === 'p-notice') {
+    document.querySelectorAll('.portal-tab-content').forEach(el => el.classList.remove('active'));
+    $('p-notice')?.classList.add('active');
+    highlightNavBtns('p-notice');
+    applyFooterSlugVisibility('p-notice');
+    if (!skipPush) {
+      if (targetOid) {
+        router.navigate(`/portal/order/${encodeURIComponent(normOrderIdClean(targetOid))}/notices`);
+      } else {
+        router.navigate('/portal/notices');
+      }
+    }
+    if (!oCache) curNoticeSubTab = 'system';
+    switchNoticeSubTab(curNoticeSubTab);
+    loadConfig().then(() => renderNoticesTab());
+    return;
+  }
+
   // 2. Tab Cửa hàng Portal: Giữ tiền tố mã đơn DH trên URL
   if (tabId === 'p-store') {
     document.querySelectorAll('.portal-tab-content').forEach(el => el.classList.remove('active'));
     $('p-store')?.classList.add('active');
     highlightNavBtns('p-store');
+    applyFooterSlugVisibility('p-store');
     if (!skipPush) {
       preserveStoreModeOnRoute = !!(fromUpgrade && (isUpgradeMode || isRenewMode));
       try {
@@ -5913,6 +6152,7 @@ function switchPortalTab(tabId, fromUpgrade = false, skipPush = false) {
     document.querySelectorAll('.portal-tab-content').forEach(el => el.classList.remove('active'));
     $('p-guide')?.classList.add('active');
     highlightNavBtns('p-guide');
+    applyFooterSlugVisibility('p-guide');
     const targetCat = curGuide || (guideTabList()[0] || {}).id || 'android';
     if (!skipPush) {
       if (targetOid) {
@@ -6166,7 +6406,41 @@ function setupAppRoutes(onlyCustom = false) {
   router.on('/', () => {
     const isPop = consumePopstateNav();
     showLandingPage();
+    applyFooterSlugVisibility();
     applyRouteScroll('/', isPop);
+  });
+
+  router.on('/portal/notices', () => {
+    const isPop = consumePopstateNav();
+    switchPortalTab('p-notice', false, true);
+    applyRouteScroll('/portal/notices', isPop);
+  });
+  router.on('/portal/notices/:slug', async (match) => {
+    const isPop = consumePopstateNav();
+    const slug = match && match.data && match.data.slug ? decodeURIComponent(match.data.slug) : '';
+    switchPortalTab('p-notice', false, true);
+    curNoticeSubTab = 'system';
+    await loadConfig();
+    if (slug) openNoticeArticle(slug);
+    applyRouteScroll(`/portal/notices/${slug}`, isPop);
+  });
+  router.on(/^\/?portal\/order\/(DH[A-Za-z0-9_-]{6,25})\/notices\/?$/, async (match) => {
+    const isPop = consumePopstateNav();
+    const rawOid = match && match.data && match.data[0] ? decodeURIComponent(match.data[0]) : '';
+    const cleanId = normOrderIdClean(rawOid);
+    if (!cleanId) return router.navigate('/');
+    const routeKey = `/portal/order/${cleanId}/notices`;
+    if (oCache && normOrderIdClean(oCache.id) === cleanId) {
+      enterPortal(oCache, true);
+      switchPortalTab('p-notice', false, true);
+      applyRouteScroll(routeKey, isPop);
+      return;
+    }
+    const ok = await openPortalByOrderId(cleanId, false);
+    if (ok) {
+      switchPortalTab('p-notice', false, true);
+      applyRouteScroll(routeKey, isPop);
+    }
   });
 
   // Tuyệt đối không dùng /packages lẻ bên ngoài -> Tự động chuyển về trang chủ /
@@ -6533,6 +6807,12 @@ const EXPOSED_FNS = {
   submitGuideAuth: typeof submitGuideAuth !== 'undefined' ? submitGuideAuth : undefined,
   submitOrder: typeof submitOrder !== 'undefined' ? submitOrder : undefined,
   switchPortalTab: typeof switchPortalTab !== 'undefined' ? switchPortalTab : undefined,
+  switchNoticeSubTab: typeof switchNoticeSubTab !== 'undefined' ? switchNoticeSubTab : undefined,
+  openNoticeArticle: typeof openNoticeArticle !== 'undefined' ? openNoticeArticle : undefined,
+  closeNoticeArticle: typeof closeNoticeArticle !== 'undefined' ? closeNoticeArticle : undefined,
+  markAllPortalNoticesRead: typeof markAllPortalNoticesRead !== 'undefined' ? markAllPortalNoticesRead : undefined,
+  markOrderNoticeRead: typeof markOrderNoticeRead !== 'undefined' ? markOrderNoticeRead : undefined,
+  applyFooterSlugVisibility: typeof applyFooterSlugVisibility !== 'undefined' ? applyFooterSlugVisibility : undefined,
   toggleLangMenu: typeof toggleLangMenu !== 'undefined' ? toggleLangMenu : undefined,
   toggleMobileFab: typeof toggleMobileFab !== 'undefined' ? toggleMobileFab : undefined,
   toggleTheme: typeof toggleTheme !== 'undefined' ? toggleTheme : undefined,
@@ -6727,6 +7007,13 @@ export {
   loadConfig,
   bootCustomerApp,
   switchPortalTab,
+  switchNoticeSubTab,
+  openNoticeArticle,
+  closeNoticeArticle,
+  markAllPortalNoticesRead,
+  markOrderNoticeRead,
+  applyFooterSlugVisibility,
+  updateNoticeBadges,
   buildAppImportUrl,
   importToApp,
   renderDock,

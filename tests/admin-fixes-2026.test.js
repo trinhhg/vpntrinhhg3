@@ -1,0 +1,175 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+
+function setupDomFromFile(rel) {
+  const html = fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8');
+  const bodyMatch = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+  document.body.innerHTML = (bodyMatch ? bodyMatch[1] : html).replace(/<script[\s\S]*?<\/script>/gi, '');
+}
+
+describe('Admin & Portal Fixes 2026 (Routing lock, Sub-tab F5, Mail Composer, Sublink cleanup)', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    localStorage.clear();
+    sessionStorage.clear();
+    setupDomFromFile('admin.html');
+    globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
+  });
+
+  it('Định tuyến Gốc: nhập đúng từ khóa 1 ô tự động khóa 2 ô kia, xóa đi sẽ mở lại cả 3 ô', async () => {
+    await import('../src/admin.js');
+    window.renderRouteRows();
+    const r1 = document.getElementById('routeWeb1');
+    const r2 = document.getElementById('routeWeb2');
+    const r3 = document.getElementById('routeWeb3');
+
+    expect(r1.disabled).toBe(false);
+    expect(r2.disabled).toBe(false);
+    expect(r3.disabled).toBe(false);
+
+    // Nhập sai cú pháp ô 1 -> chưa khóa 2 ô kia, báo lỗi
+    r1.value = 'abc';
+    window.syncRouteRowsLock();
+    expect(r2.disabled).toBe(false);
+    expect(document.getElementById('routeBadge1').textContent).toContain('Phải chứa: doicucden');
+
+    // Nhập đúng cú pháp ô 1 -> khóa ngay ô 2 & ô 3
+    r1.value = 'doicucden';
+    window.syncRouteRowsLock();
+    expect(r1.disabled).toBe(false);
+    expect(r2.disabled).toBe(true);
+    expect(r3.disabled).toBe(true);
+    expect(document.getElementById('routeBadge1').textContent).toContain('Hợp lệ');
+
+    // Xóa ô 1 -> mở khóa lại cả 3 ô
+    r1.value = '';
+    window.syncRouteRowsLock();
+    expect(r2.disabled).toBe(false);
+    expect(r3.disabled).toBe(false);
+  });
+
+  it('F5 khôi phục đúng sub-tab đang mở (kể cả sub-tab lồng FAQ & Footer) qua localStorage', async () => {
+    await import('../src/admin.js');
+    const subKey = window.SITE_KEY + '_subTabs';
+
+    window.switchSettingsTab('webadmin', true);
+    window.switchFaqFooterPane('faq');
+    window.switchCheckSubTab('scan', true);
+    window.mcSwitchTab('free', true);
+
+    const stored = JSON.parse(localStorage.getItem(subKey) || '{}');
+    expect(stored['t-settings']).toBe('webadmin');
+    expect(stored['t-settings_faqfooter']).toBe('faq');
+    expect(stored['t-check']).toBe('scan');
+    expect(stored['t-mail']).toBe('free');
+
+    // Giả lập F5: reload module với localStorage giữ nguyên
+    vi.resetModules();
+    setupDomFromFile('admin.html');
+    await import('../src/admin.js');
+    window.switchSettingsTab('faqfooter', true);
+    expect(document.getElementById('subpane-faq').classList.contains('hidden')).toBe(false);
+    expect(document.getElementById('subpane-footer').classList.contains('hidden')).toBe(true);
+  });
+
+  it('Mail Composer: nạp đủ gói từ Tab Gói cước, lọc đúng đơn và tick/untick không ghi đè DOM', async () => {
+    await import('../src/admin.js');
+    window.adminPkgsList = [
+      { id: 'vip99', name: 'Gói VIP Mới', data: '999GB', vnd: 199000, cny: 50, time: 1, category: ['cycle'] },
+      { id: 't1', name: 'Gói 1 tháng', data: '100GB', vnd: 60000, cny: 15.5, time: 1, category: ['cycle'] }
+    ];
+    window.mcSwitchTab('free', true);
+
+    const pkgSel = document.getElementById('mcScanPkgFilter');
+    const values = [...pkgSel.options].map(o => o.value);
+    expect(values).toContain('vip99');
+    expect(values).toContain('t1');
+
+    // Kiểm tra danh sách email không bị giới hạn max-h-72 và tick không phá hủy node DOM
+    document.getElementById('mcScanExpFilter').value = 'all';
+    window.ordersDb = [
+      { id: 'DH1001', email: 'a@test.com', status: 'success', pkgId: 'vip99', expDate: 'Vĩnh viễn', method: 'Ngân hàng VN' },
+      { id: 'DH1002', email: 'b@test.com', status: 'success', pkgId: 't1', expDate: 'Vĩnh viễn', method: 'Ngân hàng VN' }
+    ];
+    // Đồng bộ biến nội bộ nếu ordersDb gắn trên window chỉ là bản sao -> gọi mcScan không lỗi
+    window.mcScan(true);
+    const recsEl = document.getElementById('mcRecs');
+    expect(recsEl.innerHTML).not.toContain('max-h-72');
+  });
+
+  it('Đổi múi giờ VN ↔ TQ đồng bộ trực tiếp sang shared.js (getTz / fmtBank)', async () => {
+    const shared = await import('../src/shared.js');
+    await import('../src/admin.js');
+    const fixedTs = Date.UTC(2026, 11, 31, 3, 0, 0); // 10:00 VN / 11:00 CN
+
+    await window.pickTz('CN');
+    expect(shared.getTz()).toBe('Asia/Shanghai');
+    expect(shared.fmtBank(fixedTs)).toContain('11:00');
+
+    await window.pickTz('VN');
+    expect(shared.getTz()).toBe('Asia/Ho_Chi_Minh');
+    expect(shared.fmtBank(fixedTs)).toContain('10:00');
+  });
+
+  it('Customer Portal: slot thu gọn tự động khóa xám + báo bảo trì, ẩn Footer theo slug và badge Thông báo gộp/tách chuẩn xác', async () => {
+    vi.resetModules();
+    localStorage.clear();
+    setupDomFromFile('index.html');
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        ok: true,
+        notices: [
+          { id: 'sys_1', tag: 'Bảo trì', title: 'Bảo trì node HK', summary: 'Dự kiến 15 phút', ts: Date.now(), pinned: true }
+        ],
+        footer: { showFullFooter: true, hiddenSlugs: ['/portal/notices'] }
+      })
+    });
+    const cust = await import('../src/customer.js');
+    await cust.loadConfig();
+
+    // 1. Slot #2, #3 bị thu gọn -> dù có hasInfo3: true & lock3: false vẫn tự khóa xám và hiện thông báo bảo trì
+    cust.updatePortalInfo({
+      id: 'DHCOLLAPSE01',
+      email: 'kha***************',
+      status: 'success',
+      expDate: '31/12/2027',
+      schemaField: 'info1',
+      oneClickImportEnabled: true,
+      collapseSubSlots: true,
+      collapsedSubSlotList: [2, 3],
+      hasInfo1: true, lock1: false,
+      hasInfo2: true, lock2: false,
+      hasInfo3: true, lock3: false,
+      orderNotices: [
+        { id: 'ord_1', type: 'data', gb: '45.2', title: 'Báo cáo dung lượng: 45.2 GB', body: 'Test', ts: Date.now() },
+        { id: 'ord_2', type: 'data', gb: '20.0', title: 'Báo cáo dung lượng: 20.0 GB', body: 'Test', ts: Date.now() - 1000 }
+      ]
+    });
+
+    // Slot #1 mở bình thường; slot #3 bị thu gọn -> xám, disabled và hiện dòng bảo trì
+    expect(document.getElementById('btnCopySub1').disabled).toBe(false);
+    expect(document.getElementById('btnCopySub3').disabled).toBe(true);
+    expect(document.getElementById('btnCopySub3').classList.contains('grayscale')).toBe(true);
+    expect(document.getElementById('subLockNotice3').classList.contains('hidden')).toBe(false);
+
+    // 2. Badge tổng ngoài tab = 2 (đơn) + 1 (hệ thống) = 3; bên trong tách riêng 2 và 1
+    expect(document.getElementById('desktopNoticeTotalBadge').textContent).toBe('3');
+    expect(document.getElementById('mobileNoticeTotalBadge').textContent).toBe('3');
+    expect(document.getElementById('noticeSubOrderBadge').textContent).toBe('2');
+    expect(document.getElementById('noticeSubSystemBadge').textContent).toBe('1');
+
+    // Đọc 1 tin đơn hàng -> tổng còn 2, đơn còn 1, hệ thống giữ 1
+    window.markOrderNoticeRead('ord_1');
+    expect(document.getElementById('desktopNoticeTotalBadge').textContent).toBe('2');
+    expect(document.getElementById('noticeSubOrderBadge').textContent).toBe('1');
+    expect(document.getElementById('noticeSubSystemBadge').textContent).toBe('1');
+
+    // 3. Ẩn Footer theo slug: khi mở tab Thông báo (/portal/notices) -> footerArea bị ẩn
+    cust.switchPortalTab('p-notice', false, true);
+    expect(document.getElementById('footerArea').classList.contains('hidden')).toBe(true);
+    cust.switchPortalTab('p-home', false, true);
+    expect(document.getElementById('footerArea').classList.contains('hidden')).toBe(false);
+  });
+});

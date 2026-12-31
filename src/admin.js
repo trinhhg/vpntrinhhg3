@@ -53,6 +53,7 @@ import {
   parseAny,
   fmtBank,
   oTs,
+  setTimezone,
   bindVaulDialog
 } from './shared.js';
 import {
@@ -88,6 +89,7 @@ import { createReconcileModule } from './admin/reconcile.js';
 import { createDeadSourcesModule } from './admin/dead-sources.js';
 import { createCmsGuidesModule } from './admin/cms-guides.js';
 import { createFaqFooterModule } from './admin/faq-footer.js';
+import { createAdminNoticesModule } from './admin/notices.js';
 
 // ===================== CẤU HÌNH =====================
 const SITE_KEY = getSiteKey();
@@ -215,14 +217,17 @@ const monthInfo = ts => {
 };
 const fmtFull = (ms, tz) => dayjs(ms).tz(tz).format("HH:mm:ss DD/MM/YYYY");
 function tickClocks() {
-  const a = $("clkVN");
-  if (!a) return;
-  a.textContent = fmtFull(Date.now(), "Asia/Ho_Chi_Minh");
-  $("clkCN").textContent = fmtFull(Date.now(), "Asia/Shanghai");
-  $("clkWeb").textContent = fmtFull(nowMs(), TZN());
+  const vn = $("clkVN");
+  const cn = $("clkCN");
+  const web = $("clkWeb");
+  if (!vn && !cn && !web) return;
+  if (vn) vn.textContent = fmtFull(Date.now(), "Asia/Ho_Chi_Minh");
+  if (cn) cn.textContent = fmtFull(Date.now(), "Asia/Shanghai");
+  if (web) web.textContent = fmtFull(nowMs(), TZN());
 }
 function paintTimeUI() {
-  const s = cmsDb.settings, tz = s.tz || "VN", sim = !!s.simMode;
+  const s = (cmsDb && cmsDb.settings) || {}, tz = s.tz || "VN", sim = !!s.simMode;
+  setTimezone(tz);
   ["VN", "CN"].forEach(k => {
     const el = $("tzCard" + k);
     if (!el) return;
@@ -241,13 +246,19 @@ function paintTimeUI() {
   tickClocks();
 }
 async function pickTz(k) {
-  cmsDb.settings.tz = k;
+  cmsDb.settings = cmsDb.settings && typeof cmsDb.settings === "object" ? cmsDb.settings : {};
+  cmsDb.settings.tz = k === "CN" ? "CN" : "VN";
+  setTimezone(cmsDb.settings.tz);
   paintTimeUI();
   try {
-    await saveCmsDb({ settings: { tz: k } });
-    renderOrd();
-    renderLinks();
-    toast("Đã chọn múi giờ " + (k === "CN" ? "Trung Quốc (UTC+8)" : "Việt Nam (UTC+7)"));
+    await saveCmsDb({ settings: { tz: cmsDb.settings.tz } });
+    safeRun("renderOrd", renderOrd);
+    safeRun("renderLinks", renderLinks);
+    safeRun("renderDataRequests", renderDataRequests);
+    safeRun("renderLogs", renderLogs);
+    safeRun("renderTransactions", renderTransactions);
+    if (getCurrentAdminTab() === "t-rev") safeRun("renderRevenue", renderRevenue);
+    toast("Đã chọn múi giờ " + (cmsDb.settings.tz === "CN" ? "Trung Quốc (UTC+8)" : "Việt Nam (UTC+7)"));
   } catch (e) {
     toast("Lỗi lưu: " + e.message, "err");
   }
@@ -707,12 +718,14 @@ function safeRun(label, fn) {
   }
 }
 
+let noticesDb = [];
+
 async function fetchAll(msg, throwOnError = false, explicitIsTest = undefined) {
   if (!TOKEN) return null;
   const reqTest = explicitIsTest !== undefined ? !!explicitIsTest : isTestModeActive;
   const myEpoch = warehouseEpoch;
   try {
-    const [pollRes, cmsRes, deadRes, devsRes, gRes, pkgsRes] = await Promise.allSettled([aj("/api/admin/poll", { isTest: reqTest }), aj("/api/cms", { isTest: reqTest }), aj("/api/deadlinks", { isTest: reqTest }), aj("/api/devices", { isTest: reqTest }), aj("/api/guides", { isTest: reqTest }), aj("/api/packages", { isTest: reqTest })]);
+    const [pollRes, cmsRes, deadRes, devsRes, gRes, pkgsRes, noticesRes] = await Promise.allSettled([aj("/api/admin/poll", { isTest: reqTest }), aj("/api/cms", { isTest: reqTest }), aj("/api/deadlinks", { isTest: reqTest }), aj("/api/devices", { isTest: reqTest }), aj("/api/guides", { isTest: reqTest }), aj("/api/packages", { isTest: reqTest }), aj("/api/notices", { isTest: reqTest })]);
     if (!TOKEN || myEpoch !== warehouseEpoch) return null;
     if (pollRes.status !== "fulfilled") {
       throw pollRes.reason || new Error("Không tải được dữ liệu chính (/api/admin/poll)");
@@ -745,13 +758,19 @@ async function fetchAll(msg, throwOnError = false, explicitIsTest = undefined) {
       cmsDb = cms && typeof cms === "object" && !Array.isArray(cms) ? cms : {};
       cmsDb.settings = cmsDb.settings || {};
       cmsDb.link_origins = cmsDb.link_origins || {};
+      setTimezone(cmsDb.settings.tz || "VN");
       if (typeof loadAdminFaqs === "function") loadAdminFaqs();
     } else {
       failedParts.push("cms");
       cmsDb = cmsDb && typeof cmsDb === "object" ? cmsDb : {};
       cmsDb.settings = cmsDb.settings || {};
       cmsDb.link_origins = cmsDb.link_origins || {};
+      setTimezone(cmsDb.settings.tz || "VN");
       console.warn("[fetchAll] cms failed:", cmsRes.reason);
+    }
+
+    if (noticesRes && noticesRes.status === "fulfilled") {
+      noticesDb = arr(noticesRes.value);
     }
 
     if (devsRes.status === "fulfilled") {
@@ -861,9 +880,21 @@ let curSettingsTab = "setweb";
 let curWebSubTab = "ui";
 let adminEntryWasMore = false;
 
-const adminSessionSubTabs = {};
+const ADMIN_SUBTABS_KEY = SITE_KEY + "_subTabs";
+const adminSessionSubTabs = (() => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(ADMIN_SUBTABS_KEY) || "{}");
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  } catch (e) {
+    return {};
+  }
+})();
 function saveAdminSubTab(tabId, val) {
-  if (tabId && val !== undefined) adminSessionSubTabs[tabId] = String(val);
+  if (!tabId || val === undefined) return;
+  adminSessionSubTabs[tabId] = String(val);
+  try {
+    localStorage.setItem(ADMIN_SUBTABS_KEY, JSON.stringify(adminSessionSubTabs));
+  } catch (e) {}
 }
 function getAdminSubTab(tabId, fallback = "") {
   return adminSessionSubTabs[tabId] || fallback;
@@ -1098,7 +1129,10 @@ function go(id, fromHistory) {
       if (!txData.length) loadTx(true);
     }
     if (id === "t-mail") renderMailComposer();
-    if (id === "t-cms" && cmsMod.getMeta("curArtsReady")) renderGuideAll();
+    if (id === "t-cms") {
+      if (cmsMod.getMeta("curArtsReady")) renderGuideAll();
+      if (typeof restoreCmsSection === "function") restoreCmsSection();
+    }
   } catch (e) {
     console.error("go(" + id + ") lỗi:", e);
     toast("Lỗi mở tab: " + e.message, "err");
@@ -2391,11 +2425,21 @@ function renderDataRequests() {
             <div class="text-[11px] text-slate-500 mt-1 pl-5"><b>${esc(dataPriceLabel(r))}</b> - ${fmtBank(r.ts || r.date)}</div>
           </div>
           <div class="flex gap-2 items-center flex-wrap">
-            <div class="relative w-28">
+            <div class="relative w-24 sm:w-28">
               <input type="number" step="0.1" id="gb-input-${i}" value="${esc(r.lastGb || '')}" placeholder="Số GB..." class="w-full p-2 text-xs border border-slate-300 rounded-lg outline-none font-bold bg-white text-center pr-8 focus:border-indigo-500">
               <span class="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400">GB</span>
             </div>
-            <button type="button" onclick="sendDataReport(${i})" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3 py-2 rounded-lg text-xs shadow-md transition active:scale-95 flex items-center gap-1.5">
+            <div class="flex items-center gap-2 bg-slate-100/80 border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] font-bold text-slate-700">
+              <label class="inline-flex items-center gap-1 cursor-pointer select-none whitespace-nowrap" title="${isMailMaster() ? 'Gửi email báo cáo GB cho khách' : 'Web đang ở chế độ SLAVE — không gửi email'}">
+                <input type="checkbox" id="gb-email-${i}" ${isMailMaster() ? 'checked' : ''} ${isMailMaster() ? '' : 'disabled'} class="rounded accent-indigo-600">
+                <span class="${isMailMaster() ? '' : 'text-slate-400 line-through'}">Email</span>
+              </label>
+              <label class="inline-flex items-center gap-1 cursor-pointer select-none whitespace-nowrap" title="Đẩy trực tiếp vào tab Thông báo riêng của đơn hàng này">
+                <input type="checkbox" id="gb-portal-${i}" checked class="rounded accent-emerald-600">
+                <span class="text-emerald-700">T.Báo Portal</span>
+              </label>
+            </div>
+            <button type="button" onclick="sendDataReport(${i})" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3 py-2 rounded-lg text-xs shadow-md transition active:scale-95 flex items-center gap-1.5 whitespace-nowrap">
               <i class="fas ${hasReplied ? 'fa-rotate-right' : 'fa-paper-plane'}"></i>${hasReplied ? 'Gửi Lại' : 'Gửi Khách'}
             </button>
             <button type="button" onclick="toggleDataRequestSeen(${i})" class="${r.seen ? 'text-indigo-600 bg-indigo-50 border-indigo-200' : 'text-slate-400 hover:text-slate-600 bg-white border-slate-200'} border px-2.5 py-2 rounded-lg text-xs transition shadow-sm" title="${r.seen ? 'Bỏ đánh dấu đã xem' : 'Đánh dấu đã xem'}">
@@ -2414,18 +2458,44 @@ function renderDataRequests() {
 }
 
 async function sendDataReport(i) {
-  const r = dataReqDb[i], gb = $("gb-input-" + i).value.trim();
+  const r = dataReqDb[i], gb = $("gb-input-" + i)?.value.trim();
   if (!gb) return toast("Nhập số GB!", "err");
-  if (!isMailMaster()) return toast("Đang ở chế độ SLAVE Email", "err");
-  sendMailClient(r.email, subjVars(getTpl("data").subject, dataVars(r, gb)), mailData(r, gb));
+  const wantEmail = $("gb-email-" + i) ? !!$("gb-email-" + i).checked : isMailMaster();
+  const wantPortal = $("gb-portal-" + i) ? !!$("gb-portal-" + i).checked : true;
+  if (!wantEmail && !wantPortal) return toast("Chọn ít nhất 1 kênh (Email hoặc T.Báo Portal)!", "warn");
+  if (wantEmail && !isMailMaster()) return toast("Web đang ở chế độ SLAVE Email — không được gửi Email!", "err");
+
+  const sentChannels = [];
+  if (wantEmail) {
+    sendMailClient(r.email, subjVars(getTpl("data").subject, dataVars(r, gb)), mailData(r, gb));
+    sentChannels.push("Email");
+  }
+  if (wantPortal) {
+    try {
+      await aj("/api/admin/order_notice", {
+        method: "POST",
+        body: {
+          orderId: r.orderId,
+          type: "data",
+          gb,
+          title: `Báo cáo dung lượng đã sử dụng: ${gb} GB`,
+          body: `Cập nhật lúc ${fmtBank(nowMs())} cho đơn ${r.orderId} (${dataPriceLabel(r)}).`
+        }
+      });
+      sentChannels.push("Thông báo Portal");
+    } catch (e) {
+      toast("Lỗi đẩy Thông báo Portal: " + e.message, "err");
+      if (!sentChannels.length) return;
+    }
+  }
   r.status = "success";
   r.seen = true;
   r.lastGb = gb;
   renderDataRequests();
   await aj("/api/data_requests", { method: "POST", body: dataReqDb });
   lastSig.d = JSON.stringify(dataReqDb);
-  logEvent("ok", "Báo cáo data", `${gb} GB → ${r.email}`, r.orderId);
-  toast(`Đã gửi báo cáo ${gb} GB cho khách`);
+  logEvent("ok", "Báo cáo data", `${gb} GB → ${r.email} (${sentChannels.join(" + ")})`, r.orderId);
+  toast(`Đã gửi ${gb} GB qua ${sentChannels.join(" + ")}`);
 }
 
 async function toggleDataRequestSeen(i) {
@@ -5107,11 +5177,14 @@ function switchCheckSubTab(tab, fromHistory = false) {
 }
 window.switchCheckSubTab = switchCheckSubTab;
 
-// Điều hướng đúng chuẩn 7 Sub-tab phẳng trong Cài đặt - bao gồm FAQ & Footer và Prism UI Giao diện
+// Điều hướng đúng chuẩn 5 Sub-tab phẳng trong Cài đặt: Set Web (gộp Thời gian), Trang chủ, FAQ & Footer, Giao diện, Nhật ký & Thiết bị
 function switchSettingsTab(t, fromHistory = false) {
+  if (t === "time") t = "setweb";
+  if (t === "dev") t = "log";
+  const tabs = ["setweb", "webadmin", "faqfooter", "theme", "log"];
+  if (!tabs.includes(t)) t = "setweb";
   curSettingsTab = t;
   saveAdminSubTab("t-settings", t);
-  const tabs = ["webadmin", "faqfooter", "setweb", "theme", "log", "dev", "time"];
   tabs.forEach(x => {
     const view = $("settings-view-" + x);
     const btn = $("stab-" + x);
@@ -5128,12 +5201,17 @@ function switchSettingsTab(t, fromHistory = false) {
   if (t === "faqfooter") {
     renderFaqAdmin();
     loadFooterConfigUI();
+    switchFaqFooterPane(getAdminSubTab("t-settings_faqfooter", "footer"));
   }
-  if (t === "setweb") loadSettingsUI();
+  if (t === "setweb") {
+    loadSettingsUI();
+    paintTimeUI();
+  }
   if (t === "theme" && typeof renderPrismThemeSettings === "function") renderPrismThemeSettings();
-  if (t === "log") loadLogs();
-  if (t === "dev") renderDev();
-  if (t === "time") paintTimeUI();
+  if (t === "log") {
+    loadLogs();
+    renderDev();
+  }
   if (!fromHistory) replaceCurrentAdminNav("t-settings");
 }
 function showCronLog() {
@@ -5142,42 +5220,95 @@ function showCronLog() {
   $("logLvl").value = "";
   loadLogs();
 }
-// Khối 1: Render & Lưu Định tuyến Gốc (Chỉ phục vụ gán ô dán link)
+// Khối 1: Render & Lưu Định tuyến Gốc (Chỉ web này — nhập đúng 1 ô, tự khóa 2 ô kia)
+const ROUTE_RULES = { 1: "doicucden", 2: "onepiece", 3: "lucastanora" };
+
+function syncRouteRowsLock() {
+  let validIdx = 0;
+  for (const i of [1, 2, 3]) {
+    const val = String($("routeWeb" + i)?.value || "").trim().toLowerCase();
+    if (val && val.includes(ROUTE_RULES[i])) {
+      validIdx = i;
+      break;
+    }
+  }
+  [1, 2, 3].forEach(i => {
+    const inp = $("routeWeb" + i);
+    const badge = $("routeBadge" + i);
+    const row = $("routeRowWrap" + i);
+    if (!inp) return;
+    const lockedByOther = validIdx > 0 && validIdx !== i;
+    inp.disabled = lockedByOther;
+    if (lockedByOther) inp.value = "";
+    if (row) row.classList.toggle("opacity-50", lockedByOther);
+    const val = String(inp.value || "").trim().toLowerCase();
+    const ok = !!val && val.includes(ROUTE_RULES[i]);
+    if (badge) {
+      if (lockedByOther) {
+        badge.className = "text-[9px] font-bold text-slate-400";
+        badge.textContent = `Đã khóa (đang chọn Ô ${validIdx})`;
+      } else if (!val) {
+        badge.className = "text-[9px] font-bold text-slate-400";
+        badge.textContent = "Chưa nhập";
+      } else if (ok) {
+        badge.className = "text-[9px] font-black text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200";
+        badge.textContent = `✔ Hợp lệ (${ROUTE_RULES[i]})`;
+      } else {
+        badge.className = "text-[9px] font-black text-red-600 bg-red-50 px-1.5 py-0.5 rounded border border-red-200";
+        badge.textContent = `✘ Phải chứa: ${ROUTE_RULES[i]}`;
+      }
+    }
+  });
+}
+
 function renderRouteRows() {
-  const s = cmsDb.settings;
-  $("routeRows").innerHTML = [1, 2, 3].map(i => `
-    <div class="bg-slate-50 border border-slate-200 p-2 rounded-xl">
-      <label class="block font-bold text-[10px] text-slate-600 mb-1">Web ${i} → Ô Link ${i} (từ khoá domain)</label>
-      <input id="routeWeb${i}" type="text" value="${esc(s["routeWeb" + i] || "")}" placeholder="${["doicucden", "onepiece", "lucastanora"][i - 1]}" class="w-full p-1.5 border border-slate-200 rounded-lg outline-none font-mono text-[11px] bg-white">
+  const el = $("routeRows");
+  if (!el) return;
+  const s = (cmsDb && cmsDb.settings) || {};
+  el.innerHTML = [1, 2, 3].map(i => `
+    <div id="routeRowWrap${i}" class="bg-slate-50 border border-slate-200 p-2 rounded-xl transition-opacity">
+      <div class="flex items-center justify-between mb-1">
+        <label class="block font-bold text-[10px] text-slate-600">Web ${i} → Ô Link ${i} (từ khoá domain)</label>
+        <span id="routeBadge${i}"></span>
+      </div>
+      <input id="routeWeb${i}" type="text" oninput="syncRouteRowsLock()" value="${esc(s["routeWeb" + i] || "")}" placeholder="Bắt buộc chứa: ${ROUTE_RULES[i]}" class="w-full p-1.5 border border-slate-200 rounded-lg outline-none font-mono text-[11px] bg-white disabled:bg-slate-100 disabled:cursor-not-allowed">
     </div>
   `).join("");
+  syncRouteRowsLock();
 }
 
 async function saveRouting() {
-  const s = cmsDb.settings;
-  const routePatch = {};
-  [1, 2, 3].forEach(i => {
-    const val = $("routeWeb" + i).value.trim();
-    s["routeWeb" + i] = val;
+  const s = (cmsDb.settings = cmsDb.settings && typeof cmsDb.settings === "object" ? cmsDb.settings : {});
+  const routePatch = { routeWeb1: "", routeWeb2: "", routeWeb3: "" };
+  let picked = 0;
+  for (const i of [1, 2, 3]) {
+    const inp = $("routeWeb" + i);
+    if (!inp || inp.disabled) continue;
+    const val = inp.value.trim();
+    if (!val) continue;
+    if (!val.toLowerCase().includes(ROUTE_RULES[i])) {
+      return toast(`Ô Link ${i} phải chứa từ khóa "${ROUTE_RULES[i]}"!`, "err");
+    }
+    picked = i;
     routePatch["routeWeb" + i] = val;
-  });
+    break;
+  }
+  Object.assign(s, routePatch);
   try {
     await saveCmsDb({ settings: routePatch });
-    toast("Đã lưu Định tuyến Gốc");
-    logEvent("ok", "Lưu cấu hình", "Định tuyến Gốc");
+    toast(picked ? `Đã lưu Định tuyến Gốc (Web này → Ô Link ${picked})` : "Đã xóa Định tuyến Gốc (dùng tự động theo domain/env)");
+    logEvent("ok", "Lưu cấu hình", picked ? `Định tuyến Gốc: Ô ${picked}` : "Định tuyến Gốc: mặc định");
     renderRouteRows();
   } catch (e) {
     toast("Lỗi lưu: " + e.message, "err");
   }
 }
 
-// Khối 2: Render & Lưu Làm mờ (Quy định cứng: doicucden / onepiecechapter / lucastanora)
+// Khối 2: Render & Lưu Kiểm tra Email cho 3 ô Link Sub (Bảo trì đã gộp tự động vào "Thu gọn slot phụ")
 const BLUR_RULES = { 1: "doicucden", 2: "onepiecechapter", 3: "lucastanora" };
 
-function syncVerifyValidity(i, valStr) {
-  const s = (cmsDb && cmsDb.settings) || {};
-  const raw = valStr !== undefined ? valStr : ($("blurRoute" + i) ? $("blurRoute" + i).value : s["blurRoute" + i]);
-  const val = String(raw || "").trim().toLowerCase();
+function checkSlotSecurityValidity(i) {
+  const val = String($("blurRoute" + i)?.value || "").trim().toLowerCase();
   const req = BLUR_RULES[i];
   const isValid = !!val && val.includes(req);
   const chkVerify = $("verifyOn" + i);
@@ -5185,34 +5316,7 @@ function syncVerifyValidity(i, valStr) {
     chkVerify.disabled = !isValid;
     if (!isValid) chkVerify.checked = false;
   }
-  const vBadge = $("verifyBadge" + i);
-  if (vBadge) {
-    if (!val) {
-      vBadge.className = "text-[9px] font-bold text-slate-400";
-      vBadge.textContent = "Chưa nhập domain (" + req + ")";
-    } else if (isValid) {
-      vBadge.className = "text-[9px] font-black text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200";
-      vBadge.textContent = "✔ Hợp lệ (" + req + ")";
-    } else {
-      vBadge.className = "text-[9px] font-black text-red-600 bg-red-50 px-1.5 py-0.5 rounded border border-red-200";
-      vBadge.textContent = "✘ Thiếu từ khóa: " + req;
-    }
-  }
-}
-
-function checkBlurValidity(i) {
-  const val = String($("blurRoute" + i)?.value || "").trim().toLowerCase();
-  const req = BLUR_RULES[i];
-  const isValid = !!val && val.includes(req);
-  const chkBlur = $("blurOn" + i);
-  const chkLock = $("lockOn" + i);
-  [chkBlur, chkLock].forEach(chk => {
-    if (chk) {
-      chk.disabled = !isValid;
-      if (!isValid) chk.checked = false;
-    }
-  });
-  const badge = $("blurBadge" + i);
+  const badge = $("slotGuardBadge" + i);
   if (badge) {
     if (!val) {
       badge.className = "text-[9px] font-bold text-slate-400";
@@ -5225,109 +5329,69 @@ function checkBlurValidity(i) {
       badge.textContent = "✘ Phải nhập: " + req;
     }
   }
-  syncVerifyValidity(i, val);
 }
 
-function renderBlurRows() {
-  const s = (cmsDb && cmsDb.settings) || {};
-  $("blurRows").innerHTML = [1, 2, 3].map(i => {
-    const routeVal = s["blurRoute" + i] !== undefined ? s["blurRoute" + i] : "";
-    const isValid = String(routeVal).trim().toLowerCase().includes(BLUR_RULES[i]);
-    const blurChecked = isValid && !!s["blurOn" + i];
-    const lockChecked = isValid && !!s["lockOn" + i];
-    return `
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-purple-50/50 border border-purple-100 p-3 rounded-xl">
-        <div class="w-full sm:flex-1 min-w-0">
-          <div class="flex items-center justify-between mb-1">
-            <label class="block font-bold text-[10px] text-purple-900">Ô ${i} → Link Sub ${i}</label>
-            <span id="blurBadge${i}"></span>
-          </div>
-          <input id="blurRoute${i}" type="text" oninput="checkBlurValidity(${i})" value="${esc(routeVal)}" placeholder="Bắt buộc nhập: ${BLUR_RULES[i]}" class="w-full p-2 border border-purple-200 rounded-lg outline-none font-mono text-xs bg-white font-bold text-purple-950">
-        </div>
-        <div class="flex items-center justify-between sm:justify-end gap-3 sm:gap-4 shrink-0 w-full sm:w-auto pt-1 sm:pt-0 border-t border-purple-100/60 sm:border-0">
-          <label class="flex items-center gap-1.5 text-xs font-bold cursor-pointer select-none text-indigo-700">
-            <div class="toggle-wrap"><input type="checkbox" id="blurOn${i}" ${blurChecked ? "checked" : ""} ${!isValid ? "disabled" : ""}><span class="toggle-slider"></span></div>
-            <span>Làm mờ</span>
-          </label>
-          <label class="flex items-center gap-1.5 text-xs font-bold cursor-pointer select-none text-rose-700">
-            <div class="toggle-wrap"><input type="checkbox" id="lockOn${i}" ${lockChecked ? "checked" : ""} ${!isValid ? "disabled" : ""}><span class="toggle-slider"></span></div>
-            <span>Bảo trì</span>
-          </label>
-        </div>
-      </div>
-    `;
-  }).join("");
-  [1, 2, 3].forEach(checkBlurValidity);
-}
-
-function renderVerifyRows() {
-  const el = $("verifyRows");
+function renderSlotSecurityRows() {
+  const el = $("slotGuardRows");
   if (!el) return;
   const s = (cmsDb && cmsDb.settings) || {};
   el.innerHTML = [1, 2, 3].map(i => {
-    const routeVal = $("blurRoute" + i) ? $("blurRoute" + i).value : (s["blurRoute" + i] !== undefined ? s["blurRoute" + i] : "");
+    const routeVal = s["blurRoute" + i] !== undefined ? s["blurRoute" + i] : "";
     const isValid = String(routeVal).trim().toLowerCase().includes(BLUR_RULES[i]);
     const verifyChecked = isValid && !!s["verifyOn" + i];
     return `
-      <div class="flex items-center justify-between gap-3 bg-amber-50/50 border border-amber-100 p-3 rounded-xl">
-        <div class="min-w-0">
-          <div class="font-bold text-xs text-amber-950">Ô ${i} → Link Sub ${i}</div>
-          <span id="verifyBadge${i}"></span>
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-amber-50/40 border border-amber-100 p-3 rounded-xl">
+        <div class="w-full sm:flex-1 min-w-0">
+          <div class="flex items-center justify-between mb-1">
+            <label class="block font-bold text-[10px] text-amber-950">Ô ${i} → Link Sub ${i}</label>
+            <span id="slotGuardBadge${i}"></span>
+          </div>
+          <input id="blurRoute${i}" type="text" oninput="checkSlotSecurityValidity(${i})" value="${esc(routeVal)}" placeholder="Bắt buộc nhập: ${BLUR_RULES[i]}" class="w-full p-2 border border-amber-200 rounded-lg outline-none font-mono text-xs bg-white font-bold text-amber-950">
         </div>
-        <label class="flex items-center gap-2 text-xs font-bold cursor-pointer select-none text-amber-800 shrink-0">
-          <div class="toggle-wrap"><input type="checkbox" id="verifyOn${i}" ${verifyChecked ? "checked" : ""} ${!isValid ? "disabled" : ""}><span class="toggle-slider"></span></div>
-          <span>Kiểm tra Email</span>
-        </label>
+        <div class="flex items-center justify-end shrink-0 pt-1 sm:pt-0 border-t border-amber-100/60 sm:border-0">
+          <label class="flex items-center gap-1.5 text-xs font-bold cursor-pointer select-none text-amber-800 whitespace-nowrap">
+            <div class="toggle-wrap"><input type="checkbox" id="verifyOn${i}" ${verifyChecked ? "checked" : ""} ${!isValid ? "disabled" : ""}><span class="toggle-slider"></span></div>
+            <span>Kiểm tra Email</span>
+          </label>
+        </div>
       </div>
     `;
   }).join("");
-  [1, 2, 3].forEach(i => syncVerifyValidity(i));
+  [1, 2, 3].forEach(checkSlotSecurityValidity);
 }
 
-async function saveBlur() {
-  const s = cmsDb.settings;
-  const blurPatch = {};
+async function saveSlotSecurityConfig() {
+  const s = (cmsDb.settings = cmsDb.settings && typeof cmsDb.settings === "object" ? cmsDb.settings : {});
+  const patch = { showSubLinkInput: false };
+  s.showSubLinkInput = false;
   [1, 2, 3].forEach(i => {
     const val = String($("blurRoute" + i)?.value || "").trim();
     const isValid = val.toLowerCase().includes(BLUR_RULES[i]);
     s["blurRoute" + i] = val;
-    s["blurOn" + i] = isValid ? !!$("blurOn" + i)?.checked : false;
-    s["lockOn" + i] = isValid ? !!$("lockOn" + i)?.checked : false;
-    blurPatch["blurRoute" + i] = s["blurRoute" + i];
-    blurPatch["blurOn" + i] = s["blurOn" + i];
-    blurPatch["lockOn" + i] = s["lockOn" + i];
+    s["blurOn" + i] = false;
+    s["lockOn" + i] = false;
+    s["verifyOn" + i] = isValid ? !!$("verifyOn" + i)?.checked : false;
+    patch["blurRoute" + i] = s["blurRoute" + i];
+    patch["blurOn" + i] = false;
+    patch["lockOn" + i] = false;
+    patch["verifyOn" + i] = s["verifyOn" + i];
   });
   try {
-    // Chỉ lưu Làm mờ / Bảo trì vào KV của web này, không đụng vào Kiểm tra Email hay đồng bộ sang web khác.
-    await saveCmsDb({ settings: blurPatch });
-    toast("Đã lưu cấu hình Làm mờ / Bảo trì cho web này");
-    logEvent("ok", "Lưu cấu hình", "Làm mờ / Bảo trì cục bộ");
-    renderBlurRows();
+    await saveCmsDb({ settings: patch });
+    toast("Đã lưu cấu hình Kiểm tra Email cho web này");
+    logEvent("ok", "Lưu cấu hình", "Kiểm tra Email cục bộ");
+    renderSlotSecurityRows();
     renderOrd();
   } catch (e) {
     toast("Lỗi lưu: " + e.message, "err");
   }
 }
 
-async function saveVerifyConfig() {
-  const s = (cmsDb.settings = cmsDb.settings && typeof cmsDb.settings === "object" ? cmsDb.settings : {});
-  const verifyPatch = {};
-  [1, 2, 3].forEach(i => {
-    const val = String($("blurRoute" + i)?.value ?? s["blurRoute" + i] ?? "").trim();
-    const isValid = val.toLowerCase().includes(BLUR_RULES[i]);
-    s["verifyOn" + i] = isValid ? !!$("verifyOn" + i)?.checked : false;
-    verifyPatch["verifyOn" + i] = s["verifyOn" + i];
-  });
-  try {
-    await saveCmsDb({ settings: verifyPatch });
-    toast("Đã lưu cấu hình Kiểm tra Email cho web này");
-    logEvent("ok", "Lưu cấu hình", "Kiểm tra Email cục bộ");
-    renderVerifyRows();
-    renderOrd();
-  } catch (e) {
-    toast("Lỗi lưu: " + e.message, "err");
-  }
-}
+const checkBlurValidity = checkSlotSecurityValidity;
+const renderBlurRows = renderSlotSecurityRows;
+const renderVerifyRows = renderSlotSecurityRows;
+const saveBlur = saveSlotSecurityConfig;
+const saveVerifyConfig = saveSlotSecurityConfig;
 // Đã loại bỏ hoàn toàn các hàm đồng bộ Worker Vệ Tinh (Hệ thống chạy độc lập 100% qua Supabase)
 // Icon Dock: KHÔNG dùng FontAwesome, KHÔNG màu nền. Icon mặc định chỉ hiện trạng thái; icon tùy chỉnh = tên + URL ảnh (preview ngay) [+ link mở khi bấm, tùy chọn]
 function renderDockRows() {
@@ -5437,11 +5501,32 @@ function updateFooterDisplayBadge(showFull) {
     : "text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-200 text-slate-600";
 }
 
+const QUICK_HIDE_FOOTER_SLUGS = [
+  ["chkHideFtOrder", "/portal/order"],
+  ["chkHideFtNotice", "/portal/notices"],
+  ["chkHideFtStore", "/portal/packages"],
+  ["chkHideFtGuide", "/portal/guide"]
+];
+function normHideSlug(v) {
+  let s = String(v || "").trim().toLowerCase();
+  if (!s) return "";
+  if (!s.startsWith("/")) s = "/" + s;
+  return s.replace(/\/+$/, "") || "/";
+}
+
 function hydrateFooterDisplayToggleUI() {
   const showFull = cmsDb?.footer?.showFullFooter !== false;
   const chk = $("toggleShowFullFooter");
   if (chk) chk.checked = showFull;
   updateFooterDisplayBadge(showFull);
+  const rawList = Array.isArray(cmsDb?.footer?.hiddenSlugs) ? cmsDb.footer.hiddenSlugs.map(normHideSlug).filter(Boolean) : [];
+  const quickSet = new Set(QUICK_HIDE_FOOTER_SLUGS.map(([, slug]) => slug));
+  QUICK_HIDE_FOOTER_SLUGS.forEach(([elId, slug]) => {
+    const el = $(elId);
+    if (el) el.checked = rawList.includes(slug);
+  });
+  const customOnly = rawList.filter(s => !quickSet.has(s));
+  if ($("hideFooterCustomSlugs")) $("hideFooterCustomSlugs").value = customOnly.join(", ");
 }
 
 async function saveFooterDisplayToggle() {
@@ -5581,19 +5666,94 @@ async function saveCollapseSubSlotsSetting() {
   }
 }
 
+async function savePortalTimingConfig() {
+  const qrVal = Math.max(5, Math.min(3600, parseInt($("qrExpireSecondsInp")?.value) || 30));
+  const rawTtl = parseInt($("emailVerifyTtlSecondsInp")?.value || $("emailVerifyTtlHoursInp")?.value);
+  if (!rawTtl || rawTtl < 1) {
+    return toast("Vui lòng nhập thời gian hiệu lực xác minh email là số nguyên dương (>= 1 giây)", "warn");
+  }
+  const ttlVal = Math.max(1, Math.min(31536000, rawTtl));
+  const ttlHours = Math.round(ttlVal / 3600);
+  cmsDb.settings = cmsDb.settings && typeof cmsDb.settings === "object" ? cmsDb.settings : {};
+  cmsDb.settings.qrExpireSeconds = qrVal;
+  cmsDb.settings.emailVerifyTtlSeconds = ttlVal;
+  cmsDb.settings.emailVerifyTtlHours = ttlHours;
+  if ($("qrExpireSecondsInp")) $("qrExpireSecondsInp").value = qrVal;
+  if ($("emailVerifyTtlSecondsInp")) $("emailVerifyTtlSecondsInp").value = ttlVal;
+  try {
+    await saveCmsDb({
+      settings: {
+        qrExpireSeconds: qrVal,
+        emailVerifyTtlSeconds: ttlVal,
+        emailVerifyTtlHours: ttlHours
+      }
+    });
+    toast(`Đã lưu thời gian QR (${qrVal}s) & Xác minh email (${ttlVal}s)!`);
+    logEvent("ok", "Lưu cấu hình", `QR ${qrVal}s · Xác minh email ${ttlVal}s`);
+  } catch (e) {
+    toast("Lỗi lưu cấu hình thời gian: " + e.message, "err");
+  }
+}
+window.savePortalTimingConfig = savePortalTimingConfig;
+
+async function savePortalDisplayConfig() {
+  const oneClickOn = !!$("toggleOneClickImport")?.checked;
+  const collapseOn = !!$("toggleCollapseSubSlots")?.checked;
+  const picked = [1, 2, 3].filter(i => !!$("chkCollapseSlot" + i)?.checked);
+  if (collapseOn && picked.length >= 3) {
+    return toast("Vui lòng chừa ít nhất 1 mục Subscription URL hiển thị chính (tối đa chọn thu gọn 2 mục)!", "warn");
+  }
+  const showFullFooter = !!$("toggleShowFullFooter")?.checked;
+  const hiddenSlugsSet = new Set();
+  QUICK_HIDE_FOOTER_SLUGS.forEach(([elId, slug]) => {
+    if ($(elId)?.checked) hiddenSlugsSet.add(slug);
+  });
+  String($("hideFooterCustomSlugs")?.value || "")
+    .split(/[,\n]+/)
+    .map(normHideSlug)
+    .filter(Boolean)
+    .forEach(slug => hiddenSlugsSet.add(slug));
+  const hiddenSlugs = [...hiddenSlugsSet];
+  cmsDb.settings = cmsDb.settings && typeof cmsDb.settings === "object" ? cmsDb.settings : {};
+  cmsDb.footer = cmsDb.footer && typeof cmsDb.footer === "object" ? cmsDb.footer : {};
+  cmsDb.settings.showSubLinkInput = false;
+  cmsDb.settings.oneClickImportEnabled = oneClickOn;
+  cmsDb.settings.collapseSubSlots = collapseOn;
+  cmsDb.settings.collapsedSubSlotList = picked;
+  cmsDb.footer.showFullFooter = showFullFooter;
+  cmsDb.footer.hiddenSlugs = hiddenSlugs;
+  updateOneClickImportBadge(oneClickOn);
+  updateCollapseSubSlotsUI();
+  updateFooterDisplayBadge(showFullFooter);
+  try {
+    await saveCmsDb({
+      settings: {
+        showSubLinkInput: false,
+        oneClickImportEnabled: oneClickOn,
+        collapseSubSlots: collapseOn,
+        collapsedSubSlotList: picked
+      },
+      footer: { showFullFooter, hiddenSlugs }
+    });
+    toast("Đã lưu cấu hình hiển thị Portal & Trang chủ!");
+    logEvent("ok", "Hiển thị Portal", `1-Click: ${oneClickOn ? "Bật" : "Tắt"} · Thu gọn: ${collapseOn ? "#" + picked.join(",") : "Tắt"} · Footer: ${showFullFooter ? "Đầy đủ" : "Gọn"}`);
+  } catch (e) {
+    toast("Lỗi lưu hiển thị Portal: " + e.message, "err");
+  }
+}
+window.savePortalDisplayConfig = savePortalDisplayConfig;
+
 function loadWebAdminUI() {
   hydrateTopNoticeForm();
   hydrateFooterDisplayToggleUI();
   hydrateOneClickImportToggleUI();
-  hydrateShowSubLinkInputToggleUI();
   hydrateCollapseSubSlotsUI();
   const s = (cmsDb && cmsDb.settings) || {};
   if ($("qrExpireSecondsInp")) $("qrExpireSecondsInp").value = Number(s.qrExpireSeconds) || 30;
   const ttlSec = s.emailVerifyTtlSeconds !== undefined ? Number(s.emailVerifyTtlSeconds) : (Number(s.emailVerifyTtlHours) ? Number(s.emailVerifyTtlHours) * 3600 : 259200);
   if ($("emailVerifyTtlSecondsInp")) $("emailVerifyTtlSecondsInp").value = ttlSec;
   if ($("emailVerifyTtlHoursInp")) $("emailVerifyTtlHoursInp").value = Math.round(ttlSec / 3600);
-  renderBlurRows();
-  renderVerifyRows();
+  renderSlotSecurityRows();
   renderRouteRows();
   renderDockRows();
 }
@@ -5603,12 +5763,10 @@ function loadSettingsUI() {
   hydrateTopNoticeForm();
   hydrateFooterDisplayToggleUI();
   hydrateOneClickImportToggleUI();
-  hydrateShowSubLinkInputToggleUI();
   hydrateCollapseSubSlotsUI();
   loadFuncSettingsUI();
   renderRouteRows();
-  renderBlurRows();
-  renderVerifyRows();
+  renderSlotSecurityRows();
   renderDockRows();
   renderMailProvCards();
   renderFaqAdmin();
@@ -7278,6 +7436,7 @@ const {
 
 const mailMod = createMailComposerModule({
   $, esc, toast, aj, sleep, nowMs, expEnd, oTs, isLife, normSt, pkgOf, pkgLabel, payOf,
+  getOrdPkgEntries,
   htmlEscape, mailGrad, mailRender, getTpl, subjVars, orderVars, sendMailClient, isMailMaster,
   saveCmsDb, saveAdminSubTab, getAdminSubTab, replaceCurrentAdminNav, logEvent,
   SYS_TPL, PKG_DB, PKG_LIST,
@@ -7346,10 +7505,21 @@ const {
 
 const faqFooterMod = createFaqFooterModule({
   $, esc, toast, saveCmsDb, broadcastAdminSync, logEvent,
+  saveAdminSubTab,
   getCmsDb: () => cmsDb,
   getCurSettingsTab: () => curSettingsTab,
   switchSettingsTab
 });
+
+const noticesMod = createAdminNoticesModule({
+  $, arr, esc, toast, aj, fmtBank, saveAdminSubTab, getAdminSubTab, replaceCurrentAdminNav, logEvent,
+  getNoticesDb: () => noticesDb,
+  setNoticesDb: (v) => { noticesDb = arr(v); }
+});
+const {
+  switchCmsSection, restoreCmsSection, renderNoticeAdminList, openNoticeEditor,
+  noticeAddNew, closeNoticeEditor, saveNoticeEditor, toggleNoticePin, deleteNoticeItem
+} = noticesMod;
 const {
   DEFAULT_FAQS, DEFAULT_SYS_ROUTES, FT_TEMPLATE, ftClone,
   loadAdminFaqs, renderFaqAdmin, addNewFaq, delFaq, toggleFaqVisibility, moveFaq, moveFaqToPosition,
@@ -7494,7 +7664,9 @@ if (typeof window !== 'undefined') {
   cmsGoto, cmsGotoArt, buildRichArticleView, scrollToHeadingText, cmsPrev, addArtFaqRow,
   delArtFaqRow, renderArtFaqsUI, toggleRelatedArtPick, renderCmsEditor, saveCms, closeCmsEditor,
   openCmsEditorForArt, addArticleToCategory, renderGuideCategoriesTree, switchCheckSubTab, switchSettingsTab, showCronLog,
-  renderRouteRows, saveRouting, checkBlurValidity, renderBlurRows, renderVerifyRows, saveBlur,
+  syncRouteRowsLock, renderRouteRows, saveRouting, checkSlotSecurityValidity, renderSlotSecurityRows, saveSlotSecurityConfig,
+  savePortalTimingConfig, savePortalDisplayConfig, checkBlurValidity, renderBlurRows, renderVerifyRows, saveBlur,
+  switchCmsSection, restoreCmsSection, renderNoticeAdminList, openNoticeEditor, noticeAddNew, closeNoticeEditor, saveNoticeEditor, toggleNoticePin, deleteNoticeItem,
   saveVerifyConfig, renderDockRows, dockPv, readDockRows, addDockIcon, removeDockIcon,
   saveDock, loadAdminFaqs, renderFaqAdmin, addNewFaq, delFaq, moveFaq,
   saveFaqs, switchFaqSubTab, normRouteInput, loadRoutesConfigUI, saveRoutesConfig, ftColsFromDb,

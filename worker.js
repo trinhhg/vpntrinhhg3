@@ -701,7 +701,7 @@ async function runTelegramBackup(env, actionReason = "Admin gửi thủ công", 
   };
 }
 
-const KV_BACKUP_CORE_KEYS = ["ALL_LINKS", "LINK_POOL", "ALL_CMS", "GLOBAL_ROUTER", "GLOBAL_SUBS", "ALL_PACKAGES", "FULFILLMENT_CONFIG", "GUIDES"];
+const KV_BACKUP_CORE_KEYS = ["ALL_LINKS", "LINK_POOL", "ALL_CMS", "GLOBAL_ROUTER", "GLOBAL_SUBS", "ALL_PACKAGES", "FULFILLMENT_CONFIG", "GUIDES", "NOTICES", "ORDER_NOTICES"];
 
 async function runTelegramKvBackup(env) {
   const KV = getKV(env);
@@ -1838,10 +1838,11 @@ function getSlotSecurityConfig(s, idx) {
   const cfg = s || {};
   const re = SLOT_ROUTE_REGEX[idx];
   const routeOk = !!(re && re.test(String(cfg["blurRoute" + idx] || "")));
+  const collapsedLock = cfg.collapseSubSlots === true && getCollapsedSubSlotList(cfg).includes(idx);
   return {
     routeOk,
-    blur: !!(routeOk && cfg["blurOn" + idx]),
-    lock: !!(routeOk && cfg["lockOn" + idx]),
+    blur: false,
+    lock: collapsedLock,
     verify: !!(routeOk && cfg["verifyOn" + idx])
   };
 }
@@ -2510,7 +2511,7 @@ function shouldNotifyAdmin(cms, eventKey) {
 
 // ---------------------------------------------------------------- CORS helper
 function resolveCorsOrigin(request, env, pathname) {
-  const isRestricted = pathname.startsWith("/api/admin/") || pathname.startsWith("/api/internal/") || ["/api/orders", "/api/deadlinks", "/api/cms", "/api/devices", "/api/data_requests", "/api/link_pool", "/api/guides", "/api/gc", "/api/trigger_github"].includes(pathname);
+  const isRestricted = pathname.startsWith("/api/admin/") || pathname.startsWith("/api/internal/") || ["/api/orders", "/api/deadlinks", "/api/cms", "/api/devices", "/api/data_requests", "/api/link_pool", "/api/guides", "/api/notices", "/api/gc", "/api/trigger_github"].includes(pathname);
   const allowRaw = String((env && env.ADMIN_ALLOWED_ORIGINS) || "").trim();
   if (!isRestricted || !allowRaw) return { origin: "*", vary: false };
   const reqOrigin = String(request.headers.get("Origin") || "").trim();
@@ -2986,6 +2987,7 @@ export default {
 
         // Trả về danh sách gói động, FAQ, cấu hình routes động, footer và headerDrawer đã lưu trong KV
         const dynamicPkgs = safeJson(await KV.get("ALL_PACKAGES"), null);
+        const publicNotices = arr(safeJson(await KV.get("NOTICES"), [])).filter((n) => n && n.hidden !== true);
         const dynamicFaqs = Array.isArray(cms.faqs) && cms.faqs.length ? cms.faqs : null;
         const qrExpireSeconds = Math.max(5, Math.min(3600, Number(s.qrExpireSeconds) || 30));
         const routes = s.routes || null;
@@ -2999,6 +3001,7 @@ export default {
           ok: true,
           isTest: (await KV.get("TEST_MODE_ACTIVE")) === "1",
           guides: g,
+          notices: publicNotices,
           blur,
           lock,
           verify,
@@ -3016,7 +3019,7 @@ export default {
           giftRules,
           pkgRates: s.pkgRates || s.rates || null,
           oneClickImportEnabled: s.oneClickImportEnabled !== false,
-          showSubLinkInput: s.showSubLinkInput === true,
+          showSubLinkInput: false,
           collapseSubSlots: s.collapseSubSlots === true,
           collapsedSubSlotList: getCollapsedSubSlotList(s)
         });
@@ -3315,15 +3318,20 @@ export default {
           if (!singleOrd) {
             return J({ ok: false, found: false, errorCode: "ERR_ORDER_NOT_FOUND", error: "not_found", schemaField }, 404);
           }
+          const ordNoticesMap = safeJson(await KV.get("ORDER_NOTICES"), {});
+          const ordKey = normId(singleOrd.id);
+          const orderNotices = (ordNoticesMap && typeof ordNoticesMap === "object" && Array.isArray(ordNoticesMap[ordKey])) ? ordNoticesMap[ordKey] : [];
           return J({
             ok: true,
             found: true,
             isTest: !!finalIsTest,
             order: {
               ...pub(singleOrd, stMini),
+              orderNotices,
               schemaField,
               isTest: !!finalIsTest
             },
+            orderNotices,
             schemaField
           });
         }
@@ -4308,7 +4316,7 @@ export default {
       }
 
       // ================================================================ ADMIN
-      if (p.startsWith("/api/admin/") || ["/api/orders", "/api/deadlinks", "/api/cms", "/api/devices", "/api/data_requests", "/api/link_pool", "/api/guides", "/api/gc", "/api/trigger_github"].includes(p)) {
+      if (p.startsWith("/api/admin/") || ["/api/orders", "/api/deadlinks", "/api/cms", "/api/devices", "/api/data_requests", "/api/link_pool", "/api/guides", "/api/notices", "/api/gc", "/api/trigger_github"].includes(p)) {
         const bad = need(admin);
         if (bad) return bad;
         const st0 = () => loadAll(KV, env, reqIsTest);
@@ -5551,13 +5559,53 @@ export default {
           return OK();
         }
 
+        // Thông báo riêng theo từng đơn hàng (lưu tập trung trong 1 key KV ORDER_NOTICES theo orderId)
+        if (p === "/api/admin/order_notice" && m === "POST") {
+          const b = await body();
+          const oid = normId(b.orderId);
+          if (!oid || !/^DH[A-Z0-9]{6,20}$/i.test(oid)) {
+            return J({ ok: false, error: "Mã đơn hàng không hợp lệ" }, 400);
+          }
+          const title = String(b.title || "").trim().slice(0, 180);
+          const msgBody = String(b.body || "").trim().slice(0, 1500);
+          const gb = b.gb !== undefined && b.gb !== null ? String(b.gb).trim().slice(0, 30) : "";
+          const type = String(b.type || "data").trim().slice(0, 24);
+          if (!title && !msgBody && !gb) {
+            return J({ ok: false, error: "Thiếu nội dung thông báo" }, 400);
+          }
+          let map = safeJson(await KV.get("ORDER_NOTICES"), {});
+          if (!map || typeof map !== "object" || Array.isArray(map)) map = {};
+          const list = Array.isArray(map[oid]) ? map[oid] : [];
+          const item = {
+            id: "on_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6),
+            type,
+            gb,
+            title: title || (gb ? `Báo cáo dung lượng đã sử dụng: ${gb} GB` : "Thông báo đơn hàng"),
+            body: msgBody,
+            ts: Date.now()
+          };
+          list.unshift(item);
+          map[oid] = list.slice(0, 20);
+          // Cắt gọn tối đa 500 đơn mới nhất để bảo vệ dung lượng KV Free Tier ($0)
+          const keys = Object.keys(map);
+          if (keys.length > 500) {
+            keys
+              .sort((a, c) => (Number(map[c]?.[0]?.ts) || 0) - (Number(map[a]?.[0]?.ts) || 0))
+              .slice(500)
+              .forEach((oldK) => { delete map[oldK]; });
+          }
+          await KV.put("ORDER_NOTICES", JSON.stringify(map));
+          return J({ ok: true, item, notices: map[oid] });
+        }
+
         const MAP = {
           "/api/deadlinks": ["DEAD_LINKS", "[]"],
           "/api/cms": ["ALL_CMS", "{}"],
           "/api/devices": ["ADMIN_DEVICES", "[]"],
           "/api/data_requests": ["ALL_DATA_REQUESTS", "[]"],
           "/api/link_pool": ["LINK_POOL", "[]"],
-          "/api/guides": ["GUIDES", "{}"]
+          "/api/guides": ["GUIDES", "{}"],
+          "/api/notices": ["NOTICES", "[]"]
         };
         if (MAP[p]) {
           const [key, def] = MAP[p];
