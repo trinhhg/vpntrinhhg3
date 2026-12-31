@@ -771,6 +771,7 @@ async function fetchAll(msg, throwOnError = false, explicitIsTest = undefined) {
 
     if (noticesRes && noticesRes.status === "fulfilled") {
       noticesDb = arr(noticesRes.value);
+      if (typeof renderNoticeAdminList === "function") renderNoticeAdminList();
     }
 
     if (devsRes.status === "fulfilled") {
@@ -7518,7 +7519,7 @@ const noticesMod = createAdminNoticesModule({
 });
 const {
   switchCmsSection, restoreCmsSection, renderNoticeAdminList, openNoticeEditor,
-  noticeAddNew, closeNoticeEditor, saveNoticeEditor, toggleNoticePin, deleteNoticeItem
+  noticeAddNew, closeNoticeEditor, saveNoticeEditor, toggleNoticeHidden, toggleNoticePin, deleteNoticeItem
 } = noticesMod;
 const {
   DEFAULT_FAQS, DEFAULT_SYS_ROUTES, FT_TEMPLATE, ftClone,
@@ -7666,7 +7667,7 @@ if (typeof window !== 'undefined') {
   openCmsEditorForArt, addArticleToCategory, renderGuideCategoriesTree, switchCheckSubTab, switchSettingsTab, showCronLog,
   syncRouteRowsLock, renderRouteRows, saveRouting, checkSlotSecurityValidity, renderSlotSecurityRows, saveSlotSecurityConfig,
   savePortalTimingConfig, savePortalDisplayConfig, checkBlurValidity, renderBlurRows, renderVerifyRows, saveBlur,
-  switchCmsSection, restoreCmsSection, renderNoticeAdminList, openNoticeEditor, noticeAddNew, closeNoticeEditor, saveNoticeEditor, toggleNoticePin, deleteNoticeItem,
+  switchCmsSection, restoreCmsSection, renderNoticeAdminList, openNoticeEditor, noticeAddNew, closeNoticeEditor, saveNoticeEditor, toggleNoticeHidden, toggleNoticePin, deleteNoticeItem,
   saveVerifyConfig, renderDockRows, dockPv, readDockRows, addDockIcon, removeDockIcon,
   saveDock, loadAdminFaqs, renderFaqAdmin, addNewFaq, delFaq, moveFaq,
   saveFaqs, switchFaqSubTab, normRouteInput, loadRoutesConfigUI, saveRoutesConfig, ftColsFromDb,

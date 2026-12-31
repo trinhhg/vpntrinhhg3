@@ -871,7 +871,7 @@ export function createCmsGuidesModule(deps) {
               tbMod.addHandler('image', customCmsImageHandler);
               tbMod.addHandler('video', customCmsVideoHandler);
             }
-            const tbEl = document.querySelector('.ql-toolbar');
+            const tbEl = document.querySelector('#cmsEditorWrap .ql-toolbar');
             if (tbEl && !tbEl.querySelector('.ql-btn-cta')) {
               const customGroup = document.createElement('span');
               customGroup.className = 'ql-formats';

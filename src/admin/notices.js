@@ -14,6 +14,11 @@ export function createAdminNoticesModule(deps) {
   let noticeQuill = null;
   let quillPromise = null;
 
+  const NOTICE_PURIFY_CONFIG = {
+    ADD_TAGS: ['h2', 'h3', 'blockquote', 'ol', 'ul', 'li', 'u', 's', 'span', 'strong', 'em', 'a', 'img', 'hr', 'br', 'p'],
+    ADD_ATTR: ['class', 'style', 'href', 'target', 'rel', 'src', 'alt', 'data-list']
+  };
+
   const toSlug = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || ('thong-bao-' + Date.now().toString(36));
 
   const loadQuill = () => {
@@ -22,6 +27,15 @@ export function createAdminNoticesModule(deps) {
     }
     return quillPromise;
   };
+
+  function customNoticeImageHandler() {
+    if (!noticeQuill) return;
+    const url = prompt('Nhập URL ảnh (https://...)');
+    if (!url || !/^https?:\/\//i.test(url.trim())) return;
+    const range = noticeQuill.getSelection(true) || { index: noticeQuill.getLength() };
+    noticeQuill.insertEmbed(range.index, 'image', url.trim());
+    noticeQuill.setSelection(range.index + 1);
+  }
 
   async function ensureNoticeQuill() {
     if (noticeQuill) return noticeQuill;
@@ -37,8 +51,17 @@ export function createAdminNoticesModule(deps) {
           ['bold', 'italic', 'underline', 'strike'],
           [{ color: [] }, { background: [] }],
           [{ list: 'ordered' }, { list: 'bullet' }],
-          ['link', 'blockquote', 'clean']
+          [{ align: [] }],
+          ['link', 'blockquote', 'image', 'clean']
         ]
+      }
+    });
+    const tb = noticeQuill.getModule('toolbar');
+    if (tb) tb.addHandler('image', customNoticeImageHandler);
+    noticeQuill.root.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        saveNoticeEditor();
       }
     });
     return noticeQuill;
@@ -90,7 +113,8 @@ export function createAdminNoticesModule(deps) {
               <span>${fmtBank(n.updatedTs || n.ts)}</span>
             </div>
           </div>
-          <div class="flex items-center gap-1.5 shrink-0">
+          <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
+            <button type="button" onclick="toggleNoticeHidden(${idx})" title="${n.hidden ? 'Đang ẩn — Bấm để công khai' : 'Đang công khai — Bấm để ẩn'}" class="h-8 px-2.5 rounded-xl border font-bold text-xs transition whitespace-nowrap inline-flex items-center gap-1 ${n.hidden ? 'bg-amber-50 text-amber-700 border-amber-300 hover:bg-amber-100' : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'}"><i class="fas ${n.hidden ? 'fa-eye-slash' : 'fa-eye'}"></i><span>${n.hidden ? 'Đang ẩn' : 'Công khai'}</span></button>
             <button type="button" onclick="openNoticeEditor(${idx})" class="h-8 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white font-bold text-xs transition whitespace-nowrap"><i class="fas fa-pen mr-1"></i>Sửa</button>
             <button type="button" onclick="toggleNoticePin(${idx})" title="Ghim / Bỏ ghim" class="h-8 px-2.5 rounded-xl border ${n.pinned ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-500 border-slate-200 hover:border-indigo-300'} text-xs transition"><i class="fas fa-thumbtack"></i></button>
             <button type="button" onclick="deleteNoticeItem(${idx})" title="Xóa thông báo" class="h-8 px-2.5 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white text-xs transition"><i class="fas fa-trash"></i></button>
@@ -116,7 +140,7 @@ export function createAdminNoticesModule(deps) {
     const q = await ensureNoticeQuill();
     if (q) {
       q.setContents([]);
-      if (item?.html) q.clipboard.dangerouslyPasteHTML(DOMPurify.sanitize(item.html));
+      if (item?.html) q.clipboard.dangerouslyPasteHTML(DOMPurify.sanitize(item.html, NOTICE_PURIFY_CONFIG));
     }
   }
 
@@ -148,7 +172,7 @@ export function createAdminNoticesModule(deps) {
     const pinned = !!$('noticeInpPinned')?.checked;
     const hidden = !!$('noticeInpHidden')?.checked;
     const htmlRaw = noticeQuill ? noticeQuill.root.innerHTML : '';
-    const html = DOMPurify.sanitize(htmlRaw === '<p><br></p>' ? '' : htmlRaw);
+    const html = DOMPurify.sanitize(htmlRaw === '<p><br></p>' ? '' : htmlRaw, NOTICE_PURIFY_CONFIG);
 
     const list = [...arr(getNoticesDb())];
     const now = Date.now();
@@ -172,6 +196,17 @@ export function createAdminNoticesModule(deps) {
       closeNoticeEditor();
     } catch (e) {
       toast('Lỗi lưu thông báo: ' + e.message, 'err');
+    }
+  }
+
+  async function toggleNoticeHidden(idx) {
+    const list = [...arr(getNoticesDb())];
+    if (!list[idx]) return;
+    list[idx] = { ...list[idx], hidden: !list[idx].hidden, updatedTs: Date.now() };
+    try {
+      await persistNotices(list, list[idx].hidden ? 'Đã ẩn thông báo (chưa công khai)' : 'Đã công khai thông báo');
+    } catch (e) {
+      toast('Lỗi cập nhật: ' + e.message, 'err');
     }
   }
 
@@ -213,6 +248,7 @@ export function createAdminNoticesModule(deps) {
     noticeAddNew,
     closeNoticeEditor,
     saveNoticeEditor,
+    toggleNoticeHidden,
     toggleNoticePin,
     deleteNoticeItem,
     getCurCmsSection: () => curCmsSection

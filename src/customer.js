@@ -745,7 +745,29 @@ const DEF_TABS = [{
   ic: 'fab fa-app-store-ios',
   col: 'text-blue-400'
 }];
-let curGuide = 'android', curGuideSlug = '';
+const INDEX_SUBTAB_STORAGE_KEY = 'vpn_index_subtabs';
+function loadIndexSubState() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(INDEX_SUBTAB_STORAGE_KEY) || '{}');
+    return raw && typeof raw === 'object' ? raw : {};
+  } catch (e) {
+    return {};
+  }
+}
+function getIndexSubState(key, fallback) {
+  const st = loadIndexSubState();
+  return typeof st[key] === 'string' && st[key] ? st[key] : fallback;
+}
+function saveIndexSubState(key, val) {
+  if (!key || !val) return;
+  try {
+    const st = loadIndexSubState();
+    st[key] = String(val);
+    localStorage.setItem(INDEX_SUBTAB_STORAGE_KEY, JSON.stringify(st));
+  } catch (e) {}
+}
+
+let curGuide = getIndexSubState('guideCat', 'android'), curGuideSlug = '';
 const toSlug = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'bai-viet';
 const guideTabList = () => {
   const t = cfgCache.guides && cfgCache.guides._tabs;
@@ -1050,6 +1072,7 @@ async function openGuideArticle(tabId, slug, skipPush) {
   if (!art) return;
 
   curGuide = foundTab;
+  saveIndexSubState('guideCat', curGuide);
   curGuideSlug = art.slug || toSlug(art.name);
   if (!skipPush && typeof router !== 'undefined') {
     const targetOid = (oCache && oCache.id) || currentUrlOrderId || '';
@@ -2864,11 +2887,12 @@ function genHTML(rawPkg) {
  </div>`;
 }
 
-let currentPackageFilter = 'all';
+let currentPackageFilter = getIndexSubState('pkgFilter', 'all');
 
-function renderPackages(filter) {
+function renderPackages(filter, opts = {}) {
   const nextFilter = filter || currentPackageFilter || 'all';
   currentPackageFilter = nextFilter;
+  if (filter && !opts.skipPersist) saveIndexSubState('pkgFilter', nextFilter);
   ['htab', 'ptab'].forEach(p => ['all', 'travel', 'cycle', 'usage'].forEach(t => {
     const b = $(`${p}-${t}`);
     if (!b) return;
@@ -4970,16 +4994,16 @@ function ensurePortalStatusDom() {
         <div class="flex flex-col items-center">
           <div class="relative w-16 h-16 flex items-center justify-center rounded-full bg-orange-100 dark:bg-orange-900/30 border-4 border-white dark:border-slate-800 shadow-sm mb-4 mx-auto"><i class="fas fa-clock-rotate-left text-3xl text-orange-500 dark:text-orange-400"></i> <span class="absolute -top-1 -right-1 flex h-4 w-4"> <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75"></span> <span class="relative inline-flex rounded-full h-4 w-4 bg-orange-500 border-2 border-white dark:border-slate-800"></span> </span></div>
           <h4 id="pendingTimeoutTitle" class="font-extrabold text-orange-700 dark:text-orange-400 text-sm md:text-lg uppercase" data-i18n="pending_timeout">${esc(t('pending_timeout', lang))}</h4>
-          <p id="pendingTimeoutDesc" class="text-orange-600 dark:text-orange-300 text-sm md:text-base font-bold mt-1 mb-3 max-w-lg" data-i18n="pending_timeout_desc">${esc(t('pending_timeout_desc', lang))}</p>
+          <p id="pendingTimeoutDesc" class="text-orange-600 dark:text-orange-300 text-sm md:text-base font-bold mt-1 mb-3 max-w-lg md:max-w-2xl" data-i18n="pending_timeout_desc">${esc(t('pending_timeout_desc', lang))}</p>
           <div id="pendingTimeoutOrderWrap" class="hidden mb-3 inline-flex items-center gap-2 bg-white dark:bg-slate-900 border border-orange-200 dark:border-orange-500/40 rounded-xl px-3.5 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer hover:border-orange-400 transition" onclick="copyText(document.getElementById('pendingTimeoutOrderCode')?.textContent?.trim() || '')">
             <span data-i18n="pending_timeout_order_label">${esc(t('pending_timeout_order_label', lang))}</span>
             <strong id="pendingTimeoutOrderCode" class="font-mono text-indigo-600 dark:text-indigo-300 font-black"></strong>
             <i class="far fa-copy text-slate-400" aria-hidden="true"></i>
           </div>
-          <div class="w-full max-w-md mx-auto bg-white/80 dark:bg-black border border-orange-200 dark:border-orange-500/50 rounded-2xl px-4 py-3 shadow-sm text-left mb-3">
+          <div class="w-full max-w-md md:max-w-2xl lg:max-w-3xl mx-auto bg-white/85 dark:bg-black border border-orange-200 dark:border-orange-500/50 rounded-2xl px-4 py-3 md:px-6 md:py-4 shadow-sm text-left mb-4">
             <div class="flex items-start gap-3">
-              <i class="fas fa-circle-info text-orange-400 mt-0.5"></i>
-              <p class="text-orange-800 dark:text-orange-300 text-xs md:text-sm font-medium" data-i18n="pending_timeout_hint">${esc(t('pending_timeout_hint', lang))}</p>
+              <i class="fas fa-circle-info text-orange-400 mt-0.5 shrink-0"></i>
+              <p class="text-orange-800 dark:text-orange-300 text-xs md:text-sm font-medium leading-relaxed" data-i18n="pending_timeout_hint">${esc(t('pending_timeout_hint', lang))}</p>
             </div>
           </div>
           <button type="button" id="btnRecheckPendingOrder" onclick="recheckPendingOrderNow()" class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-5 py-2.5 rounded-xl text-xs md:text-sm shadow-sm transition active:scale-95">
@@ -4996,16 +5020,16 @@ function ensurePortalStatusDom() {
     <div id="portalContentManual" class="hidden bg-gradient-to-br from-amber-50 via-white to-orange-50 dark:from-black dark:via-black dark:to-black border border-amber-200 dark:border-amber-500/80 p-6 md:p-8 rounded-3xl flex flex-col items-center text-center mb-6 shadow-sm dark:shadow-[0_0_15px_rgba(245,158,11,0.2)]">
       <div class="loader-ring amber"><i class="fas fa-hourglass-half"></i></div>
       <h4 class="font-extrabold text-amber-800 dark:text-amber-400 text-sm md:text-lg uppercase" data-i18n="pending_manual_title">${esc(t('pending_manual_title', lang))}</h4>
-      <p class="text-amber-700 dark:text-amber-300 text-xs md:text-sm font-bold mt-1 mb-3 max-w-md" data-i18n="pending_manual_desc">${esc(t('pending_manual_desc', lang))}</p>
+      <p class="text-amber-700 dark:text-amber-300 text-xs md:text-sm font-bold mt-1 mb-3 max-w-md md:max-w-2xl" data-i18n="pending_manual_desc">${esc(t('pending_manual_desc', lang))}</p>
       <div id="manualPendingOrderWrap" class="hidden mb-4 inline-flex items-center gap-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-500/40 rounded-xl px-3.5 py-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer hover:border-amber-400 transition" onclick="copyText(document.getElementById('manualPendingOrderCode')?.textContent?.trim() || '')">
         <span data-i18n="pending_timeout_order_label">${esc(t('pending_timeout_order_label', lang))}</span>
         <strong id="manualPendingOrderCode" class="font-mono text-amber-700 dark:text-amber-300 font-black"></strong>
         <i class="far fa-copy text-slate-400" aria-hidden="true"></i>
       </div>
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full max-w-2xl mb-5">
-        <div class="flex items-center gap-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-amber-800 dark:text-amber-400 text-left"><b class="bg-amber-500 text-white w-[22px] h-[22px] rounded-full flex items-center justify-center shrink-0">1</b><span data-i18n="manual_step_1">${esc(t('manual_step_1', lang))}</span></div>
-        <div class="flex items-center gap-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-amber-800 dark:text-amber-400 text-left"><b class="bg-amber-500 text-white w-[22px] h-[22px] rounded-full flex items-center justify-center shrink-0">2</b><span data-i18n="manual_step_2">${esc(t('manual_step_2', lang))}</span></div>
-        <div class="flex items-center gap-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-amber-800 dark:text-amber-400 text-left"><b class="bg-amber-500 text-white w-[22px] h-[22px] rounded-full flex items-center justify-center shrink-0">3</b><span data-i18n="manual_step_3">${esc(t('manual_step_3', lang))}</span></div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full max-w-2xl lg:max-w-4xl mb-5">
+        <div class="flex items-center gap-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-xs font-bold text-amber-800 dark:text-amber-400 text-left"><b class="bg-amber-500 text-white w-[22px] h-[22px] rounded-full flex items-center justify-center shrink-0">1</b><span data-i18n="manual_step_1">${esc(t('manual_step_1', lang))}</span></div>
+        <div class="flex items-center gap-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-xs font-bold text-amber-800 dark:text-amber-400 text-left"><b class="bg-amber-500 text-white w-[22px] h-[22px] rounded-full flex items-center justify-center shrink-0">2</b><span data-i18n="manual_step_2">${esc(t('manual_step_2', lang))}</span></div>
+        <div class="flex items-center gap-2 bg-white dark:bg-slate-900 border border-amber-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-xs font-bold text-amber-800 dark:text-amber-400 text-left"><b class="bg-amber-500 text-white w-[22px] h-[22px] rounded-full flex items-center justify-center shrink-0">3</b><span data-i18n="manual_step_3">${esc(t('manual_step_3', lang))}</span></div>
       </div>
       <div class="flex gap-3 flex-wrap justify-center"><a href="https://zalo.me/0917678211" target="_blank" class="bg-[#0068ff]/85 dark:bg-[#0068ff]/30 text-white dark:text-[#66a3ff] font-bold py-2.5 px-6 rounded-xl flex items-center gap-2 text-sm shadow-md hover:scale-105 transition"><i class="fas fa-comment-dots"></i> Zalo Admin</a> <button type="button" onclick="openWechatModal()" class="bg-[#07C160]/85 dark:bg-[#07C160]/30 text-white dark:text-[#20d877] font-bold py-2.5 px-6 rounded-xl flex items-center gap-2 text-sm shadow-md hover:scale-105 transition"><i class="fab fa-weixin"></i> WeChat</button></div>
     </div>
@@ -5013,8 +5037,8 @@ function ensurePortalStatusDom() {
       <div class="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-red-500 to-rose-500"></div>
       <div class="relative w-20 h-20 flex items-center justify-center rounded-2xl bg-white dark:bg-slate-800 border border-red-200 dark:border-red-900/50 shadow-md mb-5 mx-auto transform rotate-3 hover:rotate-0 transition-transform duration-300"><i class="fas fa-file-circle-xmark text-4xl text-red-500"></i> <span class="absolute -top-2 -right-2 flex h-5 w-5"> <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span> <span class="relative inline-flex rounded-full h-5 w-5 bg-red-500 border-2 border-white dark:border-slate-800 items-center justify-center shadow-sm"> <i class="fas fa-exclamation text-[10px] text-white"></i> </span> </span></div>
       <h4 class="font-black text-red-800 dark:text-red-400 text-base md:text-xl uppercase tracking-wide" data-i18n="failed_title">${esc(t('failed_title', lang))}</h4>
-      <p class="text-red-600 dark:text-red-400 text-sm md:text-base font-semibold mt-1 mb-5" data-i18n="failed_subtitle">${esc(t('failed_subtitle', lang))}</p>
-      <div class="w-full max-w-sm mx-auto bg-white dark:bg-slate-900 border-2 border-red-100 dark:border-red-900/50 rounded-2xl p-5 shadow-inner mb-6 text-left relative mt-2">
+      <p class="text-red-600 dark:text-red-400 text-sm md:text-base font-semibold mt-1 mb-5 max-w-lg md:max-w-2xl" data-i18n="failed_subtitle">${esc(t('failed_subtitle', lang))}</p>
+      <div class="w-full max-w-md md:max-w-2xl lg:max-w-3xl mx-auto bg-white dark:bg-slate-900 border-2 border-red-100 dark:border-red-900/50 rounded-2xl p-5 md:p-6 shadow-inner mb-6 text-left relative mt-2">
         <div class="absolute -top-3.5 left-4 bg-gradient-to-r from-red-500 to-rose-500 text-white text-[11px] font-black uppercase px-3 py-1 rounded-lg shadow-sm tracking-wider flex items-center gap-1.5 border border-white dark:border-slate-900"><i class="fas fa-triangle-exclamation"></i> <span data-i18n="failed_reason_badge">${esc(t('failed_reason_badge', lang))}</span></div>
         <span id="failReasonText" class="font-mono text-slate-700 dark:text-slate-300 font-bold text-sm md:text-base block mt-2 whitespace-normal break-words" data-i18n="pending_timeout">${esc(t('pending_timeout', lang))}</span>
       </div>
@@ -5026,7 +5050,7 @@ function ensurePortalStatusDom() {
     <div id="portalContentLoadError" class="hidden bg-slate-50 dark:bg-[#0a0a0a] border border-slate-200 dark:border-white/10 p-6 md:p-8 rounded-3xl flex flex-col items-center text-center mb-5 shadow-sm">
       <div class="w-14 h-14 rounded-2xl bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 flex items-center justify-center text-2xl mb-3"><i class="fas fa-wifi"></i></div>
       <h4 id="portalLoadErrorTitle" class="font-extrabold text-slate-800 dark:text-white text-base md:text-lg" data-i18n="portal_load_err_title">${esc(t('portal_load_err_title', lang))}</h4>
-      <p id="portalLoadErrorDesc" class="text-xs md:text-sm text-slate-500 dark:text-slate-400 mt-1 mb-4 max-w-md" data-i18n="portal_load_err_desc">${esc(t('portal_load_err_desc', lang))}</p>
+      <p id="portalLoadErrorDesc" class="text-xs md:text-sm text-slate-500 dark:text-slate-400 mt-1 mb-4 max-w-md md:max-w-2xl" data-i18n="portal_load_err_desc">${esc(t('portal_load_err_desc', lang))}</p>
       <button type="button" onclick="retryPortalOrderLoad()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-6 py-2.5 rounded-xl text-xs md:text-sm shadow-sm transition flex items-center gap-2"> <i class="fas fa-rotate-right"></i><span data-i18n="retry_now">${esc(t('retry_now', lang))}</span> </button>
     </div>
   `;
@@ -5614,7 +5638,7 @@ function enterPortal(o, auto) {
   if (!auto) {
     switchPortalTab('p-home', false, true);
   }
-  renderPackages('all');
+  renderPackages(currentPackageFilter || 'all', { skipPersist: true });
   pollLoop();
   document.body.classList.remove('checkout-active');
   updateFloatingSupportVisibility();
@@ -5804,7 +5828,7 @@ function showLandingPage() {
     canonicalPath: '/',
     robots: 'index, follow'
   });
-  renderPackages('all');
+  renderPackages(currentPackageFilter || 'all', { skipPersist: true });
   updateFloatingSupportVisibility();
   applyFooterSlugVisibility();
   updatePwaVisibility();
@@ -5857,7 +5881,8 @@ function showPolicyPage(targetSection, skipPush = false) {
 
 // ==================== TAB THÔNG BÁO (RIÊNG ĐƠN HÀNG + HỆ THỐNG) ====================
 let noticesCache = [];
-let curNoticeSubTab = 'order';
+let curNoticeSubTab = getIndexSubState('noticeSubTab', 'order');
+let curNoticeSlug = '';
 
 function getNoticeReadSet(storageKey) {
   try {
@@ -5922,8 +5947,9 @@ function fmtNoticeTime(ts) {
   }
 }
 
-function switchNoticeSubTab(sub) {
+function switchNoticeSubTab(sub, opts = {}) {
   curNoticeSubTab = sub === 'system' ? 'system' : 'order';
+  if (opts.persist !== false) saveIndexSubState('noticeSubTab', curNoticeSubTab);
   const bOrd = $('btnNoticeSubOrder');
   const bSys = $('btnNoticeSubSystem');
   if (bOrd) {
@@ -5942,7 +5968,7 @@ function switchNoticeSubTab(sub) {
     bSys.classList.toggle('shadow-xs', curNoticeSubTab === 'system');
     bSys.classList.toggle('text-slate-600', curNoticeSubTab !== 'system');
   }
-  closeNoticeArticle(true);
+  if (!opts.skipClose) closeNoticeArticle(true, !!opts.skipPush);
   renderNoticesTab();
 }
 
@@ -5956,21 +5982,42 @@ function markOrderNoticeRead(id) {
   renderNoticesTab();
 }
 
-function openNoticeArticle(slugOrId) {
+function getNoticeExcerpt(item) {
+  const sum = String(item?.summary || '').trim();
+  if (sum) return sum;
+  const html = String(item?.html || '').trim();
+  if (!html) return '';
+  return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
+}
+
+function openNoticeArticle(slugOrId, skipPush = false) {
   const sysList = Array.isArray(noticesCache) ? noticesCache.filter(n => n && n.hidden !== true) : [];
   const item = sysList.find(n => String(n.slug || '') === String(slugOrId) || String(n.id || '') === String(slugOrId));
   if (!item) return;
+  curNoticeSubTab = 'system';
+  saveIndexSubState('noticeSubTab', 'system');
+  const artSlug = String(item.slug || item.id || '');
+  curNoticeSlug = artSlug;
+  if (!skipPush && typeof router !== 'undefined' && artSlug) {
+    const targetOid = (oCache && oCache.id) || currentUrlOrderId || (location.pathname.match(/\/(DH[A-Za-z0-9_-]+)/) || [])[1] || '';
+    if (targetOid) {
+      router.navigate(`/portal/order/${encodeURIComponent(normOrderIdClean(targetOid))}/notices/${encodeURIComponent(artSlug)}`);
+    } else {
+      router.navigate(`/portal/notices/${encodeURIComponent(artSlug)}`);
+    }
+  }
   const sysRead = getNoticeReadSet('vpn_notice_read_sys');
   sysRead.add(String(item.id || item.slug));
   saveNoticeReadSet('vpn_notice_read_sys', sysRead);
   updateNoticeBadges();
   $('noticeListPane')?.classList.add('hidden');
   $('noticeDetailView')?.classList.remove('hidden');
+  applyFooterSlugVisibility('p-notice');
   if ($('noticeDetailTitle')) $('noticeDetailTitle').textContent = item.title || '';
   if ($('noticeDetailMeta')) {
     $('noticeDetailMeta').innerHTML = `
-      <span class="px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 font-black text-[10px] whitespace-nowrap">${esc(item.tag || 'Thông báo')}</span>
-      ${item.pinned ? '<span class="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 font-bold text-[10px] whitespace-nowrap">📌 Ghim</span>' : ''}
+      <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 font-extrabold text-[11px] whitespace-nowrap">${esc(item.tag || 'Thông báo')}</span>
+      ${item.pinned ? '<span class="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 font-bold text-[11px] whitespace-nowrap">📌 Ghim</span>' : ''}
       <span class="text-slate-400 font-semibold">${esc(fmtNoticeTime(item.updatedTs || item.ts))}</span>
     `;
   }
@@ -5982,10 +6029,22 @@ function openNoticeArticle(slugOrId) {
   }
 }
 
-function closeNoticeArticle(silent = false) {
+function closeNoticeArticle(silent = false, skipPush = false) {
+  const wasOpen = Boolean(curNoticeSlug) || !($('noticeDetailView')?.classList.contains('hidden'));
+  curNoticeSlug = '';
   $('noticeDetailView')?.classList.add('hidden');
   $('noticeListPane')?.classList.remove('hidden');
-  if (!silent) renderNoticesTab();
+  if (!silent && !skipPush && wasOpen && typeof router !== 'undefined') {
+    const targetOid = (oCache && oCache.id) || currentUrlOrderId || (location.pathname.match(/\/(DH[A-Za-z0-9_-]+)/) || [])[1] || '';
+    const baseNoticeUrl = targetOid ? `/portal/order/${encodeURIComponent(normOrderIdClean(targetOid))}/notices` : '/portal/notices';
+    if (location.pathname !== baseNoticeUrl && location.pathname.includes('/notices/')) {
+      router.navigate(baseNoticeUrl);
+    }
+  }
+  if (!silent) {
+    applyFooterSlugVisibility('p-notice');
+    renderNoticesTab();
+  }
 }
 
 function markAllPortalNoticesRead() {
@@ -6008,6 +6067,7 @@ function renderNoticesTab() {
   updateNoticeBadges();
   const wrap = $('noticeItemsWrap');
   if (!wrap) return;
+  const newLabel = esc(t('notice_new_badge', lang) || 'Mới');
   if (curNoticeSubTab === 'order') {
     const list = Array.isArray(oCache?.orderNotices) ? oCache.orderNotices : [];
     const ordKey = getOrderNoticeStorageKey();
@@ -6018,17 +6078,25 @@ function renderNoticesTab() {
     }
     wrap.innerHTML = list.map(n => {
       const unread = n.id && !readSet.has(String(n.id));
+      const isData = Boolean(n.gb);
       return `
-        <div onclick="markOrderNoticeRead('${esc(n.id || '')}')" class="cursor-pointer rounded-2xl p-3.5 sm:p-4 border transition flex items-start justify-between gap-3 ${unread ? 'border-indigo-300 dark:border-indigo-500/40 bg-indigo-50/60 dark:bg-indigo-950/30' : 'border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-white/5 opacity-85'}">
-          <div class="min-w-0 flex-1 space-y-1">
-            <div class="flex items-center gap-2 flex-wrap">
-              <span class="w-2 h-2 rounded-full shrink-0 ${unread ? 'bg-rose-500' : 'bg-slate-300 dark:bg-slate-600'}"></span>
-              ${n.gb ? `<span class="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-black text-[10px] whitespace-nowrap">${esc(n.gb)} GB</span>` : ''}
-              <span class="font-extrabold text-xs sm:text-sm text-slate-800 dark:text-slate-100">${esc(n.title || 'Thông báo đơn hàng')}</span>
+        <div onclick="markOrderNoticeRead('${esc(n.id || '')}')" class="group cursor-pointer rounded-2xl p-3.5 sm:p-4 border transition-all ${unread ? 'border-indigo-300 dark:border-indigo-500/50 bg-indigo-50/45 dark:bg-indigo-950/25 shadow-xs' : 'border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#11131a] hover:border-slate-300 dark:hover:border-white/20'}">
+          <div class="flex items-start gap-3">
+            <div class="w-9 h-9 rounded-xl shrink-0 flex items-center justify-center text-sm ${isData ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400' : 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400'}">
+              <i class="fas ${isData ? 'fa-chart-pie' : 'fa-bell'}" aria-hidden="true"></i>
             </div>
-            ${n.body ? `<p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed pl-4">${esc(n.body)}</p>` : ''}
+            <div class="min-w-0 flex-1 space-y-1.5">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  ${n.gb ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 font-black text-[10.5px] whitespace-nowrap">${esc(n.gb)} GB</span>` : ''}
+                  ${unread ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300 font-black text-[10px] whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>${newLabel}</span>` : ''}
+                </div>
+                <span class="text-[11px] font-semibold text-slate-400 whitespace-nowrap shrink-0">${esc(fmtNoticeTime(n.ts))}</span>
+              </div>
+              <div class="font-extrabold text-[13.5px] sm:text-[15px] text-slate-800 dark:text-slate-100 leading-snug">${esc(n.title || 'Thông báo đơn hàng')}</div>
+              ${n.body ? `<p class="text-xs sm:text-[13px] text-slate-600 dark:text-slate-300 leading-relaxed">${esc(n.body)}</p>` : ''}
+            </div>
           </div>
-          <span class="text-[10.5px] font-semibold text-slate-400 whitespace-nowrap shrink-0">${esc(fmtNoticeTime(n.ts))}</span>
         </div>
       `;
     }).join('');
@@ -6043,28 +6111,41 @@ function renderNoticesTab() {
     return;
   }
   const tagCls = {
-    'Bảo trì': 'bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300',
-    'Cập nhật': 'bg-indigo-100 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300',
-    'Khuyến mãi': 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300',
-    'Thông báo': 'bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300'
+    'Bảo trì': 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200/70 dark:border-rose-500/30',
+    'Cập nhật': 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200/70 dark:border-indigo-500/30',
+    'Khuyến mãi': 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200/70 dark:border-emerald-500/30',
+    'Thông báo': 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200/70 dark:border-amber-500/30'
   };
+  const viewDetailTxt = esc(t('notice_view_detail', lang) || 'Xem chi tiết');
+  const targetOid = (oCache && oCache.id) || currentUrlOrderId || '';
   wrap.innerHTML = sysList.map(n => {
     const key = String(n.id || n.slug || '');
+    const slug = String(n.slug || n.id || '');
     const unread = key && !sysRead.has(key);
-    const tc = tagCls[n.tag] || 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200';
+    const tc = tagCls[n.tag] || 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200 border-slate-200/70 dark:border-white/15';
+    const excerpt = getNoticeExcerpt(n);
+    const href = targetOid
+      ? `/portal/order/${encodeURIComponent(normOrderIdClean(targetOid))}/notices/${encodeURIComponent(slug)}`
+      : `/portal/notices/${encodeURIComponent(slug)}`;
     return `
-      <div onclick="openNoticeArticle('${esc(n.slug || n.id || '')}')" class="cursor-pointer rounded-2xl p-3.5 sm:p-4 border transition flex items-start justify-between gap-3 hover:border-indigo-300 dark:hover:border-indigo-500/50 ${unread ? 'border-indigo-300 dark:border-indigo-500/40 bg-indigo-50/50 dark:bg-indigo-950/25' : 'border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-white/5'}">
-        <div class="min-w-0 flex-1 space-y-1">
+      <a href="${esc(href)}" onclick="event.preventDefault();openNoticeArticle('${esc(slug)}')" class="group block cursor-pointer rounded-2xl p-3.5 sm:p-4 border transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${unread ? 'border-indigo-300 dark:border-indigo-500/50 bg-indigo-50/40 dark:bg-indigo-950/25 hover:border-indigo-400' : 'border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#11131a] hover:border-indigo-300 dark:hover:border-indigo-500/40'}">
+        <div class="flex items-center justify-between gap-2 mb-2">
           <div class="flex items-center gap-1.5 flex-wrap">
-            <span class="w-2 h-2 rounded-full shrink-0 ${unread ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-600'}"></span>
-            ${n.pinned ? '<span class="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-black text-[10px] whitespace-nowrap">📌 Ghim</span>' : ''}
-            <span class="px-2 py-0.5 rounded-md font-black text-[10px] whitespace-nowrap ${tc}">${esc(n.tag || 'Thông báo')}</span>
-            <span class="font-extrabold text-xs sm:text-sm text-slate-800 dark:text-slate-100">${esc(n.title || '')}</span>
+            <span class="px-2.5 py-0.5 rounded-full border font-extrabold text-[10.5px] whitespace-nowrap ${tc}">${esc(n.tag || 'Thông báo')}</span>
+            ${n.pinned ? '<span class="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-extrabold text-[10.5px] whitespace-nowrap">📌 Ghim</span>' : ''}
+            ${unread ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100/90 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 font-black text-[10px] whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>${newLabel}</span>` : ''}
           </div>
-          ${n.summary ? `<p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed pl-3.5 line-clamp-2">${esc(n.summary)}</p>` : ''}
+          <span class="text-[11px] font-semibold text-slate-400 whitespace-nowrap shrink-0">${esc(fmtNoticeTime(n.updatedTs || n.ts))}</span>
         </div>
-        <span class="text-[10.5px] font-semibold text-slate-400 whitespace-nowrap shrink-0">${esc(fmtNoticeTime(n.updatedTs || n.ts))}</span>
-      </div>
+        <h3 class="font-extrabold text-[14px] sm:text-[15.5px] text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors leading-snug">${esc(n.title || '')}</h3>
+        ${excerpt ? `<p class="text-xs sm:text-[13px] text-slate-600 dark:text-slate-300 leading-relaxed mt-1.5 line-clamp-2">${esc(excerpt)}</p>` : ''}
+        <div class="mt-3 pt-2.5 border-t border-slate-100 dark:border-white/10 flex items-center justify-end">
+          <span class="inline-flex items-center gap-1.5 text-xs font-extrabold text-indigo-600 dark:text-indigo-400 group-hover:gap-2 transition-all whitespace-nowrap">
+            <span>${viewDetailTxt}</span>
+            <i class="fas fa-arrow-right text-[10px]" aria-hidden="true"></i>
+          </span>
+        </div>
+      </a>
     `;
   }).join('');
 }
@@ -6118,8 +6199,8 @@ function switchPortalTab(tabId, fromUpgrade = false, skipPush = false) {
         router.navigate('/portal/notices');
       }
     }
-    if (!oCache) curNoticeSubTab = 'system';
-    switchNoticeSubTab(curNoticeSubTab);
+    if (!oCache && !targetOid) curNoticeSubTab = 'system';
+    switchNoticeSubTab(curNoticeSubTab, { persist: false, skipPush: true });
     loadConfig().then(() => renderNoticesTab());
     return;
   }
@@ -6142,7 +6223,7 @@ function switchPortalTab(tabId, fromUpgrade = false, skipPush = false) {
         preserveStoreModeOnRoute = false;
       }
     }
-    renderPackages('all');
+    renderPackages(fromUpgrade ? 'all' : (currentPackageFilter || 'all'), { skipPersist: true });
     return;
   }
 
@@ -6419,10 +6500,32 @@ function setupAppRoutes(onlyCustom = false) {
     const isPop = consumePopstateNav();
     const slug = match && match.data && match.data.slug ? decodeURIComponent(match.data.slug) : '';
     switchPortalTab('p-notice', false, true);
-    curNoticeSubTab = 'system';
+    switchNoticeSubTab('system', { skipClose: true, skipPush: true });
     await loadConfig();
-    if (slug) openNoticeArticle(slug);
+    if (slug) openNoticeArticle(slug, true);
     applyRouteScroll(`/portal/notices/${slug}`, isPop);
+  });
+  router.on(/^\/?portal\/order\/(DH[A-Za-z0-9_-]{6,25})\/notices\/([^/?#]+)\/?$/, async (match) => {
+    const isPop = consumePopstateNav();
+    const rawOid = match && match.data && match.data[0] ? decodeURIComponent(match.data[0]) : '';
+    const slug = match && match.data && match.data[1] ? decodeURIComponent(match.data[1]) : '';
+    const cleanId = normOrderIdClean(rawOid);
+    if (!cleanId) return router.navigate('/');
+    const routeKey = `/portal/order/${cleanId}/notices/${slug}`;
+    const openDetail = async () => {
+      switchPortalTab('p-notice', false, true);
+      switchNoticeSubTab('system', { skipClose: true, skipPush: true });
+      await loadConfig();
+      if (slug) openNoticeArticle(slug, true);
+      applyRouteScroll(routeKey, isPop);
+    };
+    if (oCache && normOrderIdClean(oCache.id) === cleanId) {
+      enterPortal(oCache, true);
+      await openDetail();
+      return;
+    }
+    const ok = await openPortalByOrderId(cleanId, false);
+    if (ok) await openDetail();
   });
   router.on(/^\/?portal\/order\/(DH[A-Za-z0-9_-]{6,25})\/notices\/?$/, async (match) => {
     const isPop = consumePopstateNav();

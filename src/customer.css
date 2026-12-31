@@ -1703,3 +1703,18 @@ body.has-bottom-notice main {
 .wp-ft-custom-text #footerCopyright {
   color: inherit !important;
 }
+
+@media (max-width: 767px) {
+  #desktopPortalNav {
+    display: none !important;
+  }
+}
+
+#noticeDetailBody h2 { font-size: 1.25rem; font-weight: 800; margin: 1rem 0 0.5rem; }
+#noticeDetailBody h3 { font-size: 1.05rem; font-weight: 800; margin: 0.85rem 0 0.4rem; }
+#noticeDetailBody ul, #noticeDetailBody ol { padding-left: 1.4rem; margin: 0.5rem 0; }
+#noticeDetailBody ul { list-style-type: disc; }
+#noticeDetailBody ol { list-style-type: decimal; }
+#noticeDetailBody blockquote { border-left: 4px solid #6366f1; padding: 0.5rem 0.9rem; margin: 0.75rem 0; background: rgba(99, 102, 241, 0.06); border-radius: 0 0.5rem 0.5rem 0; }
+#noticeDetailBody a { color: #4f46e5; text-decoration: underline; }
+html.dark #noticeDetailBody a { color: #818cf8; }
