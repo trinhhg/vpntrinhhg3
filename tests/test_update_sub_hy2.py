@@ -106,7 +106,7 @@ class TestUpdateSubHy2(unittest.TestCase):
             self.assertEqual(dup_proxy[0]["fingerprint"], SECOND_HEX)
             self.assertIs(dup_proxy[0]["skip-cert-verify"], False)
 
-    def test_process_b64_uri_input_enriches_hy2_b64_and_yaml(self):
+    def test_process_b64_uri_input_enriches_hy2_b64_and_stays_compact(self):
         raw_uris = "\n".join([
             "hysteria2://pw@hy-missing.example.com:60000?sni=apple.com&insecure=1#SG01",
             "vless://11111111-1111-1111-1111-111111111111@vless.example.com:443?type=tcp&security=reality&pbk=pk1&sid=01&sni=hoyoverse.com#HK01",
@@ -118,23 +118,40 @@ class TestUpdateSubHy2(unittest.TestCase):
         decoded = base64.b64decode(b64_out + "=" * ((-len(b64_out)) % 4)).decode("utf-8")
         self.assertIn(f"hy-missing.example.com:60000?sni=apple.com&insecure=0&pinSHA256={NORM_HEX}", decoded)
         self.assertIn("vless.example.com:443", decoded)
-        self.assertIn(f"fingerprint: {NORM_HEX}", yaml_out)
-        self.assertIn("skip-cert-verify: false", yaml_out)
-        self.assertIn("vless.example.com", sb_out)
+        # Standard providers return empty yaml/singbox; worker.js renders them dynamically (Single Source of Truth)
+        self.assertEqual(yaml_out, "")
+        self.assertEqual(sb_out, "")
 
     def test_info_nodes_have_tls_and_hk_tw_flags_never_use_cn(self):
         import json as _json
 
-        sb = _json.loads(update_sub.build_singbox_full([], "liangxin"))
+        custom_sb_input = _json.dumps({
+            "dns": {"servers": []},
+            "inbounds": [],
+            "outbounds": [
+                {"type": "selector", "tag": "proxy", "outbounds": ["auto", "HK01"]},
+                {"type": "urltest", "tag": "auto", "outbounds": ["HK01"]},
+                {"type": "direct", "tag": "direct"},
+                {"type": "block", "tag": "block"},
+                {"type": "dns", "tag": "dns-out"},
+                {
+                    "type": "vless", "tag": "HK01",
+                    "server": "hk.example.com", "server_port": 443,
+                    "uuid": "11111111-1111-1111-1111-111111111111",
+                    "tls": {"enabled": True, "server_name": "apple.com"},
+                },
+            ],
+            "route": {"rules": [], "final": "proxy"},
+        })
+        _, yaml_out, sb_out = update_sub.process_b64(custom_sb_input, "custom_v7", hy2_pin_cache={})
+        self.assertEqual(yaml_out, "")
+        sb = _json.loads(sb_out)
         info_obs = [o for o in sb["outbounds"] if o.get("server") == "127.0.0.1"]
         self.assertGreaterEqual(len(info_obs), 2)
         for io in info_obs:
             self.assertEqual(io.get("tls"), {"enabled": True, "server_name": "vpntrinhhg.pages.dev"})
 
         self.assertIn("security=tls&sni=vpntrinhhg.pages.dev#", update_sub.INFO_VLESS_PREFIX)
-        yaml_str = update_sub.build_yaml([], "liangxin")
-        self.assertIn("tls: true", yaml_str)
-        self.assertIn("servername: vpntrinhhg.pages.dev", yaml_str)
 
         for raw in ["🇨🇳香港 01|CMCU", "🇨🇳 香港专线02", "中国香港 BGP 03", "香港 04", "🇨🇳Hong Kong 05"]:
             for fn in (update_sub.clean_liangxin_node, update_sub.clean_djjc_node, update_sub.clean_universal_node):
@@ -273,24 +290,16 @@ class TestUpdateSubHy2(unittest.TestCase):
         b64_out, yaml_str, sb_str = update_sub.process_b64(uri, "https://m1.tohno-2.top/oosaka/demo12345", hy2_pin_cache={})
         dec = base64.b64decode(b64_out + "=" * ((-len(b64_out)) % 4)).decode("utf-8")
         self.assertIn("pq=1", dec)
-        self.assertIn("support-x25519mlkem768: true", yaml_str)
-        self.assertIn("ipv6: false", yaml_str)
-        self.assertIn("keep-alive-idle: 15", yaml_str)
-        self.assertIn("keep-alive-interval: 30", yaml_str)
-        self.assertIn("sniffer:", yaml_str)
-        self.assertIn("lazy: true", yaml_str)
-        self.assertIn("DOMAIN,m1.tohno-2.top,DIRECT", yaml_str)
-        self.assertIn("PROCESS-NAME,qbittorrent.exe,DIRECT", yaml_str)
+        # Compact KV payload: YAML/Sing-box rendering is handled solely by worker.js
+        self.assertEqual(yaml_str, "")
+        self.assertEqual(sb_str, "")
 
-        sb = json.loads(sb_str)
-        proc_rules = [r for r in sb["route"]["rules"] if "process_name" in r]
-        self.assertEqual(len(proc_rules), 1)
-        self.assertEqual(proc_rules[0]["outbound"], "direct")
-        self.assertIn("qbittorrent.exe", proc_rules[0]["process_name"])
-
-        # Round-trip from URI keeps support-x25519mlkem768
-        _, yaml_str2, _ = update_sub.process_b64(dec, "Kitty", hy2_pin_cache={})
-        self.assertIn("support-x25519mlkem768: true", yaml_str2)
+        # Round-trip from URI keeps pq=1 inside base64
+        b64_out2, yaml_str2, sb_str2 = update_sub.process_b64(dec, "Kitty", hy2_pin_cache={})
+        dec2 = base64.b64decode(b64_out2 + "=" * ((-len(b64_out2)) % 4)).decode("utf-8")
+        self.assertIn("pq=1", dec2)
+        self.assertEqual(yaml_str2, "")
+        self.assertEqual(sb_str2, "")
 
 
 if __name__ == "__main__":

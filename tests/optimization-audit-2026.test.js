@@ -98,4 +98,85 @@ describe('Optimization Audit 2026 — Regression & Lean Bundle Checks', () => {
     expect(viteCfg).toContain('stripFontAwesomeTtf');
     expect(viteCfg).not.toContain('vendor-tabulator');
   });
+
+  it('#12: Single Source of Truth — update_sub.py bỏ DNS/Rules/builders trùng lặp, worker.js render độc lập 3 nguồn từ body_b64', async () => {
+    const pySrc = readText('update_sub.py');
+    for (const sym of ['KITTY_RULES =', 'LIANGXIN_RULES =', 'DJJC_RULES =', 'def build_yaml(', 'def build_singbox_full(']) {
+      expect(pySrc).not.toContain(sym);
+    }
+
+    const pinHex = '2b6c9b75b2ef903fbe66ee91d1801941dea0ddb5429505ae3bce65e2fb17ad45';
+    const b64 = (s) => Buffer.from(s, 'utf8').toString('base64');
+    const lxB64 = b64(`hysteria2://pw@lx.example.com:60000?sni=apple.com&insecure=0&pinSHA256=${pinHex}#SG01`);
+    const djB64 = b64(`hysteria2://pw@dj.example.com:60000?sni=bing.com&insecure=0&pinSHA256=${pinHex}#HK01`);
+    const ktB64 = b64('vless://22222222-2222-2222-2222-222222222222@us1.example.com:443?type=tcp&security=reality&pbk=TESTPK&sid=abcd1234&sni=www.apple.com&fp=chrome&pq=1#US01');
+
+    const kvStore = new Map([
+      ['GLOBAL_ROUTER', JSON.stringify({
+        tokLx: { origTok: 'origLx', origUrl: 'https://sub1.7777699.xyz/api/v1/owo?OwO=origLx', provider: 'lx', protocol: 'v1', expDate: '31/12/2030' },
+        tokDj: { origTok: 'origDj', origUrl: 'https://sub.djjc.top/api/v1/client/subscribe?token=origDj', provider: 'dj', protocol: 'v2', expDate: '31/12/2030' },
+        tokKt: { origTok: 'origKt', origUrl: 'https://m1.tohno-2.top/oosaka/origKt', provider: 'kt', protocol: 'v3', expDate: '31/12/2030' },
+      })],
+      // GLOBAL_SUBS chỉ chứa body_b64 (không còn body_yaml / body_singbox dư thừa)
+      ['GLOBAL_SUBS', JSON.stringify({
+        origLx: { body_b64: lxB64, info: '', traffic: {} },
+        origDj: { body_b64: djB64, info: '', traffic: {} },
+        origKt: { body_b64: ktB64, info: '', traffic: {} },
+      })],
+    ]);
+    const mockKV = {
+      get: async (k) => kvStore.get(k) ?? null,
+      put: async (k, v) => { kvStore.set(k, v); },
+      delete: async (k) => { kvStore.delete(k); },
+    };
+    const env = { VPN_KV3: mockKV, ADMIN_PASSWORD: 'adm', WEB_API_SECRET2: 'sec2' };
+    const ctx = { waitUntil: () => {} };
+
+    // Liangxin Clash YAML
+    const resLx = await workerDefault.fetch(new Request('https://worker.example/v1/VPNTrinhHg?OwO=tokLx', {
+      headers: { 'User-Agent': 'FlClash/v0.9.3 clash-verge' },
+    }), env, ctx);
+    const yamlLx = await resLx.text();
+    expect(yamlLx).toContain('lx.example.com');
+    expect(yamlLx).not.toContain('IP-CIDR,17.0.0.0/8,DIRECT,no-resolve');
+    expect(yamlLx).not.toContain('m1.tohno-2.top');
+
+    // DJJC Clash YAML (giữ 3 dòng riêng + rules chung từ Liangxin)
+    const resDj = await workerDefault.fetch(new Request('https://worker.example/v2/VPNTrinhHg?token=tokDj', {
+      headers: { 'User-Agent': 'FlClash/v0.9.3 clash-verge' },
+    }), env, ctx);
+    const yamlDj = await resDj.text();
+    expect(yamlDj).toContain('dj.example.com');
+    expect(yamlDj).toContain('IP-CIDR,17.0.0.0/8,DIRECT,no-resolve');
+    expect(yamlDj).toContain('DOMAIN,dns.google,VPN Trinh Hg');
+
+    // Kitty Clash YAML (bộ DNS & Rules riêng hoàn toàn + pq=1)
+    const resKt = await workerDefault.fetch(new Request('https://worker.example/v3/VPNTrinhHg?oos=tokKt', {
+      headers: { 'User-Agent': 'FlClash/v0.9.3 clash-verge' },
+    }), env, ctx);
+    const yamlKt = await resKt.text();
+    expect(yamlKt).toContain('us1.example.com');
+    expect(yamlKt).toContain('sniffer:');
+    expect(yamlKt).toContain('lazy: true');
+    expect(yamlKt).toContain('DOMAIN,m1.tohno-2.top,DIRECT');
+    expect(yamlKt).toContain('PROCESS-NAME,qbittorrent.exe,DIRECT');
+    expect(yamlKt).toContain('"support-x25519mlkem768":true');
+
+    // Sing-box Hiddify v5+ vs Karing (certificate_sha256 + P2P process_name)
+    const resHid = await workerDefault.fetch(new Request('https://worker.example/v1/VPNTrinhHg?OwO=tokLx', {
+      headers: { 'User-Agent': 'HiddifyNext/5.9.15 (android) like ClashMeta v2ray sing-box' },
+    }), env, ctx);
+    const sbHid = JSON.parse(await resHid.text());
+    const hyHid = sbHid.outbounds.find(o => o.server === 'lx.example.com');
+    expect(hyHid.tls.insecure).toBe(false);
+    expect(hyHid.tls.certificate_sha256).toHaveLength(1);
+    expect(sbHid.route.rules.some(r => Array.isArray(r.process_name) && r.process_name.includes('qbittorrent.exe'))).toBe(true);
+
+    const resKar = await workerDefault.fetch(new Request('https://worker.example/v1/VPNTrinhHg?OwO=tokLx', {
+      headers: { 'User-Agent': 'Karing/1.2.1 sing-box' },
+    }), env, ctx);
+    const sbKar = JSON.parse(await resKar.text());
+    const hyKar = sbKar.outbounds.find(o => o.server === 'lx.example.com');
+    expect(hyKar.tls.certificate_sha256).toBeUndefined();
+  });
 });

@@ -3004,12 +3004,17 @@ export default {
               if (rawText && rawText.length >= 20) {
                 const { newB64, yamlStr, singboxStr, error: procErr } = processB64(rawText, ACTIVE_INFO_NAMES, VP, singleMode, sbPinMode);
                 if (!procErr && (newB64 || yamlStr || singboxStr)) {
-                  cd = {
-                    body_b64: newB64,
-                    body_yaml: yamlStr,
-                    body_singbox: singboxStr,
-                    info: ui
-                  };
+                  cd = isCustomMode
+                    ? {
+                        body_b64: newB64,
+                        body_yaml: yamlStr,
+                        body_singbox: singboxStr,
+                        info: ui
+                      }
+                    : {
+                        body_b64: newB64,
+                        info: ui
+                      };
                   subsObj[originToken] = cd;
                   ctx.waitUntil(KV.put("GLOBAL_SUBS", JSON.stringify(subsObj)));
                   const freshRes = serveSingleCached(cd);
@@ -7771,25 +7776,7 @@ dns:
     domain: [+.google.com, +.facebook.com, +.youtube.com]
 `.trim();
 
-const DJJC_DNS_STR = `
-dns:
-  enable: true
-  ipv6: false
-  default-nameserver: [223.5.5.5, 119.29.29.29, 114.114.114.114]
-  enhanced-mode: fake-ip
-  fake-ip-range: 198.18.0.1/16
-  use-hosts: true
-  respect-rules: true
-  proxy-server-nameserver: [223.5.5.5, 119.29.29.29, 114.114.114.114]
-  nameserver: [223.5.5.5, 119.29.29.29, 114.114.114.114]
-  fallback: [1.1.1.1, 8.8.8.8]
-  fallback-filter:
-    geoip: true
-    geoip-code: CN
-    geosite: [gfw]
-    ipcidr: [240.0.0.0/4]
-    domain: [+.google.com, +.facebook.com, +.youtube.com]
-`.trim();
+const DJJC_DNS_STR = LIANGXIN_DNS_STR;
 
 const COMBO_DNS_STR = `
 dns:
