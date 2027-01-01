@@ -1429,7 +1429,7 @@ function updateOrderTogglesUI() {
 
 const ORD_QUICK_SETTING_LABELS = {
   mailOnSave: "Gửi mail khi lưu đơn",
-  lockFulfill: "Khóa tự cấp link",
+  lockFulfill: "Khóa cấp link khi lưu đơn",
   manualEdit: "Sửa tay link Sub",
   lockExpiry: "Khóa đổi HSD đơn"
 };
@@ -1441,6 +1441,7 @@ async function quickToggleOrdSetting(key, checked) {
   const nextVal = !!checked;
   cmsDb.settings[key] = nextVal;
   loadFuncSettingsUI();
+  if (key === "lockFulfill") syncAutoFulfillWebUI(cmsDb.settings.lockAutoFulfillWeb === true, window._afEnvLocked || false, window._afEnvReason || "");
   try {
     await saveCmsDb({ settings: { [key]: nextVal } });
     if (key === "mailOnSave") localStorage.setItem(SITE_KEY + "_mailOnSave", nextVal ? "1" : "0");
@@ -1788,7 +1789,7 @@ function openOrdModal(id) {
   const ln = $("mOLockNote");
   ln.classList.toggle("hidden", !(expLocked() || lockFulfillOn() || canEditManual));
   ln.innerHTML = (lockOn ? '<i class="fas fa-lock mr-1"></i>Đang bật <b>Khóa đổi HSD đơn</b>: HSD được giữ cố định; bạn vẫn có thể sửa riêng Số ngày SD / Tặng mà không ảnh hưởng HSD. ' : (modalNew && expLocked() ? '<i class="fas fa-lock mr-1"></i>Đang bật <b>Khóa đổi HSD đơn</b>: HSD và Số ngày SD tách biệt; sửa Số ngày sẽ KHÔNG đổi HSD. ' : ""))
-    + (lockFulfillOn() ? '<i class="fas fa-lock mr-1"></i>Đang bật <b>Khóa fulfillment</b>: lưu đơn sẽ không cấp link / gửi mail tự động. ' : "")
+    + (lockFulfillOn() ? '<i class="fas fa-lock mr-1"></i>Đang bật <b>Khóa cấp link khi lưu đơn</b>: bấm Lưu sẽ không tự cấp link cho ô info trống của web này (không ảnh hưởng TinoPay/D1 tự động). ' : "")
     + (canEditManual ? '<i class="fas fa-pen-to-square text-purple-600 mr-1"></i>Đang bật <b>Sửa tay</b>: bạn có thể sửa 3 ô Link, lưu xong sẽ khóa không bị ghi đè.' : "");
   if (modalNew) {
     autoFillDays();
@@ -5778,6 +5779,7 @@ function loadSettingsUI() {
   if ($("toggleAutoMail")) $("toggleAutoMail").checked = !!s.autoMailEnabled;
   if ($("toggleAutoMigrate")) $("toggleAutoMigrate").checked = s.autoMigrateNode !== false;
   if ($("toggleLockExpiry")) $("toggleLockExpiry").checked = !!s.lockExpiry;
+  syncAutoFulfillWebUI(!!s.lockAutoFulfillWeb, window._afEnvLocked || false, window._afEnvReason || "");
   if ($("toggleTgOrderAlert")) $("toggleTgOrderAlert").checked = s.tgOrderAlert !== false;
   const defField = ["info1", "info2", "info3"].includes(s.telegramOrderLinkField) ? s.telegramOrderLinkField : (getMe ? getMe().field : "info1");
   document.querySelectorAll('input[name="tgOrderLinkFieldRadio"]').forEach(r => {
@@ -5977,6 +5979,66 @@ async function loadStatus() {
   }
   const be = $("beEmail");
   if (be) be.innerHTML = `<i class="fas fa-server mr-1"></i>Backend đang áp dụng: <b>${bs.emailRole==="master"?"Master (gửi)":"Slave (tắt)"}</b> · nhắc hết hạn tự động: <b>${bs.autoMailEnabled&&bs.emailRole==="master"?"Bật (19:00 VN, D-2 / D-1)":"Tắt"}</b>`;
+  window._afEnvLocked = !!j.autoFulfillEnvLocked;
+  window._afEnvReason = String(j.autoFulfillEnvReason || "");
+  syncAutoFulfillWebUI(bs.lockAutoFulfillWeb === true, window._afEnvLocked, window._afEnvReason);
+}
+
+function syncAutoFulfillWebUI(kvLocked, envLocked = false, envReason = "") {
+  const chk = $("toggleLockAutoFulfillWeb");
+  const badge = $("autoFulfillWebBadge");
+  const envNotice = $("autoFulfillEnvNotice");
+  const beBox = $("beAutoFulfillStatus");
+  const effectiveLocked = !!(kvLocked || envLocked);
+  if (chk) {
+    chk.checked = !!kvLocked;
+    chk.disabled = !!envLocked;
+  }
+  const btn = $("btnSaveAutoFulfillWeb");
+  if (btn) btn.disabled = !!envLocked;
+  if (badge) {
+    if (envLocked) {
+      badge.className = "text-[10px] font-black px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700";
+      badge.textContent = "KHÓA CỨNG (ENV)";
+    } else if (kvLocked) {
+      badge.className = "text-[10px] font-black px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800";
+      badge.textContent = "ĐANG KHÓA TOÀN WEB";
+    } else {
+      badge.className = "text-[10px] font-black px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700";
+      badge.textContent = "ĐANG BẬT (TỰ ĐỘNG)";
+    }
+  }
+  if (envNotice) {
+    if (envLocked) {
+      envNotice.classList.remove("hidden");
+      envNotice.innerHTML = `<i class="fas fa-lock mr-1"></i>Worker đang bị khóa cứng qua biến môi trường Cloudflare (<code>${esc(envReason || "AUTO_FULFILL_MODE=manual")}</code>). Muốn mở lại tự động, hãy xóa hoặc đổi biến đó trong Cloudflare Worker Settings.`;
+    } else {
+      envNotice.classList.add("hidden");
+      envNotice.innerHTML = "";
+    }
+  }
+  if (beBox) {
+    const modeTxt = effectiveLocked ? "KHÓA (Chỉ chốt thanh toán & HSD, chờ bù link thủ công)" : "BẬT (TinoPay/D1 & Cron đơn gối đầu tự cấp Link Sub)";
+    const saveTxt = lockFulfillOn() ? "Đang KHÓA khi bấm Lưu đơn" : "Cho phép cấp khi bấm Lưu đơn";
+    beBox.innerHTML = `<i class="fas fa-server mr-1"></i>Auto-Fulfill toàn web: <b>${modeTxt}</b> · Lưu đơn thủ công: <b>${saveTxt}</b>`;
+  }
+}
+
+async function saveAutoFulfillWebMode() {
+  if (window._afEnvLocked) {
+    return toast("Worker đang khóa cứng qua biến môi trường Cloudflare!", "warn");
+  }
+  const locked = !!$("toggleLockAutoFulfillWeb")?.checked;
+  if (!cmsDb.settings || typeof cmsDb.settings !== "object") cmsDb.settings = {};
+  cmsDb.settings.lockAutoFulfillWeb = locked;
+  try {
+    await saveCmsDb();
+    syncAutoFulfillWebUI(locked, false, "");
+    toast(locked ? "Đã khóa Auto-Fulfillment toàn web (chế độ vệ tinh/thủ công)" : "Đã bật Auto-Fulfillment toàn web (TinoPay/D1 tự cấp link)");
+    logEvent(locked ? "warn" : "ok", "Cài đặt Auto-Fulfill", locked ? "Khóa Auto-Fulfill toàn web" : "Bật Auto-Fulfill toàn web");
+  } catch (e) {
+    toast("Lỗi lưu chế độ Auto-Fulfillment: " + e.message, "err");
+  }
 }
 
 // ---- System Quota: chỉ hiển thị dữ liệu thật do Worker lấy được; nguồn không cung cấp thì báo rõ, không giả số
@@ -7668,6 +7730,7 @@ if (typeof window !== 'undefined') {
   syncRouteRowsLock, renderRouteRows, saveRouting, checkSlotSecurityValidity, renderSlotSecurityRows, saveSlotSecurityConfig,
   savePortalTimingConfig, savePortalDisplayConfig, checkBlurValidity, renderBlurRows, renderVerifyRows, saveBlur,
   switchCmsSection, restoreCmsSection, renderNoticeAdminList, openNoticeEditor, noticeAddNew, closeNoticeEditor, saveNoticeEditor, toggleNoticeHidden, toggleNoticePin, deleteNoticeItem,
+  syncAutoFulfillWebUI, saveAutoFulfillWebMode,
   saveVerifyConfig, renderDockRows, dockPv, readDockRows, addDockIcon, removeDockIcon,
   saveDock, loadAdminFaqs, renderFaqAdmin, addNewFaq, delFaq, moveFaq,
   saveFaqs, switchFaqSubTab, normRouteInput, loadRoutesConfigUI, saveRoutesConfig, ftColsFromDb,

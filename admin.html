@@ -100,9 +100,12 @@
           <details id="ordSafeguardsDetails" class="prism-disclosure">
             <summary class="hidden"></summary>
             <div class="mt-2.5 pt-2.5 border-t grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-              <label for="ordQuickLockFulfill" class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 cursor-pointer select-none">
-                <span class="font-bold text-slate-700 truncate">Khóa tự cấp link</span>
-                <div class="toggle-wrap prism-toggle-sm"><input type="checkbox" id="ordQuickLockFulfill" onchange="quickToggleOrdSetting('lockFulfill', this.checked)"><span class="toggle-slider"></span></div>
+              <label for="ordQuickLockFulfill" title="Chỉ chặn tự cấp link khi Admin bấm Lưu đơn có ô info của web này đang trống — KHÔNG khóa webhook TinoPay/D1 tự động." class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 cursor-pointer select-none">
+                <div class="min-w-0">
+                  <div class="font-bold text-slate-700 truncate">Khóa cấp link khi lưu đơn</div>
+                  <div class="text-[10px] text-slate-400 truncate">Chỉ áp dụng lúc bấm Lưu · không chặn TinoPay</div>
+                </div>
+                <div class="toggle-wrap prism-toggle-sm shrink-0"><input type="checkbox" id="ordQuickLockFulfill" onchange="quickToggleOrdSetting('lockFulfill', this.checked)"><span class="toggle-slider"></span></div>
               </label>
               <label for="ordQuickManualEdit" class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 cursor-pointer select-none">
                 <span class="font-bold text-slate-700 truncate">Sửa tay link Sub</span>
@@ -1412,6 +1415,24 @@
                 </div>
                 <div id="beAdminNotify" class="text-[11px] rounded-lg bg-slate-50 border border-slate-200 p-2 text-slate-600">Đang kiểm tra...</div>
                 <button onclick="saveAdminNotifyPerm()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-md">LƯU CẤU HÌNH BÁO ADMIN</button>
+              </div>
+              <!-- 3.5. Chế độ Auto-Fulfillment toàn web (Tách biệt với Khóa cấp link khi lưu đơn) -->
+              <div class="bg-white border border-indigo-200 rounded-2xl shadow-sm p-4 md:p-5 space-y-3">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                  <div class="font-extrabold text-sm text-slate-800 flex items-center gap-1.5"><i class="fas fa-bolt text-indigo-500"></i><span>Auto-Fulfillment toàn web</span></div>
+                  <span id="autoFulfillWebBadge" class="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">ĐANG BẬT</span>
+                </div>
+                <p class="text-[11px] text-slate-500 leading-relaxed">Kiểm soát việc Worker web này tự động cấp Link Sub khi có <b>webhook TinoPay / D1</b> hoặc <b>Cron kích hoạt đơn gối đầu</b>. Công tắc <b>Khóa cấp link khi lưu đơn</b> ở tab Đơn hàng độc lập hoàn toàn (chỉ chặn lúc Admin bấm Lưu đơn).</p>
+                <div id="autoFulfillEnvNotice" class="hidden text-[11px] rounded-xl bg-rose-50 border border-rose-200 text-rose-700 px-3 py-2 font-semibold leading-relaxed"></div>
+                <label for="toggleLockAutoFulfillWeb" class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200/80 cursor-pointer select-none">
+                  <div class="min-w-0">
+                    <div class="text-xs font-extrabold text-slate-800">Khóa Auto-Fulfillment toàn web (Chế độ vệ tinh / thủ công)</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5 leading-snug">BẬT: TinoPay/D1 chỉ chốt thanh toán &amp; HSD, không tự cấp link Sub trên web này (chờ bù link thủ công ở tab Kiểm tra).</div>
+                  </div>
+                  <div class="toggle-wrap shrink-0"><input type="checkbox" id="toggleLockAutoFulfillWeb"><span class="toggle-slider"></span></div>
+                </label>
+                <div id="beAutoFulfillStatus" class="text-[11px] rounded-lg bg-slate-50 border border-slate-200 p-2 text-slate-600">Đang kiểm tra trạng thái Worker...</div>
+                <button type="button" id="btnSaveAutoFulfillWeb" onclick="saveAutoFulfillWebMode()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-md transition active:scale-95">LƯU CHẾ ĐỘ AUTO-FULFILLMENT</button>
               </div>
               <!-- 4. Định tuyến Gốc (Chỉ web này — chuyển từ Trang chủ sang Set Web) -->
               <div class="bg-white border border-indigo-200 rounded-2xl shadow-sm p-4 md:p-5 space-y-2.5">

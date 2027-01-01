@@ -1568,13 +1568,21 @@ function getMe(url, env, cms, request = null) {
   return { n, field: "info" + n, PD: PDS[n] };
 }
 
-function isAutoFulfillDisabled(env, cms) {
+function getAutoFulfillLockState(env, cms) {
   const envRole = String((env && (env.AUTO_FULFILL_MODE || env.WEB_ROLE)) || "").trim().toLowerCase();
-  if (envRole === "manual" || envRole === "satellite" || envRole === "off" || envRole === "false") return true;
-  if (String((env && env.DISABLE_AUTO_FULFILL) || "").trim().toLowerCase() === "true") return true;
+  const envRoleLocked = envRole === "manual" || envRole === "satellite" || envRole === "off" || envRole === "false";
+  const envFlagLocked = String((env && env.DISABLE_AUTO_FULFILL) || "").trim().toLowerCase() === "true";
+  const envLocked = envRoleLocked || envFlagLocked;
+  const envReason = envFlagLocked
+    ? "DISABLE_AUTO_FULFILL=true"
+    : (envRoleLocked ? `${env.AUTO_FULFILL_MODE ? "AUTO_FULFILL_MODE" : "WEB_ROLE"}=${envRole}` : "");
   const s = (cms && cms.settings) || {};
-  if (s.lockFulfill === true) return true;
-  return false;
+  const kvLocked = s.lockAutoFulfillWeb === true;
+  return { envLocked, envReason, kvLocked, disabled: envLocked || kvLocked };
+}
+
+function isAutoFulfillDisabled(env, cms) {
+  return getAutoFulfillLockState(env, cms).disabled;
 }
 
 // ---------------------------------------------------------------- auth
@@ -4533,6 +4541,11 @@ export default {
           } catch (e) {
             console.error("Status getMe error:", e && e.message || e);
           }
+          let afLock = { envLocked: false, envReason: "", kvLocked: false, disabled: false };
+          try {
+            const cmsNow = safeJson(await KV.get("ALL_CMS"), {});
+            afLock = getAutoFulfillLockState(env, cmsNow);
+          } catch {}
           return J({
             ok: true,
             cron,
@@ -4543,6 +4556,10 @@ export default {
             hasSecret2: !!(env && env.WEB_API_SECRET2),
             hasTgOrderBot: !!(tgOrdEnv && tgOrdEnv.configured),
             tgOrderEnv: tgOrdEnv,
+            autoFulfillEnvLocked: afLock.envLocked,
+            autoFulfillEnvReason: afLock.envReason,
+            autoFulfillKvLocked: afLock.kvLocked,
+            autoFulfillDisabled: afLock.disabled,
             cronEveryMin: 15
           });
         }
@@ -5118,7 +5135,7 @@ export default {
           let o = st.orders.find((x) => x && normId(x.id) === id);
           const isNew = !o;
           if (isNew && !/^DH[A-Z0-9]{10}$/.test(id)) return J({ ok: false, error: "Mã đơn phải dạng DH + 10 ký tự" }, 400);
-          const lockAuto = b.lockAuto === true || isAutoFulfillDisabled(env, st.cms), lockExp = !isNew && (b.lockExpiry === true || !!s.lockExpiry);
+          const lockAuto = b.lockAuto === true || s.lockFulfill === true || isAutoFulfillDisabled(env, st.cms), lockExp = !isNew && (b.lockExpiry === true || !!s.lockExpiry);
           let renamedFrom = "", nid = id;
           if (!isNew && b.newId !== undefined && normId(b.newId) !== id) {
             nid = normId(b.newId);

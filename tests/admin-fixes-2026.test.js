@@ -172,4 +172,29 @@ describe('Admin & Portal Fixes 2026 (Routing lock, Sub-tab F5, Mail Composer, Su
     cust.switchPortalTab('p-home', false, true);
     expect(document.getElementById('footerArea').classList.contains('hidden')).toBe(false);
   });
+
+  it('Tách biệt lockFulfill (chỉ khóa khi lưu đơn) và Auto-Fulfillment toàn web (worker.js + Admin Set Web UI)', async () => {
+    const workerSrc = fs.readFileSync(path.resolve(process.cwd(), 'worker.js'), 'utf8');
+    // 1. Kiểm tra getAutoFulfillLockState trong worker.js KHÔNG còn kiểm tra s.lockFulfill
+    const fnMatch = workerSrc.match(/function getAutoFulfillLockState[\s\S]*?\n\}/);
+    expect(fnMatch).toBeTruthy();
+    expect(fnMatch[0]).toContain('lockAutoFulfillWeb');
+    expect(fnMatch[0]).not.toContain('s.lockFulfill');
+    // 2. Endpoint lưu đơn thủ công (/api/admin/order) vẫn tôn trọng s.lockFulfill
+    expect(workerSrc).toContain('b.lockAuto === true || s.lockFulfill === true || isAutoFulfillDisabled(env, st.cms)');
+
+    // 3. Admin UI hiển thị đúng 3 trạng thái: BẬT tự động, KHÓA toàn web (KV), KHÓA CỨNG (ENV)
+    await import('../src/admin.js');
+    window.syncAutoFulfillWebUI(false, false, '');
+    expect(document.getElementById('autoFulfillWebBadge').textContent).toContain('ĐANG BẬT');
+    expect(document.getElementById('toggleLockAutoFulfillWeb').disabled).toBe(false);
+
+    window.syncAutoFulfillWebUI(true, false, '');
+    expect(document.getElementById('autoFulfillWebBadge').textContent).toContain('ĐANG KHÓA TOÀN WEB');
+
+    window.syncAutoFulfillWebUI(false, true, 'AUTO_FULFILL_MODE=manual');
+    expect(document.getElementById('autoFulfillWebBadge').textContent).toContain('KHÓA CỨNG (ENV)');
+    expect(document.getElementById('toggleLockAutoFulfillWeb').disabled).toBe(true);
+    expect(document.getElementById('autoFulfillEnvNotice').classList.contains('hidden')).toBe(false);
+  });
 });
