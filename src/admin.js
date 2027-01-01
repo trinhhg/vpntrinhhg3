@@ -3687,7 +3687,8 @@ async function saveLnkEdit() {
   else delete l.manualExp;
 
   let autoUnlocked = false;
-  if (l.isLocked && effectiveExpDate && (isLife(effectiveExpDate) || expEnd(effectiveExpDate) > nowMs())) {
+  const expLockAt = parseDmy(effectiveExpDate);
+  if (l.isLocked && effectiveExpDate && (isLife(effectiveExpDate) || (expLockAt ? expLockAt > nowMs() : expEnd(effectiveExpDate) > nowMs()))) {
     l.isLocked = false;
     autoUnlocked = true;
   }
@@ -5179,11 +5180,11 @@ function switchCheckSubTab(tab, fromHistory = false) {
 }
 window.switchCheckSubTab = switchCheckSubTab;
 
-// Điều hướng đúng chuẩn 5 Sub-tab phẳng trong Cài đặt: Set Web (gộp Thời gian), Trang chủ, FAQ & Footer, Giao diện, Nhật ký & Thiết bị
+// Điều hướng đúng chuẩn 6 Sub-tab phẳng trong Cài đặt: Set Web, Telegram, Trang chủ, FAQ & Footer, Giao diện, Nhật ký & Thiết bị
 function switchSettingsTab(t, fromHistory = false) {
   if (t === "time") t = "setweb";
   if (t === "dev") t = "log";
-  const tabs = ["setweb", "webadmin", "faqfooter", "theme", "log"];
+  const tabs = ["setweb", "telegram", "webadmin", "faqfooter", "theme", "log"];
   if (!tabs.includes(t)) t = "setweb";
   curSettingsTab = t;
   saveAdminSubTab("t-settings", t);
@@ -5205,9 +5206,10 @@ function switchSettingsTab(t, fromHistory = false) {
     loadFooterConfigUI();
     switchFaqFooterPane(getAdminSubTab("t-settings_faqfooter", "footer"));
   }
-  if (t === "setweb") {
+  if (t === "setweb" || t === "telegram") {
     loadSettingsUI();
     paintTimeUI();
+    if (t === "telegram") renderTgOrderLivePreview();
   }
   if (t === "theme" && typeof renderPrismThemeSettings === "function") renderPrismThemeSettings();
   if (t === "log") {
@@ -5794,6 +5796,7 @@ function loadSettingsUI() {
     const curDomain = s.telegramOrderPortalDomain || PDS[myWebIndex || 3] || "https://vpntrinhhg3.pages.dev";
     selDomain.value = ["https://vpntrinhhg.pages.dev", "https://vpntrinhhg2.pages.dev", "https://vpntrinhhg3.pages.dev"].includes(curDomain) ? curDomain : "https://vpntrinhhg3.pages.dev";
   }
+  hydrateTgOrderConfigUI(s);
   updateOrderTogglesUI();
   paintTimeUI();
   initAdminNotifyUI();
@@ -7341,30 +7344,112 @@ async function clearTestOrders() {
 }
 
 // ==================== THÔNG BÁO ĐƠN HÀNG MỚI TELEGRAM ====================
+function hydrateTgOrderConfigUI(s) {
+  const raw = (s && s.telegramOrderConfig && typeof s.telegramOrderConfig === "object") ? s.telegramOrderConfig : {};
+  const ev = raw.events && typeof raw.events === "object" ? raw.events : {};
+  const fl = raw.fields && typeof raw.fields === "object" ? raw.fields : {};
+  if ($("tgEvNew")) $("tgEvNew").checked = ev.new !== false;
+  if ($("tgEvRenew")) $("tgEvRenew").checked = ev.renew !== false;
+  if ($("tgEvUpgrade")) $("tgEvUpgrade").checked = ev.upgrade !== false;
+  if ($("tgFlEmail")) $("tgFlEmail").checked = fl.email !== false;
+  if ($("tgFlOrderId")) $("tgFlOrderId").checked = fl.orderId !== false;
+  if ($("tgFlPkg")) $("tgFlPkg").checked = fl.pkg === true;
+  if ($("tgFlAmount")) $("tgFlAmount").checked = fl.amount === true;
+  if ($("tgFlPortal")) $("tgFlPortal").checked = fl.portal !== false;
+  if ($("tgFlSubLink")) $("tgFlSubLink").checked = fl.subLink !== false;
+  if ($("tgFlExp")) $("tgFlExp").checked = fl.expDate !== false;
+  if ($("tgFlMeta")) $("tgFlMeta").checked = fl.meta === true;
+  if ($("tgOptMaskEmail")) $("tgOptMaskEmail").checked = raw.maskEmail === true;
+  if ($("tgOptDisablePreview")) $("tgOptDisablePreview").checked = raw.disablePreview !== false;
+  if ($("tgOrderCustomTitle")) $("tgOrderCustomTitle").value = String(raw.title || "");
+  if ($("tgOrderCustomFooter")) $("tgOrderCustomFooter").value = String(raw.footer || "");
+  renderTgOrderLivePreview();
+}
+
+function readTgOrderConfigFromUI() {
+  return {
+    events: {
+      new: $("tgEvNew") ? $("tgEvNew").checked : true,
+      renew: $("tgEvRenew") ? $("tgEvRenew").checked : true,
+      upgrade: $("tgEvUpgrade") ? $("tgEvUpgrade").checked : true
+    },
+    fields: {
+      email: $("tgFlEmail") ? $("tgFlEmail").checked : true,
+      orderId: $("tgFlOrderId") ? $("tgFlOrderId").checked : true,
+      pkg: $("tgFlPkg") ? $("tgFlPkg").checked : false,
+      amount: $("tgFlAmount") ? $("tgFlAmount").checked : false,
+      portal: $("tgFlPortal") ? $("tgFlPortal").checked : true,
+      subLink: $("tgFlSubLink") ? $("tgFlSubLink").checked : true,
+      expDate: $("tgFlExp") ? $("tgFlExp").checked : true,
+      meta: $("tgFlMeta") ? $("tgFlMeta").checked : false
+    },
+    maskEmail: !!$("tgOptMaskEmail")?.checked,
+    disablePreview: $("tgOptDisablePreview") ? $("tgOptDisablePreview").checked : true,
+    title: String($("tgOrderCustomTitle")?.value || "").trim().slice(0, 120),
+    footer: String($("tgOrderCustomFooter")?.value || "").trim().slice(0, 300)
+  };
+}
+
+function renderTgOrderLivePreview() {
+  const box = $("tgOrderPreviewBox");
+  if (!box) return;
+  const enabled = $("toggleTgOrderAlert") ? $("toggleTgOrderAlert").checked : true;
+  const cfg = readTgOrderConfigFromUI();
+  const fieldRad = document.querySelector('input[name="tgOrderLinkFieldRadio"]:checked');
+  const selField = fieldRad ? fieldRad.value : "info3";
+  const domain = $("tgOrderPortalDomainSelect")?.value || "https://vpntrinhhg3.pages.dev";
+  const titleTxt = cfg.title || "🎉 ĐƠN HÀNG ĐÃ KÍCH HOẠT";
+  const lines = [
+    `<b>${esc(titleTxt)}</b>`,
+    "━━━━━━━━━━━━━━━"
+  ];
+  if (cfg.fields.email) {
+    const emailDisp = cfg.maskEmail ? "kh***@gmail.com" : "khachhang@gmail.com";
+    lines.push(`📧 Email: <code class="bg-slate-100 px-1 rounded text-indigo-700">${esc(emailDisp)}</code>`);
+  }
+  if (cfg.fields.orderId) lines.push(`🧾 Mã đơn: <code class="bg-slate-100 px-1 rounded text-indigo-700">DH9A2K7M3P5Q</code>`);
+  if (cfg.fields.pkg) lines.push(`📦 Gói VPN: <b>Gói 1 tháng · 500GB</b>`);
+  if (cfg.fields.amount) lines.push(`💰 Thanh toán: <b>80,000đ (Ngân hàng VN)</b>`);
+  if (cfg.fields.portal) lines.push(`🌐 Portal: <span class="text-sky-600 underline">${esc(domain)}/DH9A2K7M3P5Q</span>`);
+  if (cfg.fields.subLink) lines.push(`🔗 Link Sub: <code class="bg-slate-100 px-1 rounded text-indigo-700">${esc(domain)}/v1/VPNTrinhHg?OwO=abc123</code>`);
+  if (cfg.fields.expDate) lines.push(`⏳ Hạn sử dụng: <b>31/01/2027</b>`);
+  if (cfg.fields.meta) lines.push(`🕒 Thời gian: ${esc(fmtBank(nowMs()))} · Nguồn: <code class="bg-slate-100 px-1 rounded">${esc(selField)}</code>`);
+  if (cfg.footer) {
+    lines.push("━━━━━━━━━━━━━━━");
+    lines.push(esc(cfg.footer));
+  }
+  box.classList.toggle("opacity-50", !enabled);
+  box.innerHTML = (!enabled ? '<div class="text-[11px] font-bold text-rose-600 mb-1.5">⏸ Đang TẮT gửi thông báo tự động</div>' : "") + lines.join("\n");
+}
+window.renderTgOrderLivePreview = renderTgOrderLivePreview;
+
 async function saveTgOrderAlertSetting() {
   const chk = $("toggleTgOrderAlert");
   const fieldRad = document.querySelector('input[name="tgOrderLinkFieldRadio"]:checked');
   const selField = fieldRad ? fieldRad.value : "info1";
   const selDomain = $("tgOrderPortalDomainSelect");
   const validDomains = ["https://vpntrinhhg.pages.dev", "https://vpntrinhhg2.pages.dev", "https://vpntrinhhg3.pages.dev"];
+  const tgCfg = readTgOrderConfigFromUI();
   cmsDb.settings = cmsDb.settings || {};
   if (chk) cmsDb.settings.tgOrderAlert = chk.checked;
   cmsDb.settings.telegramOrderLinkField = selField;
+  cmsDb.settings.telegramOrderConfig = tgCfg;
   if (selDomain && validDomains.includes(selDomain.value)) {
     cmsDb.settings.telegramOrderPortalDomain = selDomain.value;
   }
   try {
     const tgPatch = {
       telegramOrderLinkField: selField,
+      telegramOrderConfig: tgCfg,
       ...(chk ? { tgOrderAlert: chk.checked } : {}),
       ...(selDomain && validDomains.includes(selDomain.value) ? { telegramOrderPortalDomain: selDomain.value } : {})
     };
     await saveCmsDb({ settings: tgPatch });
     const savedLbl = $("tgOrderNotifySavedFieldText");
     if (savedLbl) {
-      savedLbl.innerHTML = `Nguồn Link Sub đã lưu: <span class="text-emerald-700 font-mono font-black">${esc(selField)}</span>`;
+      savedLbl.innerHTML = `Nguồn đã lưu: <span class="text-emerald-700 font-mono font-black">${esc(selField)}</span>`;
     }
-    toast(`Đã lưu cấu hình thông báo Telegram đơn hàng (Nguồn ${selField})!`);
+    toast(`Đã lưu cấu hình thông báo Telegram đơn hàng (${chk && !chk.checked ? "TẮT" : "BẬT"} · ${selField})!`);
     logEvent("ok", "Lưu cấu hình", `Telegram Order Alert: ${selField}`);
   } catch (e) {
     toast("Lỗi lưu cài đặt: " + e.message, "err");
@@ -7530,7 +7615,7 @@ const reconcileMod = createReconcileModule({
   setLastTxError: (v) => { lastTxError = v; }
 });
 const {
-  extractOrder, mergeTx, clearTxPoll, switchTxTab, loadTx, deleteTx, delBtn,
+  extractOrder, mergeTx, clearTxPoll, switchTxTab, loadTx, deleteTx, toggleSelectTx, toggleSelectAllTx, deleteSelectedTx, delBtn,
   renderTransactions, approveTransaction, renderExceptionsTab, manualMatchTx, rejectTxItem
 } = reconcileMod;
 
@@ -7714,7 +7799,7 @@ if (typeof window !== 'undefined') {
   mcPickColor, mcColorInput, mcGrad, mcSaveTemplate, mcExtraAction, mcScan,
   mcRenderRecs, mcSend, dataPriceLabel, renderDataRequests, sendDataReport, delDataRequest,
   clearDataRequests, toggleDataRequestSeen, markAllDataRequestsSeen, switchTxTab, mergeTx, loadTx,
-  deleteTx, renderTransactions, approveTransaction, detectProvider, buildMasked, openRootEditModal,
+  deleteTx, toggleSelectTx, toggleSelectAllTx, deleteSelectedTx, renderTransactions, approveTransaction, detectProvider, buildMasked, openRootEditModal,
   toggleClusterSpecs, renderLinks, saveRootEdit, createLink, openLnkModal, saveLnkEdit,
   toggleLock, delLink, sortAllLinks, triggerGitHub, runGC, rebuildAllMAP,
   getDefaultAdminPkgs, hydrateTopNoticeForm, renderTopNoticeAdminPreview, onTopNoticeToggle, saveTopNotice, loadAdminPkgs,
@@ -7730,7 +7815,7 @@ if (typeof window !== 'undefined') {
   syncRouteRowsLock, renderRouteRows, saveRouting, checkSlotSecurityValidity, renderSlotSecurityRows, saveSlotSecurityConfig,
   savePortalTimingConfig, savePortalDisplayConfig, checkBlurValidity, renderBlurRows, renderVerifyRows, saveBlur,
   switchCmsSection, restoreCmsSection, renderNoticeAdminList, openNoticeEditor, noticeAddNew, closeNoticeEditor, saveNoticeEditor, toggleNoticeHidden, toggleNoticePin, deleteNoticeItem,
-  syncAutoFulfillWebUI, saveAutoFulfillWebMode,
+  syncAutoFulfillWebUI, saveAutoFulfillWebMode, renderTgOrderLivePreview, loadSettingsUI,
   saveVerifyConfig, renderDockRows, dockPv, readDockRows, addDockIcon, removeDockIcon,
   saveDock, loadAdminFaqs, renderFaqAdmin, addNewFaq, delFaq, moveFaq,
   saveFaqs, switchFaqSubTab, normRouteInput, loadRoutesConfigUI, saveRoutesConfig, ftColsFromDb,

@@ -477,7 +477,7 @@ describe('Admin Upgrade 2026: Link Sub Smart Sync, Kho Thật Export, Prism UI &
     // 2. Cài đặt làm phẳng gọn còn 5 sub-tab (Set Web gộp Thời gian, Trang chủ, FAQ & Footer, Giao diện, Nhật ký & Thiết bị)
     const setHeader = adminHtml.slice(adminHtml.indexOf('id="t-settings"'), adminHtml.indexOf('id="settings-view-webadmin"'));
     const setBtns = [...setHeader.matchAll(/id="stab-([a-z]+)"/g)].map(m => m[1]);
-    expect(setBtns).toEqual(['setweb', 'webadmin', 'faqfooter', 'theme', 'log']);
+    expect(setBtns).toEqual(['setweb', 'telegram', 'webadmin', 'faqfooter', 'theme', 'log']);
     expect(adminHtml).not.toContain('id="wtab-footer"');
     expect(adminHtml).not.toContain('id="btn-sub-faq"');
     expect(adminHtml).toContain('id="settings-view-faqfooter"');

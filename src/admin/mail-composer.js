@@ -181,19 +181,26 @@ export function createMailComposerModule(deps) {
   }
 
   function mcRenderTabs() {
-    ["sys", "free"].forEach(t => { if ($("mcTab-" + t)) $("mcTab-" + t).classList.toggle("active", mcTab === t); });
-    if ($("mailComposerGrid")) $("mailComposerGrid").classList.remove("hidden");
-    if ($("mailMobileModeSwitch")) $("mailMobileModeSwitch").classList.remove("hidden");
+    ["sys", "free", "cfg"].forEach(t => { if ($("mcTab-" + t)) $("mcTab-" + t).classList.toggle("active", mcTab === t); });
+    const isCfg = mcTab === "cfg";
+    if ($("mailComposerGrid")) $("mailComposerGrid").classList.toggle("hidden", isCfg);
+    if ($("mailMobileModeSwitch")) $("mailMobileModeSwitch").classList.toggle("hidden", isCfg);
     if ($("mcRecipPanel")) $("mcRecipPanel").classList.toggle("hidden", mcTab !== "free");
+    if ($("mailConfigPane")) $("mailConfigPane").classList.toggle("hidden", !isCfg);
     if ($("mcHint")) {
-      $("mcHint").innerHTML = mcTab === "sys"
-        ? "5 mẫu tự động của hệ thống. Bấm <b>Lưu mẫu</b> để áp dụng ngay cho Worker khi gửi mail."
-        : "Soạn thông báo tự do hoặc sửa từ mẫu có sẵn, sau đó lọc danh sách bên dưới để gửi.";
+      $("mcHint").innerHTML = isCfg
+        ? "Quản lý quyền Master/Slave, mail báo Admin và nhà cung cấp gửi mail của web này."
+        : (mcTab === "sys"
+          ? "5 mẫu tự động của hệ thống. Bấm <b>Lưu mẫu</b> để áp dụng ngay cho Worker khi gửi mail."
+          : "Soạn thông báo tự do hoặc sửa từ mẫu có sẵn, sau đó lọc danh sách bên dưới để gửi.");
     }
     if ($("mcExtraBtn")) $("mcExtraBtn").innerHTML = mcTab === "sys"
       ? '<i class="fas fa-rotate-left"></i><span>Mặc định</span>'
       : '<i class="fas fa-trash"></i><span>Xóa mẫu</span>';
     if (mcTab === "free") mcRefreshPkgFilterOptions();
+    if (isCfg && typeof window !== "undefined" && typeof window.loadSettingsUI === "function") {
+      window.loadSettingsUI();
+    }
   }
 
   function mcRefreshPkgFilterOptions() {
@@ -303,25 +310,30 @@ export function createMailComposerModule(deps) {
   }
 
   function mcSwitchTab(t, fromHistory = false) {
-    mcTab = t === "free" ? "free" : "sys";
+    mcTab = t === "free" ? "free" : (t === "cfg" ? "cfg" : "sys");
     saveAdminSubTab("t-mail", mcTab);
     mcRenderTabs();
-    mcRenderPresetOptions();
-    mcLoadPreset();
+    if (mcTab !== "cfg") {
+      mcRenderPresetOptions();
+      mcLoadPreset();
+    }
     if (!fromHistory) replaceCurrentAdminNav("t-mail");
   }
 
   function renderMailComposer() {
     if (!mcInited) {
       mcInited = true;
-      mcTab = getAdminSubTab("t-mail", "sys") === "free" ? "free" : "sys";
+      const saved = getAdminSubTab("t-mail", "sys");
+      mcTab = saved === "free" ? "free" : (saved === "cfg" ? "cfg" : "sys");
       mcRenderTabs();
-      mcRenderPresetOptions();
-      mcLoadPreset();
+      if (mcTab !== "cfg") {
+        mcRenderPresetOptions();
+        mcLoadPreset();
+      }
       return;
     }
     mcRenderTabs();
-    mcRenderEditor();
+    if (mcTab !== "cfg") mcRenderEditor();
   }
 
   function mcInsertVar(v) {

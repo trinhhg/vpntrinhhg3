@@ -1416,7 +1416,7 @@ describe('Worker /api/public/order Portal Renew (Expired & Multi-Active Regressi
       ['TEST_MODE_ACTIVE', '0'],
       ['ALL_LINKS', '[]'],
       ['LINK_POOL', '[]'],
-      ['ALL_CMS', JSON.stringify({ settings: { lockFulfill: true } })],
+      ['ALL_CMS', JSON.stringify({ settings: { lockAutoFulfillWeb: true } })],
       ['ALL_PACKAGES', JSON.stringify([{ id: 't1', name: 'Gói 1 tháng', vnd: 60000, cny: 15.5, time: 1, data: '100GB' }])],
     ]);
     const mockKV = { get: async k => kvStore.get(k) ?? null, put: async (k, v) => kvStore.set(k, v), delete: async k => kvStore.delete(k) };

@@ -197,4 +197,40 @@ describe('Admin & Portal Fixes 2026 (Routing lock, Sub-tab F5, Mail Composer, Su
     expect(document.getElementById('toggleLockAutoFulfillWeb').disabled).toBe(true);
     expect(document.getElementById('autoFulfillEnvNotice').classList.contains('hidden')).toBe(false);
   });
+
+  it('Fix #1/#2/#3: isExpiredOrder đồng bộ 00:00 VN với Cron, Set Web gom Kho Thật+Test, Telegram tách riêng có Live Preview, Mail Config sang Soạn mail, Mobile #t-more đồng nhất danh sách', async () => {
+    const workerSrc = fs.readFileSync(path.resolve(process.cwd(), 'worker.js'), 'utf8');
+    const adminHtml = fs.readFileSync(path.resolve(process.cwd(), 'admin.html'), 'utf8');
+
+    // 1. isExpiredOrder dùng t <= now (00:00 VN ngày hết hạn), không còn t + 864e5 <= now
+    const expFn = workerSrc.match(/const isExpiredOrder = [\s\S]*?\n\};/);
+    expect(expFn).toBeTruthy();
+    expect(expFn[0]).toContain('t <= now');
+    expect(expFn[0]).not.toContain('864e5');
+
+    // 2. Set Web gom Kho Thật và Kho Test cạnh nhau trong Nhóm 1; Mobile #t-more không còn trộn grid-cols-2
+    const setWebPane = adminHtml.slice(adminHtml.indexOf('id="settings-view-setweb"'), adminHtml.indexOf('id="settings-view-telegram"'));
+    const firstSection = setWebPane.slice(setWebPane.indexOf('<section'), setWebPane.indexOf('</section>'));
+    expect(firstSection).toContain('Kho Thật');
+    expect(firstSection).toContain('Kho Test');
+    const tMoreHtml = adminHtml.slice(adminHtml.indexOf('id="t-more"'), adminHtml.indexOf('id="mOrd"'));
+    expect(tMoreHtml).not.toContain('grid-cols-2');
+
+    // 3. Soạn mail có sub-tab Cấu hình Mail (#mcTab-cfg) & Cài đặt có sub-tab Telegram riêng (#stab-telegram) với Live Preview
+    await import('../src/admin.js');
+    window.mcSwitchTab('cfg', true);
+    expect(document.getElementById('mailConfigPane').classList.contains('hidden')).toBe(false);
+    expect(document.getElementById('mailComposerGrid').classList.contains('hidden')).toBe(true);
+
+    window.switchSettingsTab('telegram', true);
+    expect(document.getElementById('settings-view-telegram').classList.contains('hidden')).toBe(false);
+    document.getElementById('tgFlPkg').checked = true;
+    document.getElementById('tgOptMaskEmail').checked = true;
+    document.getElementById('tgOrderCustomFooter').value = 'Hỗ trợ 24/7';
+    window.renderTgOrderLivePreview();
+    const pv = document.getElementById('tgOrderPreviewBox').textContent;
+    expect(pv).toContain('kh***@gmail.com');
+    expect(pv).toContain('Gói 1 tháng · 500GB');
+    expect(pv).toContain('Hỗ trợ 24/7');
+  });
 });

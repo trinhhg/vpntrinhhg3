@@ -485,6 +485,40 @@ function getTelegramOrderEnvStatus(env) {
   return { configured: hasToken && hasChatId, hasToken, hasChatId };
 }
 
+function maskOrderEmail(email) {
+  const s = String(email || "").trim();
+  const at = s.indexOf("@");
+  if (at <= 2) return s ? "***" + (at >= 0 ? s.slice(at) : "") : "—";
+  return s.slice(0, 2) + "***" + s.slice(at);
+}
+
+function normalizeTelegramOrderConfig(s) {
+  const raw = (s && s.telegramOrderConfig && typeof s.telegramOrderConfig === "object") ? s.telegramOrderConfig : {};
+  const ev = raw.events && typeof raw.events === "object" ? raw.events : {};
+  const fl = raw.fields && typeof raw.fields === "object" ? raw.fields : {};
+  return {
+    events: {
+      new: ev.new !== false,
+      renew: ev.renew !== false,
+      upgrade: ev.upgrade !== false
+    },
+    fields: {
+      email: fl.email !== false,
+      orderId: fl.orderId !== false,
+      pkg: fl.pkg === true,
+      amount: fl.amount === true,
+      portal: fl.portal !== false,
+      subLink: fl.subLink !== false,
+      expDate: fl.expDate !== false,
+      meta: fl.meta === true
+    },
+    maskEmail: raw.maskEmail === true,
+    disablePreview: raw.disablePreview !== false,
+    title: String(raw.title || "").trim().slice(0, 120),
+    footer: String(raw.footer || "").trim().slice(0, 300)
+  };
+}
+
 async function sendTelegramOrderActivationNotify(env, KV, cms, o, fulfillKind, log, isTestPing = false) {
   const envSt = getTelegramOrderEnvStatus(env);
   if (!envSt.configured) {
@@ -494,6 +528,15 @@ async function sendTelegramOrderActivationNotify(env, KV, cms, o, fulfillKind, l
   }
 
   const s = (cms && cms.settings) || {};
+  if (!isTestPing && s.tgOrderAlert === false) {
+    return { ok: true, skipped: true, disabled: true };
+  }
+  const tgCfg = normalizeTelegramOrderConfig(s);
+  const kindNorm = fulfillKind === "renew" ? "renew" : (fulfillKind === "upgrade" ? "upgrade" : "new");
+  if (!isTestPing && tgCfg.events[kindNorm] === false) {
+    return { ok: true, skipped: true, eventDisabled: kindNorm };
+  }
+
   const cfgField = ["info1", "info2", "info3"].includes(String(s.telegramOrderLinkField || "").trim()) ? String(s.telegramOrderLinkField).trim() : "";
 
   if (!cfgField) {
@@ -507,7 +550,7 @@ async function sendTelegramOrderActivationNotify(env, KV, cms, o, fulfillKind, l
   }
 
   const subLink = String(o[cfgField] || "").trim();
-  if (!subLink) {
+  if (tgCfg.fields.subLink && !subLink) {
     const msg = `Đơn ${o.id || ""} không có dữ liệu tại ô ${cfgField} đã cấu hình (không tự động lấy ô khác)`;
     if (typeof log === "function") log("error", "telegram_order", "Thiếu Link Sub ở ô đã chọn", msg, o.id || "");
     return { ok: false, error: msg, field: cfgField };
@@ -515,7 +558,7 @@ async function sendTelegramOrderActivationNotify(env, KV, cms, o, fulfillKind, l
 
   const cleanOrdId = normId(o.id || "");
   const expText = isLifetime(o.expDate) ? "Vĩnh viễn" : String(o.expDate || "—").trim();
-  const idemKey = `TG_ORD_NOTIFY_${cleanOrdId}_${cfgField}_${expText.replace(/\s+/g, "")}_${fulfillKind || "new"}`;
+  const idemKey = `TG_ORD_NOTIFY_${cleanOrdId}_${cfgField}_${expText.replace(/\s+/g, "")}_${kindNorm}`;
 
   if (!isTestPing && KV) {
     const existed = await KV.get(idemKey);
@@ -541,7 +584,48 @@ async function sendTelegramOrderActivationNotify(env, KV, cms, o, fulfillKind, l
     baseDomain = PDS[meN] || "https://vpntrinhhg3.pages.dev";
   }
   const portalUrl = `${baseDomain}/${encodeURIComponent(cleanOrdId)}`;
-  const lines = [isTestPing ? "🧪 <b>[TEST] ĐƠN HÀNG ĐÃ KÍCH HOẠT</b>" : "🎉 <b>ĐƠN HÀNG ĐÃ KÍCH HOẠT</b>", "━━━━━━━━━━━━━━━", `📧 Email: <code>${htmlEscape(o.email || "—")}</code>`, `🧾 Mã đơn: <code>${htmlEscape(cleanOrdId)}</code>`, `🌐 Portal: ${htmlEscape(portalUrl)}`, `🔗 Link Sub: <code>${htmlEscape(subLink)}</code>`, `⏳ Hạn sử dụng: <b>${htmlEscape(expText)}</b>`];
+  const defaultTitle = kindNorm === "renew"
+    ? "🔄 ĐƠN HÀNG ĐÃ GIA HẠN"
+    : (kindNorm === "upgrade" ? "🚀 ĐƠN HÀNG ĐÃ NÂNG GÓI" : "🎉 ĐƠN HÀNG ĐÃ KÍCH HOẠT");
+  const headText = tgCfg.title || defaultTitle;
+  const lines = [
+    `${isTestPing ? "🧪 <b>[TEST] " : "<b>"}${htmlEscape(headText)}</b>`,
+    "━━━━━━━━━━━━━━━"
+  ];
+  if (tgCfg.fields.email) {
+    const emailDisp = tgCfg.maskEmail ? maskOrderEmail(o.email) : String(o.email || "—");
+    lines.push(`📧 Email: <code>${htmlEscape(emailDisp)}</code>`);
+  }
+  if (tgCfg.fields.orderId) {
+    lines.push(`🧾 Mã đơn: <code>${htmlEscape(cleanOrdId)}</code>`);
+  }
+  if (tgCfg.fields.pkg) {
+    const pkgTxt = [o.pkgName || o.pkg || "", o.pkgData || ""].filter(Boolean).join(" · ") || "—";
+    lines.push(`📦 Gói VPN: <b>${htmlEscape(pkgTxt)}</b>`);
+  }
+  if (tgCfg.fields.amount) {
+    const amtTxt = Number(o.totalVnd) > 0
+      ? `${Number(o.totalVnd).toLocaleString("en-US")}đ`
+      : (Number(o.totalCny) > 0 ? `¥${o.totalCny}` : "—");
+    const payTxt = o.method ? ` (${o.method})` : "";
+    lines.push(`💰 Thanh toán: <b>${htmlEscape(amtTxt + payTxt)}</b>`);
+  }
+  if (tgCfg.fields.portal) {
+    lines.push(`🌐 Portal: ${htmlEscape(portalUrl)}`);
+  }
+  if (tgCfg.fields.subLink && subLink) {
+    lines.push(`🔗 Link Sub: <code>${htmlEscape(subLink)}</code>`);
+  }
+  if (tgCfg.fields.expDate) {
+    lines.push(`⏳ Hạn sử dụng: <b>${htmlEscape(expText)}</b>`);
+  }
+  if (tgCfg.fields.meta) {
+    lines.push(`🕒 Thời gian: ${htmlEscape(fmtBank(NOW()))} · Nguồn: <code>${htmlEscape(cfgField)}</code>`);
+  }
+  if (tgCfg.footer) {
+    lines.push("━━━━━━━━━━━━━━━");
+    lines.push(htmlEscape(tgCfg.footer));
+  }
 
   try {
     const res = await fetch(`https://api.telegram.org/bot${String(env.TELEGRAM_ORDER_BOT_TOKEN).trim()}/sendMessage`, {
@@ -551,7 +635,7 @@ async function sendTelegramOrderActivationNotify(env, KV, cms, o, fulfillKind, l
         chat_id: String(env.TELEGRAM_ORDER_CHAT_ID).trim(),
         text: lines.join("\n"),
         parse_mode: "HTML",
-        disable_web_page_preview: true
+        disable_web_page_preview: tgCfg.disablePreview
       })
     });
     const data = await res.json().catch(() => ({ ok: false, description: "Invalid JSON from Telegram" }));
@@ -1002,10 +1086,11 @@ function detectPkg(o) {
     qty: total > 0 ? Math.round(total / PKGS[id].vnd) || null : null
   } : { id: null, qty: null };
 }
+// Mốc hết hạn chuẩn đồng bộ 100% với Cron khóa link (lockAt): đúng 00:00:00 giờ VN (UTC+7) của ngày hết hạn
 const isExpiredOrder = (o, now) => {
   if (!o.expDate || isLifetime(o.expDate)) return false;
   const t = parseDmy(o.expDate);
-  return !!t && t + 864e5 <= now;
+  return !!t && t <= now;
 };
 
 // ---------------------------------------------------------------- helpers
@@ -4261,6 +4346,7 @@ export default {
               results.already_fulfilled.push(oid);
               if (kind === "upgrade") {
                 mailFor(ctx, env, st, o, "upgrade", me);
+                ctx.waitUntil(sendTelegramOrderActivationNotify(env, KV, st.cms, o, "upgrade", log));
               }
             }
           }

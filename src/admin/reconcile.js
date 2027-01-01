@@ -41,6 +41,125 @@ export function createReconcileModule(deps) {
   let txLoading = false;
   let txLoadedOnce = false;
   let txInFlight = null;
+  const selectedTxIds = new Set();
+
+  function getActiveTxList() {
+    const all = arr(getTxData());
+    if (getCurTxTab() === "exception") {
+      return all.filter(t => t && /unmatched|review|mismatch|duplicate/.test(String(t.status || "")));
+    }
+    return all;
+  }
+
+  function pruneSelectedTx() {
+    const valid = new Set(arr(getTxData()).map(t => String(t.id)));
+    for (const id of [...selectedTxIds]) {
+      if (!valid.has(id)) selectedTxIds.delete(id);
+    }
+  }
+
+  function syncTxSelectionUI() {
+    pruneSelectedTx();
+    const visible = getActiveTxList();
+    const visIds = visible.map(t => String(t.id));
+    const selVisCount = visIds.filter(id => selectedTxIds.has(id)).length;
+    const totalSel = selectedTxIds.size;
+
+    const btn = $("btnDelSelectedTx");
+    const txt = $("btnDelSelectedTxTxt");
+    if (txt) txt.textContent = `Xóa đã chọn (${totalSel})`;
+    if (btn) btn.disabled = totalSel === 0;
+
+    ["txSelectAllChk", "txMobileSelectAllChk", "txExcSelectAllChk"].forEach(id => {
+      const el = $(id);
+      if (!el) return;
+      el.checked = visIds.length > 0 && selVisCount === visIds.length;
+      el.indeterminate = selVisCount > 0 && selVisCount < visIds.length;
+    });
+    const mobBar = $("txSelectAllBar");
+    if (mobBar) {
+      mobBar.classList.toggle("hidden", visible.length === 0);
+    }
+    const mobCnt = $("txSelectedCountMob");
+    if (mobCnt) mobCnt.textContent = totalSel > 0 ? `(${totalSel})` : "";
+
+    document.querySelectorAll(".tx-row-chk").forEach(el => {
+      const id = String(el.getAttribute("data-tx-id") || "");
+      el.checked = selectedTxIds.has(id);
+    });
+  }
+
+  function toggleSelectTx(id, checked) {
+    const k = String(id);
+    if (checked) selectedTxIds.add(k);
+    else selectedTxIds.delete(k);
+    syncTxSelectionUI();
+  }
+
+  function toggleSelectAllTx(checked) {
+    const visible = getActiveTxList();
+    visible.forEach(tx => {
+      if (!tx) return;
+      const k = String(tx.id);
+      if (checked) selectedTxIds.add(k);
+      else selectedTxIds.delete(k);
+    });
+    syncTxSelectionUI();
+  }
+
+  async function deleteSelectedTx() {
+    pruneSelectedTx();
+    const ids = [...selectedTxIds];
+    if (!ids.length) return toast("Chưa chọn giao dịch nào để xóa!", "warn");
+    if (!confirm(`Xóa hẳn ${ids.length} giao dịch đã chọn khỏi D1?\n\nĐơn hàng và luồng cấp link VPN vẫn giữ nguyên, hành động xóa D1 không thể hoàn tác.`)) return;
+
+    const btn = $("btnDelSelectedTx");
+    const txt = $("btnDelSelectedTxTxt");
+    if (btn) btn.disabled = true;
+    let okCount = 0;
+    let failCount = 0;
+    const deletedSet = new Set();
+
+    try {
+      for (let i = 0; i < ids.length; i += 5) {
+        const batch = ids.slice(i, i + 5);
+        if (txt) txt.textContent = `Đang xóa ${Math.min(i + batch.length, ids.length)}/${ids.length}...`;
+        const resList = await Promise.all(batch.map(async (id) => {
+          try {
+            const j = await aj("/api/admin/tx/" + encodeURIComponent(id) + "/delete", { method: "POST" });
+            if (j && j.ok === false) return { id, ok: false };
+            return { id, ok: true };
+          } catch {
+            return { id, ok: false };
+          }
+        }));
+        resList.forEach(r => {
+          if (r.ok) {
+            okCount++;
+            deletedSet.add(String(r.id));
+            selectedTxIds.delete(String(r.id));
+          } else {
+            failCount++;
+          }
+        });
+      }
+      if (deletedSet.size) {
+        setTxData(getTxData().filter(t => !deletedSet.has(String(t.id))));
+      }
+      if (getCurTxTab() === "exception") renderExceptionsTab();
+      else renderTransactions();
+      syncTxSelectionUI();
+      if (failCount === 0) {
+        toast(`Đã xóa sạch ${okCount} giao dịch đã chọn khỏi D1!`);
+      } else {
+        toast(`Đã xóa ${okCount} giao dịch · lỗi ${failCount} giao dịch`, "warn");
+      }
+      logEvent("warn", "admin", "Xóa hàng loạt giao dịch D1", `Đã xóa ${okCount}/${ids.length} giao dịch`);
+      await loadTx(true);
+    } finally {
+      syncTxSelectionUI();
+    }
+  }
 
   function syncTxBadges(list) {
     const exCnt = arr(list).filter(t => /unmatched|review|mismatch|duplicate/.test(t.status)).length;
@@ -107,6 +226,7 @@ export function createReconcileModule(deps) {
     }
     if (isExc) renderExceptionsTab();
     else renderTransactions();
+    syncTxSelectionUI();
     if (!fromHistory) replaceCurrentAdminNav("t-trans");
   }
 
@@ -216,28 +336,31 @@ export function createReconcileModule(deps) {
     const lastTxError = getLastTxError();
     if (!txData.length) {
       th.innerHTML = "";
+      syncTxSelectionUI();
       if (txLoading && !txLoadedOnce) {
-        tb.innerHTML = '<tr><td colspan="10" class="text-center py-8 text-slate-500 font-bold"><i class="fas fa-spinner fa-spin mr-2 text-indigo-500"></i>Đang tải dữ liệu đối soát D1...</td></tr>';
+        tb.innerHTML = '<tr><td colspan="11" class="text-center py-8 text-slate-500 font-bold"><i class="fas fa-spinner fa-spin mr-2 text-indigo-500"></i>Đang tải dữ liệu đối soát D1...</td></tr>';
         if (mob) mob.innerHTML = '<div class="bg-white border border-slate-200 rounded-2xl p-6 text-center text-slate-500 font-bold text-xs"><i class="fas fa-spinner fa-spin mr-2 text-indigo-500"></i>Đang tải dữ liệu đối soát D1...</div>';
         return;
       }
       if (lastTxError) {
-        tb.innerHTML = `<tr><td colspan="10" class="text-center py-8 text-rose-500 font-bold"><i class="fas fa-exclamation-triangle mr-2"></i> Không thể tải giao dịch: ${esc(lastTxError)}<br><button type="button" onclick="loadTx(true)" class="mt-3 px-3 py-1 bg-rose-50 border border-rose-200 text-rose-700 rounded text-xs hover:bg-rose-100 font-bold"><i class="fas fa-sync-alt mr-1"></i> Thử lại</button></td></tr>`;
+        tb.innerHTML = `<tr><td colspan="11" class="text-center py-8 text-rose-500 font-bold"><i class="fas fa-exclamation-triangle mr-2"></i> Không thể tải giao dịch: ${esc(lastTxError)}<br><button type="button" onclick="loadTx(true)" class="mt-3 px-3 py-1 bg-rose-50 border border-rose-200 text-rose-700 rounded text-xs hover:bg-rose-100 font-bold"><i class="fas fa-sync-alt mr-1"></i> Thử lại</button></td></tr>`;
         if (mob) mob.innerHTML = `<div class="bg-white border border-rose-200 rounded-2xl p-5 text-center text-rose-600 font-bold text-xs space-y-2"><div><i class="fas fa-exclamation-triangle mr-1.5"></i>Không thể tải giao dịch: ${esc(lastTxError)}</div><button type="button" onclick="loadTx(true)" class="px-4 py-2 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs font-bold"><i class="fas fa-sync-alt mr-1"></i>Thử lại</button></div>`;
       } else {
-        tb.innerHTML = '<tr><td colspan="10" class="text-center py-8 text-slate-500 font-bold">Không có giao dịch nào</td></tr>';
+        tb.innerHTML = '<tr><td colspan="11" class="text-center py-8 text-slate-500 font-bold">Không có giao dịch nào</td></tr>';
         if (mob) mob.innerHTML = '<div class="bg-white border border-slate-200 rounded-2xl p-6 text-center text-slate-500 font-bold text-xs">Không có giao dịch nào</div>';
       }
       return;
     }
 
-    th.innerHTML = '<tr><th>STT</th><th>Mã Đơn</th><th>Giờ Tạo</th><th>Email Khách</th><th>Tiền &amp; SL</th><th>Web / Nguồn</th><th>Nội Dung CK / Webhook</th><th>Trạng Thái</th><th class="col-ok">Khớp</th><th class="col-x">Xóa</th></tr>';
+    th.innerHTML = '<tr><th class="w-9 text-center"><input type="checkbox" id="txSelectAllChk" aria-label="Chọn tất cả giao dịch" title="Chọn tất cả" onchange="toggleSelectAllTx(this.checked)" class="w-4 h-4 accent-indigo-600 cursor-pointer align-middle"></th><th>STT</th><th>Mã Đơn</th><th>Giờ Tạo</th><th>Email Khách</th><th>Tiền &amp; SL</th><th>Web / Nguồn</th><th>Nội Dung CK / Webhook</th><th>Trạng Thái</th><th class="col-ok">Khớp</th><th class="col-x">Xóa</th></tr>';
     tb.innerHTML = txData.map((tx, i) => {
       const m = txRowViewModel(tx);
+      const isSel = selectedTxIds.has(String(tx.id));
       const ckTag = m.rx
         ? `<span class="font-mono font-bold text-[11px] cp text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200" onclick="cp('${m.rx}')">${m.rx}</span>`
         : '<span class="text-slate-500 font-bold text-xs">Trống</span>';
       return `<tr>
+        <td class="w-9 text-center"><input type="checkbox" class="tx-row-chk w-4 h-4 accent-indigo-600 cursor-pointer align-middle" data-tx-id="${tx.id}" ${isSel ? "checked" : ""} aria-label="Chọn giao dịch #${tx.id}" onchange="toggleSelectTx(${tx.id}, this.checked)"></td>
         <td class="text-xs font-bold text-slate-500">${i + 1}</td>
         <td><span class="font-mono font-black text-[11px] px-1.5 py-0.5 rounded-md border cp inline-block ${m.oIdBadge}" onclick="cp(${q(m.oId)})">${esc(m.oId)}</span></td>
         <td class="text-[11px] text-slate-600 whitespace-nowrap">${m.tc}</td>
@@ -254,10 +377,12 @@ export function createReconcileModule(deps) {
     if (mob) {
       mob.innerHTML = txData.map((tx, i) => {
         const m = txRowViewModel(tx);
+        const isSel = selectedTxIds.has(String(tx.id));
         const ckDisplay = m.rx || "Trống";
         return `<div class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm space-y-2">
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <div class="flex items-center gap-1.5 min-w-0">
+              <input type="checkbox" class="tx-row-chk w-4 h-4 accent-indigo-600 cursor-pointer shrink-0" data-tx-id="${tx.id}" ${isSel ? "checked" : ""} aria-label="Chọn giao dịch #${tx.id}" onchange="toggleSelectTx(${tx.id}, this.checked)">
               <span class="text-[11px] font-bold text-slate-400">#${i + 1}</span>
               <span class="font-mono font-black text-xs px-2 py-0.5 rounded-md border cp ${m.oIdBadge}" onclick="cp(${q(m.oId)})">${esc(m.oId)}</span>
               <span class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-1.5 py-0.5 rounded text-[10px] font-black">${esc(m.gateway)}</span>
@@ -283,6 +408,7 @@ export function createReconcileModule(deps) {
         </div>`;
       }).join("");
     }
+    syncTxSelectionUI();
   }
 
   async function approveTransaction(id) {
@@ -352,11 +478,15 @@ export function createReconcileModule(deps) {
             <div class="text-[11px] text-amber-700">Chọn đơn đang chờ tương ứng bên dưới để ghép và kích hoạt tự động.</div>
           </div>
         </div>
-        <button type="button" onclick="loadTx(true)" class="bg-white text-amber-800 border border-amber-300 font-bold px-3 py-1.5 rounded-xl text-xs shadow-sm hover:bg-amber-100 transition shrink-0"><i class="fas fa-sync-alt mr-1"></i>Quét lại</button>
+        <div class="flex items-center gap-2 shrink-0">
+          <label class="inline-flex items-center gap-1.5 bg-white text-amber-900 border border-amber-300 font-bold px-2.5 py-1.5 rounded-xl text-xs cursor-pointer select-none shadow-xs"><input type="checkbox" id="txExcSelectAllChk" onchange="toggleSelectAllTx(this.checked)" class="w-4 h-4 accent-indigo-600"><span>Chọn tất cả</span></label>
+          <button type="button" onclick="loadTx(true)" class="bg-white text-amber-800 border border-amber-300 font-bold px-3 py-1.5 rounded-xl text-xs shadow-sm hover:bg-amber-100 transition shrink-0"><i class="fas fa-sync-alt mr-1"></i>Quét lại</button>
+        </div>
       </div>
 
       <div class="grid grid-cols-1 gap-3 min-w-0 max-w-full">
         ${exceptions.map(tx => {
+          const isSel = selectedTxIds.has(String(tx.id));
           const amt = Number(tx.amount);
           const time = tx.created_at ? fmtBank(parseAny(tx.created_at)) : "—";
           let statusBadge = '<span class="bg-rose-100 text-rose-700 px-2 py-0.5 rounded text-[10px] font-black uppercase">CHƯA KHỚP</span>';
@@ -368,6 +498,7 @@ export function createReconcileModule(deps) {
             <div class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm space-y-2.5 min-w-0 max-w-full overflow-hidden">
               <div class="flex items-center justify-between flex-wrap gap-2 border-b border-slate-100 pb-2">
                 <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
+                  <input type="checkbox" class="tx-row-chk w-4 h-4 accent-indigo-600 cursor-pointer shrink-0" data-tx-id="${tx.id}" ${isSel ? "checked" : ""} aria-label="Chọn giao dịch ngoại lệ #${tx.id}" onchange="toggleSelectTx(${tx.id}, this.checked)">
                   <span class="font-black text-xs text-slate-500">#${tx.id}</span>
                   <span class="font-bold text-xs text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-lg">${esc(tx.payment_method || "BIDV")}</span>
                   ${statusBadge}
@@ -406,6 +537,7 @@ export function createReconcileModule(deps) {
             </div>`;
         }).join("")}
       </div>`;
+    syncTxSelectionUI();
   }
 
   async function manualMatchTx(txId) {
@@ -446,6 +578,9 @@ export function createReconcileModule(deps) {
     switchTxTab,
     loadTx,
     deleteTx,
+    toggleSelectTx,
+    toggleSelectAllTx,
+    deleteSelectedTx,
     delBtn,
     renderTransactions,
     approveTransaction,
