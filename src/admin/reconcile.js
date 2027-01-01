@@ -121,27 +121,42 @@ export function createReconcileModule(deps) {
     const deletedSet = new Set();
 
     try {
-      for (let i = 0; i < ids.length; i += 5) {
-        const batch = ids.slice(i, i + 5);
-        if (txt) txt.textContent = `Đang xóa ${Math.min(i + batch.length, ids.length)}/${ids.length}...`;
-        const resList = await Promise.all(batch.map(async (id) => {
-          try {
-            const j = await aj("/api/admin/tx/" + encodeURIComponent(id) + "/delete", { method: "POST" });
-            if (j && j.ok === false) return { id, ok: false };
-            return { id, ok: true };
-          } catch {
-            return { id, ok: false };
+      // Dùng API xóa hàng loạt 1 request / batch 50 ID (tránh bắn hàng chục request song song làm KV SYS_LOG vượt 1 write/giây gây 500)
+      const numIds = ids.map(x => Number(x)).filter(n => Number.isFinite(n) && n > 0);
+      for (let i = 0; i < numIds.length; i += 50) {
+        const batch = numIds.slice(i, i + 50);
+        if (txt) txt.textContent = `Đang xóa ${Math.min(i + batch.length, numIds.length)}/${numIds.length}...`;
+        let batchHandled = false;
+        try {
+          const j = await aj("/api/admin/tx/delete", { method: "POST", body: { ids: batch } });
+          if (j && j.ok !== false) {
+            batch.forEach(id => {
+              okCount++;
+              deletedSet.add(String(id));
+              selectedTxIds.delete(String(id));
+            });
+            batchHandled = true;
           }
-        }));
-        resList.forEach(r => {
-          if (r.ok) {
-            okCount++;
-            deletedSet.add(String(r.id));
-            selectedTxIds.delete(String(r.id));
-          } else {
-            failCount++;
+        } catch {
+          batchHandled = false;
+        }
+        // Fallback tuần tự 1-by-1 nếu Worker/D1 bản cũ chưa hỗ trợ /api/admin/tx/delete
+        if (!batchHandled) {
+          for (const id of batch) {
+            try {
+              const j = await aj("/api/admin/tx/" + encodeURIComponent(id) + "/delete", { method: "POST" });
+              if (j && j.ok !== false) {
+                okCount++;
+                deletedSet.add(String(id));
+                selectedTxIds.delete(String(id));
+              } else {
+                failCount++;
+              }
+            } catch {
+              failCount++;
+            }
           }
-        });
+        }
       }
       if (deletedSet.size) {
         setTxData(getTxData().filter(t => !deletedSet.has(String(t.id))));
@@ -154,7 +169,6 @@ export function createReconcileModule(deps) {
       } else {
         toast(`Đã xóa ${okCount} giao dịch · lỗi ${failCount} giao dịch`, "warn");
       }
-      logEvent("warn", "admin", "Xóa hàng loạt giao dịch D1", `Đã xóa ${okCount}/${ids.length} giao dịch`);
       await loadTx(true);
     } finally {
       syncTxSelectionUI();

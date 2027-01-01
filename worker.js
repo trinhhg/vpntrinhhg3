@@ -1095,23 +1095,8 @@ const isExpiredOrder = (o, now) => {
 
 // ---------------------------------------------------------------- helpers
 
-// ---- Đồng hồ hệ thống: chạy theo giờ thật, hoặc giờ Admin đặt ở Cài đặt > Thời gian (chế độ "Tùy chỉnh")
-let SIM_OFF = 0, SIM_T = 0;
-const NOW = () => Date.now() + SIM_OFF;
-async function syncClock(KV) {
-  if (Date.now() - SIM_T < 30000) return;
-  SIM_T = Date.now();
-  const c = safeJson(await KV.get("ALL_CMS"), {}), s = (c && c.settings) || {};
-  SIM_OFF = s.simMode ? Number(s.simOffset) || 0 : 0;
-}
-// Khi cấu hình (ALL_CMS) vừa được LƯU trong chính request này, cập nhật SIM_OFF ngay (tránh KV eventual consistency khi test cron)
-function applySimFromSettingsText(text) {
-  try {
-    const c = JSON.parse(text), s = (c && c.settings) || {};
-    SIM_OFF = s.simMode ? Number(s.simOffset) || 0 : 0;
-    SIM_T = Date.now();
-  } catch {}
-}
+// ---- Đồng hồ hệ thống: chạy trực tiếp theo giờ thực
+const NOW = () => Date.now();
 const pad = (n) => String(n).padStart(2, "0");
 const normId = (v) => String(v || "").trim().toUpperCase().replace(/[-_.\s]/g, "");
 const isLifetime = (s) => {
@@ -1705,12 +1690,18 @@ function mkLog() {
   return f;
 }
 async function flushLog(KV, log) {
-  if (!log.q.length) return;
-  const now = NOW();
-  // Giữ lại các bản ghi trong vòng 7 ngày gần nhất
-  const a = arr(safeJson(await KV.get("SYS_LOG"), [])).filter((x) => x && x.ts && (now - Number(x.ts) <= LOG_TTL));
-  await KV.put("SYS_LOG", JSON.stringify([...log.q.slice().reverse(), ...a].slice(0, 3000)));
-  log.q.length = 0;
+  if (!log.q.length || !KV) return;
+  try {
+    const now = NOW();
+    // Giữ lại các bản ghi trong vòng 7 ngày gần nhất
+    const a = arr(safeJson(await KV.get("SYS_LOG"), [])).filter((x) => x && x.ts && (now - Number(x.ts) <= LOG_TTL));
+    await KV.put("SYS_LOG", JSON.stringify([...log.q.slice().reverse(), ...a].slice(0, 3000)));
+  } catch (e) {
+    // Không bao giờ để lỗi KV rate-limit (1 write/s/key) trên SYS_LOG làm trả HTTP 500 cho thao tác đã thành công
+    console.warn("flushLog skipped:", (e && e.message) || String(e));
+  } finally {
+    log.q.length = 0;
+  }
 }
 
 // ---------------------------------------------------------------- D1 (gọi phía server, secret nằm trong env)
@@ -1934,7 +1925,6 @@ function getSlotSecurityConfig(s, idx) {
   const collapsedLock = cfg.collapseSubSlots === true && getCollapsedSubSlotList(cfg).includes(idx);
   return {
     routeOk,
-    blur: false,
     lock: collapsedLock,
     verify: !!(routeOk && cfg["verifyOn" + idx])
   };
@@ -1992,7 +1982,6 @@ function publicOrder(o, cms, links, field) {
     giftName: o.giftName || o.promo_sticker || "",
     emailVerifyTtlHours,
     oneClickImportEnabled: s.oneClickImportEnabled !== false,
-    showSubLinkInput: s.showSubLinkInput === true,
     collapseSubSlots: s.collapseSubSlots === true,
     collapsedSubSlotList: getCollapsedSubSlotList(s)
   };
@@ -2005,7 +1994,6 @@ function publicOrder(o, cms, links, field) {
     const foundRec = hasLink ? linkArr.find((l) => l && l.masked === rawVal) : null;
     const isLinkLocked = !!(foundRec && (foundRec.isLocked || isLockOrig(foundRec.orig)));
 
-    out["blur" + i] = sec.blur;
     out["lock" + i] = sec.lock;
     out["verify" + i] = sec.verify;
     out["hasInfo" + i] = hasLink;
@@ -3038,11 +3026,6 @@ export default {
       }
 
       try {
-        await syncClock(KV);
-      } catch (e) {
-        console.error("syncClock error:", e && e.message || e);
-      }
-      try {
         await getActivePkgs(KV);
       } catch (e) {
         console.error("getActivePkgs error:", e && e.message || e);
@@ -3063,7 +3046,6 @@ export default {
         const sec1 = getSlotSecurityConfig(s, 1);
         const sec2 = getSlotSecurityConfig(s, 2);
         const sec3 = getSlotSecurityConfig(s, 3);
-        const blur = [sec1.blur, sec2.blur, sec3.blur];
         const lock = [sec1.lock, sec2.lock, sec3.lock];
         const verify = [sec1.verify, sec2.verify, sec3.verify];
         const emailVerifyTtlSeconds = s.emailVerifyTtlSeconds !== undefined ? Math.max(1, parseInt(s.emailVerifyTtlSeconds) || 259200) : ((parseInt(s.emailVerifyTtlHours) || 72) * 3600);
@@ -3095,7 +3077,6 @@ export default {
           isTest: (await KV.get("TEST_MODE_ACTIVE")) === "1",
           guides: g,
           notices: publicNotices,
-          blur,
           lock,
           verify,
           emailVerifyTtlHours,
@@ -3112,7 +3093,6 @@ export default {
           giftRules,
           pkgRates: s.pkgRates || s.rates || null,
           oneClickImportEnabled: s.oneClickImportEnabled !== false,
-          showSubLinkInput: false,
           collapseSubSlots: s.collapseSubSlots === true,
           collapsedSubSlotList: getCollapsedSubSlotList(s)
         });
@@ -4182,13 +4162,6 @@ export default {
           }
         }) : J({ ok: false }, 404);
       }
-      if (p === "/api/internal/rename_order" && m === "POST") {
-        const bad = need(internal);
-        if (bad) return bad;
-        const b = await body(), st = await loadAll(KV, env, reqIsTest), r = await applyRename(KV, st, b.from, b.to);
-        if (r > 0) await persist(KV, st);
-        return J({ ok: true, renamed: r });
-      }
       if (p === "/api/internal/cron" && m === "POST") {
         const bad = need(internal);
         if (bad) return bad;
@@ -4688,11 +4661,7 @@ export default {
         if (p === "/api/admin/cron" && m === "POST") {
           try {
             const b = await body();
-            const details = await runCron(env, ctx, {
-              force: !!b.force,
-              sim: b.simMode === undefined ? undefined : !!b.simMode,
-              simOffset: b.simOffset
-            });
+            const details = await runCron(env, ctx, { force: !!b.force });
             return J({ ok: true, details });
           } catch (e) {
             return J({ ok: false, error: e.message || String(e) }, 500);
@@ -4980,8 +4949,12 @@ export default {
           return J(r.data || { ok: false }, r.ok ? 200 : r.status || 502);
         }
         if (p === "/api/admin/tx/delete" && m === "POST") {
-          const b = await body(), r = await d1(env, "/api/admin/transactions/delete", { method: "POST", body: { ids: b.ids } });
-          log(r.ok ? "warn" : "error", "admin", "Xóa giao dịch D1", `${arr(b.ids).join(",")} ${r.ok ? "" : (r.data && r.data.error) || r.status}`);
+          const b = await body();
+          const ids = [...new Set(arr(b.ids).map(x => Number(x)).filter(n => Number.isFinite(n) && n > 0))];
+          if (!ids.length) return J({ ok: false, error: "Danh sách ID cần xóa đang trống" }, 400);
+          const r = await d1(env, "/api/admin/transactions/delete", { method: "POST", body: { ids } });
+          const summary = ids.length > 8 ? `${ids.length} dòng (#${ids[0]}..#${ids[ids.length - 1]})` : ids.join(",");
+          log(r.ok ? "warn" : "error", "admin", "Xóa hàng loạt giao dịch D1", `${summary} ${r.ok ? "" : (r.data && r.data.error) || r.status}`);
           await flushLog(KV, log);
           return J(r.data || { ok: false }, r.ok ? 200 : r.status || 502);
         }
@@ -5162,53 +5135,6 @@ export default {
           log("warn", "admin", "Làm sạch giao dịch D1", r.ok ? `Đã xóa ${r.data && r.data.deleted} dòng` : "Lỗi D1");
           await flushLog(KV, log);
           return J(r.data || { ok: false }, r.ok ? 200 : r.status || 502);
-        }
-
-        // ===== Đơn hàng: API danh sách phân trang, tìm kiếm & chi tiết (100% Supabase, không fallback KV)
-        if (p === "/api/admin/orders" && m === "GET") {
-          const isTest = reqIsTest;
-          const sb = getSupabase(env, isTest);
-          const status = url.searchParams.get("status") || "all";
-          const search = url.searchParams.get("q") || url.searchParams.get("search") || "";
-          const limit = Math.min(Number(url.searchParams.get("limit")) || 50, 500);
-          const offset = Math.max(Number(url.searchParams.get("offset")) || 0, 0);
-          if (!sb) {
-            return J({ ok: false, error: "Chưa cấu hình SUPABASE_KEY / SUPABASE_URL" }, 503);
-          }
-          try {
-            const res = await sb.listOrders({ status, search, limit, offset });
-            return J({
-              ok: true,
-              orders: res.data,
-              count: res.count,
-              limit,
-              offset,
-              source: isTest ? "supabase_test" : "supabase_prod"
-            });
-          } catch (e) {
-            return J({ ok: false, error: e.message || String(e) }, 503);
-          }
-        }
-
-        const ordDetailMatch = p.match(/^\/api\/admin\/orders\/([A-Za-z0-9_-]+)$/);
-        if (ordDetailMatch && m === "GET") {
-          const oid = normId(ordDetailMatch[1]);
-          const isTest = reqIsTest;
-          const sb = getSupabase(env, isTest);
-          if (!sb) {
-            return J({ ok: false, error: "Chưa cấu hình SUPABASE_KEY / SUPABASE_URL" }, 503);
-          }
-          try {
-            const order = await sb.getOrder(oid);
-            if (!order) return J({ ok: false, error: "Không tìm thấy đơn hàng" }, 404);
-            return J({
-              ok: true,
-              order,
-              source: isTest ? "supabase_test" : "supabase_prod"
-            });
-          } catch (e) {
-            return J({ ok: false, error: e.message || String(e) }, 503);
-          }
         }
 
         // ===== Đơn hàng: upsert 1 đơn theo admin.html v2
@@ -5460,124 +5386,6 @@ export default {
           return OK();
         }
 
-        // Chuẩn hóa định dạng thời gian dữ liệu KV (Tách biệt ngày hết hạn và timestamp tạo)
-        if (p === "/api/admin/migrate_dates" && m === "POST") {
-          const b = await body(), apply = !!b.apply, rep = {};
-          const st = await st0();
-          const fix = (list, name, field, tsField, fmt) => {
-            let n = 0, sample = [];
-            for (const x of list) {
-              if (!x || typeof x !== "object") continue;
-              const src = x[field];
-              const parsedTs = parseAny(src);
-              const rawTs = Number(x[tsField]) || parsedTs;
-              if (!rawTs) continue;
-              const finalTs = parsedTs || rawTs;
-              const wantStr = fmt ? fmt(x, finalTs) : null;
-
-              const textMismatch = wantStr && x[field] !== wantStr;
-              const tsMismatch = tsField && (!x[tsField] || Math.abs(Number(x[tsField]) - finalTs) > 60000);
-
-              if (textMismatch || tsMismatch) {
-                if (sample.length < 3) sample.push(`${src ?? "—"}  →  ${wantStr || finalTs}`);
-                if (apply) {
-                  if (tsField) x[tsField] = finalTs;
-                  if (wantStr) x[field] = wantStr;
-                }
-                n++;
-              }
-            }
-            rep[name] = { changed: n, total: list.length, sample };
-          };
-          const fDate = (x, t) => fmtBank(t);
-          fix(st.orders, "Đơn hàng", "date", "createdTs", fDate);
-          // Với Link sub: Chỉ chuẩn hóa chuỗi date nếu sai định dạng DD/MM/YYYY, KHÔNG so sánh chéo với createdTs
-          let lChanged = 0, lSample = [];
-          for (const l of st.links) {
-            if (!l || typeof l !== "object") continue;
-            if (l.expDate && !isLifetime(l.expDate)) {
-              const parsed = parseDmy(l.expDate);
-              if (parsed) {
-                const proper = dmy(parsed);
-                if (l.expDate !== proper) {
-                  if (lSample.length < 3) lSample.push(`${l.expDate} → ${proper}`);
-                  if (apply) l.expDate = proper;
-                  lChanged++;
-                }
-              }
-            }
-          }
-          rep["Link sub (HSD + giờ tạo)"] = { changed: lChanged, total: st.links.length, sample: lSample };
-
-          const dead = arr(safeJson(await KV.get("DEAD_LINKS"), []));
-          fix(dead, "Đã xóa", "deadDate", "deadTs", false);
-          const devs = arr(safeJson(await KV.get("ADMIN_DEVICES"), []));
-          fix(devs, "Thiết bị", "date", "ts", fDate);
-          const drs = arr(safeJson(await KV.get("ALL_DATA_REQUESTS"), []));
-          fix(drs, "Yêu cầu dung lượng", "date", "ts", fDate);
-          if (apply) {
-            const sb = getSupabase(env, st.isTest);
-            if (sb && rep["Đơn hàng"] && rep["Đơn hàng"].changed > 0) {
-              for (const ord of st.orders) {
-                if (ord && ord.id && ord.date) {
-                  await sb.patchOrder(ord.id, { date: ord.date, createdTs: ord.createdTs }).catch(() => {});
-                }
-              }
-            }
-            const tb = await loadTombs(KV);
-            const links = notTomb(st.links, tb);
-            await Promise.all([KV.put("ALL_LINKS", JSON.stringify(links)), KV.put("DEAD_LINKS", JSON.stringify(dead)), KV.put("ADMIN_DEVICES", JSON.stringify(devs)), KV.put("ALL_DATA_REQUESTS", JSON.stringify(drs))]);
-            await KV.put("GLOBAL_ROUTER", JSON.stringify(buildGlobalRouter(links, st.orders, st.pool)));
-            log("ok", "admin", "Chuẩn hóa định dạng thời gian", JSON.stringify(Object.fromEntries(Object.entries(rep).map(([k, v]) => [k, v.changed]))));
-            await flushLog(KV, log);
-          }
-          return J({ ok: true, applied: apply, report: rep });
-        }
-
-        if (p === "/api/admin/migrate_pkg" && m === "POST") {
-          const b = await body(), apply = !!b.apply, st = await st0();
-          let n = 0, old = 0;
-          const sample = [];
-          const modifiedOrders = [];
-          for (const o of st.orders) {
-            if (!o) continue;
-            const d = detectPkg(o);
-            if (!d.id) continue;
-            const pk = PKGS[d.id], want = pkgStr(pk), qty = Number(o.qty) || d.qty || (Number(o.days) > 0 ? Math.max(1, Math.round(Number(o.days) / 30)) : 1);
-            if (pk.old) old++;
-            if (o.pkg !== want || o.pkgId !== d.id || !o.qty) {
-              if (sample.length < 5) sample.push(`${o.pkg || "—"}  →  ${want}${o.qty ? "" : " · x" + qty}`);
-              if (apply) {
-                o.pkgId = d.id;
-                o.pkg = want;
-                o.pkgName = pk.n;
-                o.pkgData = pk.d;
-                if (!o.qty) o.qty = qty;
-                modifiedOrders.push(o);
-              }
-              n++;
-            }
-          }
-          if (apply && modifiedOrders.length) {
-            const sb = getSupabase(env, st.isTest);
-            if (sb) {
-              for (const mo of modifiedOrders) {
-                await sb.patchOrder(mo.id, { pkgId: mo.pkgId, pkg: mo.pkg, qty: mo.qty }).catch(() => {});
-              }
-            }
-            log("ok", "admin", "Chuẩn hóa hiển thị gói", `Đã lưu ${modifiedOrders.length} đơn vào Supabase (${st.isTest ? "TEST" : "PROD"})`);
-            await flushLog(KV, log);
-          }
-          return J({
-            ok: true,
-            applied: apply,
-            changed: n,
-            total: st.orders.length,
-            oldPrice: old,
-            sample
-          });
-        }
-
         if (p === "/api/trigger_github" && m === "POST") {
           try {
             const { repo, workflow } = await body();
@@ -5743,7 +5551,6 @@ export default {
               finalText = JSON.stringify(outObj);
             }
             await KV.put(key, finalText);
-            if (p === "/api/cms") applySimFromSettingsText(finalText);
             return OK();
           }
           if (m === "DELETE") {
@@ -5790,13 +5597,6 @@ export default {
 // ====================================================================
 async function runCron(env, ctx, opt) {
   const KV = getKV(env), log = mkLog();
-  if (opt.sim !== undefined) {
-    SIM_OFF = opt.sim ? Number(opt.simOffset) || 0 : 0;
-    SIM_T = Date.now();
-  } else {
-    SIM_T = 0;
-    await syncClock(KV);
-  }
   const now = NOW();
   const st = await loadAll(KV, env), s = st.cms.settings || {}, me = getMe(null, env, st.cms);
   const hr = vn(now).h, today = dmy(now);
@@ -5854,9 +5654,9 @@ async function runCron(env, ctx, opt) {
     }
   }
 
-  if (opt.force || SIM_OFF !== 0) {
+  if (opt.force) {
     const live = st.links.filter((l) => l && !l.isLocked && l.expDate && !isLifetime(l.expDate)), next = live.length ? Math.min(...live.map((l) => lockAt(l.expDate, linkTs(l) || now))) : 0;
-    log("info", "cron", "Kiểm tra khóa link", `giờ hệ thống ${fmtBank(now)}${SIM_OFF !== 0 ? " (GIỜ TÙY CHỈNH)" : ""} · ${live.length} link còn hoạt động${next ? " · sắp khóa gần nhất lúc " + fmtBank(next) : ""}`);
+    log("info", "cron", "Kiểm tra khóa link", `giờ hệ thống ${fmtBank(now)} · ${live.length} link còn hoạt động${next ? " · sắp khóa gần nhất lúc " + fmtBank(next) : ""}`);
   }
   // v1 — 2026-11-06 20:15 (UTC+7) — Luân chuyển node sắp hết hạn theo đúng thứ tự ưu tiên cho cả Link Đơn và từng chân Link Combo
   // 2. Luân chuyển node sắp hết hạn: Link con chuyển đi, Neo Index #1 bị khóa, Node nguồn VẪN GIỮ NGUYÊN
@@ -6007,11 +5807,10 @@ async function runCron(env, ctx, opt) {
     await persist(KV, st);
   }
 
-  const hasEvents = !!(locked || migrated || delNodes || mails || deadDel || opt.force || SIM_OFF !== 0);
+  const hasEvents = !!(locked || migrated || delNodes || mails || deadDel || opt.force);
   const sum = {
     ts: now,
     real: Date.now(),
-    sim: SIM_OFF !== 0,
     locked,
     migrated,
     delNodes,

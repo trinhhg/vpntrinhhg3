@@ -193,7 +193,7 @@ const getT = m => {
 // dayjs already extended
 const off = () => (cmsDb.settings && cmsDb.settings.tz) === "CN" ? 8 : 7;
 const TZN = () => off() === 8 ? "Asia/Shanghai" : "Asia/Ho_Chi_Minh";
-const nowMs = () => Date.now() + ((cmsDb.settings && cmsDb.settings.simMode) ? Number(cmsDb.settings.simOffset) || 0 : 0);
+const nowMs = () => Date.now();
 
 // parseAny from shared.js
 // fmtBank from shared.js
@@ -219,14 +219,12 @@ const fmtFull = (ms, tz) => dayjs(ms).tz(tz).format("HH:mm:ss DD/MM/YYYY");
 function tickClocks() {
   const vn = $("clkVN");
   const cn = $("clkCN");
-  const web = $("clkWeb");
-  if (!vn && !cn && !web) return;
+  if (!vn && !cn) return;
   if (vn) vn.textContent = fmtFull(Date.now(), "Asia/Ho_Chi_Minh");
   if (cn) cn.textContent = fmtFull(Date.now(), "Asia/Shanghai");
-  if (web) web.textContent = fmtFull(nowMs(), TZN());
 }
 function paintTimeUI() {
-  const s = (cmsDb && cmsDb.settings) || {}, tz = s.tz || "VN", sim = !!s.simMode;
+  const s = (cmsDb && cmsDb.settings) || {}, tz = s.tz || "VN";
   setTimezone(tz);
   ["VN", "CN"].forEach(k => {
     const el = $("tzCard" + k);
@@ -236,13 +234,6 @@ function paintTimeUI() {
     el.classList.toggle("bg-indigo-50", on);
     el.classList.toggle("border-slate-200", !on);
   });
-  const b = $("simBadge");
-  if (b) {
-    b.className = "text-[11px] font-black px-2 py-1 rounded " + (sim ? "bg-purple-100 text-purple-700" : "bg-emerald-100 text-emerald-700");
-    b.textContent = sim ? "ĐANG CHẠY GIỜ TÙY CHỈNH" : "ĐANG CHẠY GIỜ THỰC";
-  }
-  const i = $("simInput");
-  if (i && !i.value) i.value = new Date(nowMs() + off() * 36e5).toISOString().slice(0, 16);
   tickClocks();
 }
 async function pickTz(k) {
@@ -259,39 +250,6 @@ async function pickTz(k) {
     safeRun("renderTransactions", renderTransactions);
     if (getCurrentAdminTab() === "t-rev") safeRun("renderRevenue", renderRevenue);
     toast("Đã chọn múi giờ " + (cmsDb.settings.tz === "CN" ? "Trung Quốc (UTC+8)" : "Việt Nam (UTC+7)"));
-  } catch (e) {
-    toast("Lỗi lưu: " + e.message, "err");
-  }
-}
-async function applySim() {
-  const m = String($("simInput").value || "").match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
-  if (!m) return toast("Chọn ngày giờ trước!", "err");
-  const target = Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) - off() * 36e5, s = cmsDb.settings;
-  s.simMode = true;
-  s.simOffset = target - Date.now();
-  try {
-    await saveCmsDb({ settings: { simMode: true, simOffset: s.simOffset } });
-    paintTimeUI();
-    renderOrd();
-    renderLinks();
-    toast("Web đang chạy theo giờ tùy chỉnh");
-    logEvent("warn", "Giờ hệ thống", "Bật giờ tùy chỉnh: " + fmtBank(target));
-  } catch (e) {
-    toast("Lỗi lưu: " + e.message, "err");
-  }
-}
-async function clearSim() {
-  const s = cmsDb.settings;
-  s.simMode = false;
-  s.simOffset = 0;
-  try {
-    await saveCmsDb({ settings: { simMode: false, simOffset: 0 } });
-    $("simInput").value = "";
-    paintTimeUI();
-    renderOrd();
-    renderLinks();
-    toast("Đã về giờ thực");
-    logEvent("ok", "Giờ hệ thống", "Tắt giờ tùy chỉnh");
   } catch (e) {
     toast("Lỗi lưu: " + e.message, "err");
   }
@@ -3857,60 +3815,6 @@ async function triggerGitHub() {
   b.disabled = false;
 }
 
-async function runGC(dryRun = false) {
-  const bRun = $("btnRunGC");
-  const bScan = $("btnScanGC");
-  const report = $("gcReport");
-  if (!dryRun) {
-    if (!confirm("Xóa vĩnh viễn toàn bộ các key KV legacy (MAP_, SUB_DATA_, ORIG_URL_, LOCK_) không còn sử dụng?")) return;
-  }
-  if (bRun) bRun.disabled = true;
-  if (bScan) bScan.disabled = true;
-  if (report) {
-    report.innerHTML = `<div class="text-slate-500 font-semibold py-1"><i class="fas fa-spinner fa-spin mr-1.5"></i>${dryRun ? "Đang quét thử các key KV cũ..." : "Đang dọn dẹp key KV cũ..."}</div>`;
-  }
-  try {
-    const r = await aj("/api/gc", { method: "POST", body: { dryRun: !!dryRun } });
-    if (dryRun) {
-      const counts = r.counts || {};
-      const keys = Array.isArray(r.keys) ? r.keys : [];
-      const total = Number(r.total !== undefined ? r.total : keys.length);
-      if (report) {
-        if (!total) {
-          report.innerHTML = `<div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold"><i class="fas fa-check-circle mr-1"></i>KV sạch sẽ! Không có key rác cũ nào cần dọn.</div>`;
-        } else {
-          const pills = Object.entries(counts)
-            .filter(([, n]) => Number(n) > 0)
-            .map(([pfx, n]) => `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-mono font-bold text-[10px]">${esc(pfx)}: ${n}</span>`)
-            .join(" ");
-          const listHtml = keys.map(k => `<div class="font-mono text-[10px] text-slate-600 truncate">${esc(k)}</div>`).join("");
-          report.innerHTML = `
-            <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 space-y-1.5">
-              <div class="font-bold text-amber-900">Phát hiện <b>${total}</b> key KV cũ chuẩn bị xóa:</div>
-              ${pills ? `<div class="flex flex-wrap gap-1">${pills}</div>` : ""}
-              ${keys.length ? `<div class="max-h-28 overflow-y-auto bg-white border border-amber-200/80 rounded-lg p-2 space-y-0.5">${listHtml}${r.truncated ? `<div class="text-[10px] text-amber-700 font-bold pt-1">...và còn thêm key khác</div>` : ""}</div>` : ""}
-            </div>`;
-        }
-      }
-      toast(total ? `Quét thấy ${total} key cũ cần dọn` : "Không có key cũ nào trong KV");
-    } else {
-      const delCnt = Number(r.deleted !== undefined ? r.deleted : 0);
-      if (report) {
-        report.innerHTML = `<div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold"><i class="fas fa-broom mr-1"></i>Đã xóa sạch <b>${delCnt}</b> key rác KV cũ.</div>`;
-      }
-      toast(`Dọn xong! Đã xóa ${delCnt} key rác cũ.`);
-    }
-  } catch (e) {
-    if (report) {
-      report.innerHTML = `<div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 font-bold">${esc(e.message)}</div>`;
-    }
-    toast("Lỗi GC: " + e.message, "err");
-  } finally {
-    if (bRun) bRun.disabled = false;
-    if (bScan) bScan.disabled = false;
-  }
-}
-
 async function rebuildAllMAP() {
   const b = $("btnRebuildAll");
   b.disabled = true;
@@ -5390,12 +5294,6 @@ async function saveSlotSecurityConfig() {
     toast("Lỗi lưu: " + e.message, "err");
   }
 }
-
-const checkBlurValidity = checkSlotSecurityValidity;
-const renderBlurRows = renderSlotSecurityRows;
-const renderVerifyRows = renderSlotSecurityRows;
-const saveBlur = saveSlotSecurityConfig;
-const saveVerifyConfig = saveSlotSecurityConfig;
 // Đã loại bỏ hoàn toàn các hàm đồng bộ Worker Vệ Tinh (Hệ thống chạy độc lập 100% qua Supabase)
 // Icon Dock: KHÔNG dùng FontAwesome, KHÔNG màu nền. Icon mặc định chỉ hiện trạng thái; icon tùy chỉnh = tên + URL ảnh (preview ngay) [+ link mở khi bấm, tùy chọn]
 function renderDockRows() {
@@ -5448,42 +5346,6 @@ async function saveDock() {
     toast("Lỗi lưu: " + e.message, "err");
   }
 }
-async function saveQrExpireSeconds() {
-  const val = Math.max(5, Math.min(3600, parseInt($("qrExpireSecondsInp")?.value) || 30));
-  cmsDb.settings = cmsDb.settings || {};
-  cmsDb.settings.qrExpireSeconds = val;
-  if ($("qrExpireSecondsInp")) $("qrExpireSecondsInp").value = val;
-  try {
-    await saveCmsDb({ settings: { qrExpireSeconds: val } });
-    toast(`Đã lưu thời gian tự hủy mã QR: ${val} giây!`);
-    logEvent("ok", "Lưu cấu hình", `Thời gian tự hủy QR: ${val}s`);
-  } catch (e) {
-    toast("Lỗi lưu thời gian QR: " + e.message, "err");
-  }
-}
-async function saveEmailVerifyTtl() {
-  const raw = parseInt($("emailVerifyTtlSecondsInp")?.value || $("emailVerifyTtlHoursInp")?.value);
-  if (!raw || raw < 1) {
-    return toast("Vui lòng nhập thời gian hiệu lực là số nguyên dương (>= 1 giây)", "warn");
-  }
-  const val = Math.max(1, Math.min(31536000, raw));
-  cmsDb.settings = cmsDb.settings || {};
-  cmsDb.settings.emailVerifyTtlSeconds = val;
-  cmsDb.settings.emailVerifyTtlHours = Math.round(val / 3600);
-  if ($("emailVerifyTtlSecondsInp")) $("emailVerifyTtlSecondsInp").value = val;
-  try {
-    await saveCmsDb({
-      settings: {
-        emailVerifyTtlSeconds: val,
-        emailVerifyTtlHours: cmsDb.settings.emailVerifyTtlHours
-      }
-    });
-    toast(`Đã lưu thời gian hiệu lực xác minh email: ${val} giây!`);
-  } catch (e) {
-    toast("Lỗi lưu thời gian hiệu lực: " + e.message, "err");
-  }
-}
-window.saveEmailVerifyTtl = saveEmailVerifyTtl;
 function switchWebAdminTab(tab, fromHistory = false) {
   curWebSubTab = tab;
   saveAdminSubTab("t-settings_web", tab);
@@ -5564,65 +5426,6 @@ function hydrateOneClickImportToggleUI() {
   updateOneClickImportBadge(enabled);
 }
 
-async function saveOneClickImportToggle() {
-  const enabled = !!$("toggleOneClickImport")?.checked;
-  cmsDb.settings = cmsDb.settings && typeof cmsDb.settings === "object" ? cmsDb.settings : {};
-  cmsDb.settings.oneClickImportEnabled = enabled;
-  updateOneClickImportBadge(enabled);
-  try {
-    await saveCmsDb({ settings: { oneClickImportEnabled: enabled } });
-    toast(enabled ? "Đã BẬT hiển thị nút Nhập 1 chạm ở Portal!" : "Đã TẮT hiển thị nút Nhập 1 chạm ở Portal!");
-    logEvent("ok", "Portal 1-Click", enabled ? "Bật hiển thị Nhập 1 chạm" : "Tắt hiển thị Nhập 1 chạm");
-  } catch (e) {
-    toast("Lỗi lưu chế độ Nhập 1 chạm: " + e.message, "err");
-  }
-}
-
-function syncBlurHiddenInputHint(showInputEnabled) {
-  const hint = $("blurHiddenInputHint");
-  if (!hint) return;
-  if (showInputEnabled) {
-    hint.className = "text-[11px] font-semibold px-3 py-2 rounded-xl border bg-emerald-50/70 border-emerald-200 text-emerald-800 leading-snug";
-    hint.innerHTML = `<i class="fas fa-circle-check mr-1"></i>Hiện ô text Link Sub đang <b>BẬT</b>: cả <b>Làm mờ</b>, <b>Bảo trì</b> và <b>Kiểm tra Email</b> đều áp dụng đầy đủ trên Portal.`;
-  } else {
-    hint.className = "text-[11px] font-semibold px-3 py-2 rounded-xl border bg-amber-50/70 border-amber-200 text-amber-800 leading-snug";
-    hint.innerHTML = `<i class="fas fa-circle-info mr-1"></i>Hiện ô text Link Sub đang <b>TẮT</b> (mặc định): nút Copy / Lấy QR / Nhập 1 chạm không bị làm mờ thị giác; chỉ <b>Bảo trì</b> và <b>Kiểm tra Email</b> tác động trực tiếp lên các nút này.`;
-  }
-}
-
-function updateShowSubLinkInputBadge(enabled) {
-  const badge = $("showSubLinkInputBadge");
-  const on = enabled === true;
-  if (badge) {
-    badge.textContent = on ? "BẬT" : "TẮT";
-    badge.className = on
-      ? "text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700"
-      : "text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-200 text-slate-600";
-  }
-  syncBlurHiddenInputHint(on);
-}
-
-function hydrateShowSubLinkInputToggleUI() {
-  const enabled = cmsDb?.settings?.showSubLinkInput === true;
-  const chk = $("toggleShowSubLinkInput");
-  if (chk) chk.checked = enabled;
-  updateShowSubLinkInputBadge(enabled);
-}
-
-async function saveShowSubLinkInputToggle() {
-  const enabled = !!$("toggleShowSubLinkInput")?.checked;
-  cmsDb.settings = cmsDb.settings && typeof cmsDb.settings === "object" ? cmsDb.settings : {};
-  cmsDb.settings.showSubLinkInput = enabled;
-  updateShowSubLinkInputBadge(enabled);
-  try {
-    await saveCmsDb({ settings: { showSubLinkInput: enabled } });
-    toast(enabled ? "Đã BẬT hiển thị ô text Link Sub ở Portal!" : "Đã TẮT ô text Link Sub ở Portal (chỉ hiện nút thao tác)!");
-    logEvent("ok", "Portal Link Box", enabled ? "Bật ô text Link Sub" : "Ẩn ô text Link Sub");
-  } catch (e) {
-    toast("Lỗi lưu hiển thị ô Link Sub: " + e.message, "err");
-  }
-}
-
 function updateCollapseSubSlotsUI() {
   const enabled = !!$("toggleCollapseSubSlots")?.checked;
   const badge = $("collapseSubSlotsBadge");
@@ -5647,27 +5450,6 @@ function hydrateCollapseSubSlotsUI() {
     if (el) el.checked = rawList.includes(i);
   });
   updateCollapseSubSlotsUI();
-}
-
-async function saveCollapseSubSlotsSetting() {
-  const enabled = !!$("toggleCollapseSubSlots")?.checked;
-  const picked = [1, 2, 3].filter(i => !!$("chkCollapseSlot" + i)?.checked);
-  if (enabled && picked.length >= 3) {
-    return toast("Vui lòng chừa ít nhất 1 mục Subscription URL hiển thị chính (tối đa chọn thu gọn 2 mục)!", "warn");
-  }
-  cmsDb.settings = cmsDb.settings && typeof cmsDb.settings === "object" ? cmsDb.settings : {};
-  cmsDb.settings.collapseSubSlots = enabled;
-  cmsDb.settings.collapsedSubSlotList = picked;
-  updateCollapseSubSlotsUI();
-  try {
-    await saveCmsDb({ settings: { collapseSubSlots: enabled, collapsedSubSlotList: picked } });
-    toast(enabled && picked.length
-      ? `Đã BẬT thu gọn Subscription URL #${picked.join(", #")} vào nút mũi tên!`
-      : "Đã lưu chế độ hiển thị đầy đủ các mục Subscription URL!");
-    logEvent("ok", "Portal Collapse Slots", enabled ? `Thu gọn #${picked.join(", #")}` : "Hiển thị đủ 3 slot");
-  } catch (e) {
-    toast("Lỗi lưu chế độ thu gọn slot: " + e.message, "err");
-  }
 }
 
 async function savePortalTimingConfig() {
@@ -5901,15 +5683,10 @@ async function saveCronCfg() {
 }
 async function runCronNow() {
   toast("Đang chạy Cron...");
-  const s = cmsDb.settings || {};
   try {
     const j = await aj("/api/admin/cron", {
       method: "POST",
-      body: {
-        force: true,
-        simMode: !!s.simMode,
-        simOffset: Number(s.simOffset) || 0
-      }
+      body: { force: true }
     });
     const d = j.details || {};
     toast(`Xong: khóa ${d.locked||0} · luân chuyển ${d.migrated||0} · xóa node ${d.delNodes||0} · mail ${d.mails||0}`);
@@ -6407,39 +6184,6 @@ async function delDev(id) {
     else toast("Đã xóa");
   } catch (e) {
     if (e && e.message !== "401") toast("Lỗi xóa thiết bị: " + (e.message || e), "err");
-  }
-}
-
-// ---- chuẩn hóa dữ liệu KV (chỉ chạy khi admin bấm; có Quét thử)
-async function migrateDates(apply) {
-  if (apply && !confirm("Ghi đè định dạng thời gian trong KV (đơn, link, đã xóa, thiết bị, yêu cầu dung lượng)?\nNên bấm Quét thử trước.")) return;
-  if (apply) {
-    toast("Đang sao lưu All Orders sang Telegram trước khi chuẩn hóa ngày...");
-    await triggerTelegramBackupNow("Sao lưu trước khi Chuẩn hóa định dạng thời gian");
-  }
-  $("migReport").innerHTML = "Đang xử lý...";
-  try {
-    const j = await aj("/api/admin/migrate_dates", { method: "POST", body: { apply } });
-    $("migReport").innerHTML = (apply ? '<div class="font-bold text-emerald-700 mb-1">✔ Đã áp dụng</div>' : '<div class="font-bold text-slate-700 mb-1">Kết quả quét thử (chưa ghi gì)</div>') + Object.entries(j.report).map(([k, v]) => `<div><b>${k}:</b> ${v.changed}/${v.total} bản ghi cần đổi${v.sample.length?`<div class="font-mono text-[10px] text-slate-500 pl-3">${v.sample.map(esc).join("<br>")}</div>`:""}</div>`).join("");
-    if (apply) fetchAll();
-  } catch (e) {
-    $("migReport").innerHTML = `<span class="text-red-600">Lỗi: ${esc(e.message)}</span>`;
-  }
-}
-async function migratePkg(apply) {
-  if (apply && !confirm("Ghi đè cách lưu tên gói của các đơn trong KV? Nên bấm Quét thử trước.")) return;
-  if (apply) {
-    toast("Đang sao lưu All Orders sang Telegram trước khi chuẩn hóa gói...");
-    await triggerTelegramBackupNow("Sao lưu trước khi Chuẩn hóa hiển thị gói");
-  }
-  $("pkgReport").innerHTML = "Đang xử lý...";
-  try {
-    const j = await aj("/api/admin/migrate_pkg", { method: "POST", body: { apply } });
-    $("pkgReport").innerHTML = (apply ? '<div class="font-bold text-emerald-700 mb-1">✔ Đã áp dụng</div>' : '<div class="font-bold text-slate-700 mb-1">Kết quả quét thử (chưa ghi gì)</div>') + `<div><b>Đơn hàng:</b> ${j.changed}/${j.total} bản ghi cần đổi${j.oldPrice?` · <span class="text-orange-500 font-bold">${j.oldPrice} đơn giá cũ được giữ nguyên</span>`:""}${j.sample.length?`<div class="font-mono text-[10px] text-slate-500 pl-3">${j.sample.map(esc).join("<br>")}</div>`:""}</div>`;
-    if (apply) fetchAll();
-  }
-  catch (e) {
-    $("pkgReport").innerHTML = `<span class="text-red-600">Lỗi: ${esc(e.message)}</span>`;
   }
 }
 
@@ -7757,23 +7501,6 @@ function fixMojibake(str) {
 }
 window.fixMojibake = fixMojibake;
 
-// Nút Làm sạch giao dịch D1: Xác nhận và xóa sạch dữ liệu đối soát mà không ảnh hưởng đơn hàng
-async function clearAllTransactions() {
-  if (!confirm("CẢNH BÁO: Thao tác này sẽ xóa toàn bộ dữ liệu giao dịch đối soát D1 (cả 2 tab Đối soát D1 và Ngoại lệ).\n\nĐơn hàng và luồng cấp link VPN vẫn được bảo vệ 100% không bị ảnh hưởng.\n\nBạn có chắc chắn muốn làm sạch toàn bộ?")) return;
-  try {
-    const res = await aj("/api/admin/tx/clear", { method: "POST" });
-    if (!res || res.ok === false) throw new Error(res?.error || "D1 từ chối thao tác làm sạch");
-    txData = [];
-    renderTransactions();
-    renderExceptionsTab();
-    toast(`Đã làm sạch toàn bộ giao dịch D1 (${res.deleted || 0} dòng)!`);
-    logEvent("warn", "admin", "Làm sạch toàn bộ giao dịch D1");
-  } catch (e) {
-    toast("Lỗi làm sạch D1: " + e.message, "err");
-  }
-}
-window.clearAllTransactions = clearAllTransactions;
-
 
 // Expose all admin functions and state to window for HTML inline event handlers
 if (typeof window !== 'undefined') {
@@ -7782,8 +7509,8 @@ if (typeof window !== 'undefined') {
   toggleGiftRuleStatus, deleteGiftRuleItem, updateGiftRulePkgCheckboxes, renderFlashSaleAdmin, saveFlashSaleConfig, renderCouponAdmin,
   toggleCouponStatus, deleteCouponItem, openAddCouponModal, closeCouponModal, saveCouponModal, saveRevRates,
   syncPublicPackagesPayload, renderExceptionsTab, manualMatchTx, rejectTxItem, toast,
-  autoGrow, parseAny, tickClocks, paintTimeUI, pickTz, applySim,
-  clearSim, pkgOf, ordMonths, webLabel, getMe, linkBottom,
+  autoGrow, parseAny, tickClocks, paintTimeUI, pickTz,
+  pkgOf, ordMonths, webLabel, getMe, linkBottom,
   api, toLogin, doLogin, doLogout, resetAndHardReload, healLinks,
   applyPoll, fetchAll, pollMain, switchPkgSubTab, buildTabs, go,
   switchOrdTab, ordCard, renderOrd, updateOrderTogglesUI, autoFillNickname, updMonths,
@@ -7801,7 +7528,7 @@ if (typeof window !== 'undefined') {
   clearDataRequests, toggleDataRequestSeen, markAllDataRequestsSeen, switchTxTab, mergeTx, loadTx,
   deleteTx, toggleSelectTx, toggleSelectAllTx, deleteSelectedTx, renderTransactions, approveTransaction, detectProvider, buildMasked, openRootEditModal,
   toggleClusterSpecs, renderLinks, saveRootEdit, createLink, openLnkModal, saveLnkEdit,
-  toggleLock, delLink, sortAllLinks, triggerGitHub, runGC, rebuildAllMAP,
+  toggleLock, delLink, sortAllLinks, triggerGitHub, rebuildAllMAP,
   getDefaultAdminPkgs, hydrateTopNoticeForm, renderTopNoticeAdminPreview, onTopNoticeToggle, saveTopNotice, loadAdminPkgs,
   toggleHidePkg, renderPkgAdmin, addPkgFeature, updatePkgFeature, delPkgFeature, toggleLifetimePkg,
   togglePkgCat, addNewCustomPkg, delPkg, saveAllPkgs, relinkScanRun, relinkMapRun,
@@ -7813,19 +7540,19 @@ if (typeof window !== 'undefined') {
   delArtFaqRow, renderArtFaqsUI, toggleRelatedArtPick, renderCmsEditor, saveCms, closeCmsEditor,
   openCmsEditorForArt, addArticleToCategory, renderGuideCategoriesTree, switchCheckSubTab, switchSettingsTab, showCronLog,
   syncRouteRowsLock, renderRouteRows, saveRouting, checkSlotSecurityValidity, renderSlotSecurityRows, saveSlotSecurityConfig,
-  savePortalTimingConfig, savePortalDisplayConfig, checkBlurValidity, renderBlurRows, renderVerifyRows, saveBlur,
+  savePortalTimingConfig, savePortalDisplayConfig,
   switchCmsSection, restoreCmsSection, renderNoticeAdminList, openNoticeEditor, noticeAddNew, closeNoticeEditor, saveNoticeEditor, toggleNoticeHidden, toggleNoticePin, deleteNoticeItem,
   syncAutoFulfillWebUI, saveAutoFulfillWebMode, renderTgOrderLivePreview, loadSettingsUI,
-  saveVerifyConfig, renderDockRows, dockPv, readDockRows, addDockIcon, removeDockIcon,
+  renderDockRows, dockPv, readDockRows, addDockIcon, removeDockIcon,
   saveDock, loadAdminFaqs, renderFaqAdmin, addNewFaq, delFaq, moveFaq,
   saveFaqs, switchFaqSubTab, normRouteInput, loadRoutesConfigUI, saveRoutesConfig, ftColsFromDb,
   renderFtCols, ftAddCol, ftDelCol, ftAddLink, ftDelLink, loadFooterConfigUI,
   saveFooterConfig, ftToggleColVis, ftAddBackup, ftDelBackup, ftMoveBackup, ftAddSupportBtn,
-  ftDelSupportBtn, ftMoveSupportBtn, toggleFaqVisibility, switchFaqFooterPane, mcSelectBlock, saveQrExpireSeconds,
+  ftDelSupportBtn, ftMoveSupportBtn, toggleFaqVisibility, switchFaqFooterPane, mcSelectBlock,
   switchWebAdminTab, loadWebAdminUI, loadSettingsUI, saveEmailPerm, initAdminNotifyUI, updateAdminNotifyStatusUI,
   saveAdminNotifyPerm, saveCronCfg, runCronNow, loadStatus, qBar, mailProvCard,
   selectMailProvider, saveMailProvider, renderMailProvCards, loadQuota, loadLogs, renderLogs,
-  renderDev, delDev, migrateDates, migratePkg, loadFulfillmentConfig, renderFulfillmentUI,
+  renderDev, delDev, loadFulfillmentConfig, renderFulfillmentUI,
   selectFailoverPolicy, updateFailoverPolicyUI, saveFulfillmentMapping, saveFailoverPolicy, startApp, restoreAdminScroll,
   updateTestModeUI, testPingProd, testTelegramBot, triggerTelegramKvBackupNow, resetTelegramStt, triggerTelegramBackupNow,
   SITE_KEY, API, PDS, PD, GH_REPO, PKG_LIST,
@@ -7855,8 +7582,8 @@ if (typeof window !== 'undefined') {
   lastTxError, toggleHideDpPkg, openOrdSafeguardsQuick, normalizePkgOrder, movePkgToPosition, moveGuideCatToPosition,
   moveFaqToPosition, moveFtColToPosition, moveFtLinkToPosition, quickToggleOrdSetting, mcNewTemplate, cmsUpdateArtFaq,
   getRelinkBackupEnabled, toggleRelinkBackup, adminBackFromDeepTab, MOBILE_MAIN_TABS, MORE_SUB_TABS, getAdminSwipeTargetTab,
-  updateFooterDisplayBadge, saveFooterDisplayToggle, updateOneClickImportBadge, saveOneClickImportToggle, updateShowSubLinkInputBadge, saveShowSubLinkInputToggle,
-  updateCollapseSubSlotsUI, saveCollapseSubSlotsSetting, fmtModalPkgLabel, fmtPkgOptionFormat, getOrdPkgEntries, evaluateOrdersImportJson,
+  updateFooterDisplayBadge, saveFooterDisplayToggle, updateOneClickImportBadge,
+  updateCollapseSubSlotsUI, fmtModalPkgLabel, fmtPkgOptionFormat, getOrdPkgEntries, evaluateOrdersImportJson,
   handleProdJsonSelect, clearProdJsonSelection, selectCostQuickSource, toggleCostCustomSource, toggleCostGear, saveCostGear,
   toggleCostCommissionMode, useCommissionForSource, saveSourceCommission, delCostCapPreset, editCost, cancelEditCost,
   exportCostCsvToTelegram, overwriteProdFromJson, exportProdToJson, sanitizeProdOrderForExport, onLinkModalSyncChange, applyOrderToLinkModal,

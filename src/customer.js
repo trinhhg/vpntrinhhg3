@@ -144,7 +144,7 @@ if (typeof window !== 'undefined') {
 // WORKER_URL imported from ./api.js
 const SESSION_KEY = 'vpn_portal_session_24h', CACHE_KEY = 'vpn_portal_last_order';
 const currentTargetWeb = location.origin + "/";
-let lang = 'vi', currentPackage = null, currentOrderId = '', currentMultiplier = 1, oCache = null, cfgCache = { guides: {}, blur: [false, false, false], dock: null };
+let lang = 'vi', currentPackage = null, currentOrderId = '', currentMultiplier = 1, oCache = null, cfgCache = { guides: {}, dock: null };
 const BANK_PAYMENT_CONFIG = {
   tinoBank: 'BIDV',
   vietqrSlug: 'bidv',
@@ -1521,10 +1521,6 @@ async function loadConfig() {
         let portalCfgChanged = false;
         if (cfgCache.oneClickImportEnabled !== undefined && oCache.oneClickImportEnabled !== cfgCache.oneClickImportEnabled) {
           oCache.oneClickImportEnabled = cfgCache.oneClickImportEnabled;
-          portalCfgChanged = true;
-        }
-        if (cfgCache.showSubLinkInput !== undefined && oCache.showSubLinkInput !== cfgCache.showSubLinkInput) {
-          oCache.showSubLinkInput = cfgCache.showSubLinkInput;
           portalCfgChanged = true;
         }
         if (cfgCache.collapseSubSlots !== undefined && oCache.collapseSubSlots !== cfgCache.collapseSubSlots) {
@@ -3352,12 +3348,6 @@ function isOneClickImportEnabled(o) {
   if (o && o.oneClickImportEnabled !== undefined) return o.oneClickImportEnabled !== false;
   if (cfgCache && cfgCache.oneClickImportEnabled === false) return false;
   return true;
-}
-
-function isSubLinkInputVisible(o) {
-  if (o && o.showSubLinkInput !== undefined) return o.showSubLinkInput === true;
-  if (cfgCache && cfgCache.showSubLinkInput !== undefined) return cfgCache.showSubLinkInput === true;
-  return false;
 }
 
 function getCollapsedSubSlotsConfig(o) {
@@ -5252,7 +5242,6 @@ function getEffectiveSubLink(o, optIndex) {
   if (!o) return {
     url: '',
     hasLink: false,
-    isBlur: false,
     isLock: false,
     isVerify: false,
     field: 'info3',
@@ -5268,7 +5257,6 @@ function getEffectiveSubLink(o, optIndex) {
   }
   const field = 'info' + idx;
   const collapsedSlots = getCollapsedSubSlotsConfig(o);
-  const isBlur = false;
   const isLock = collapsedSlots.includes(idx) || !!(o['lock' + idx] === true);
   const isVerify = !!(o['verify' + idx] !== undefined ? o['verify' + idx] : (cfgCache && cfgCache.verify && cfgCache.verify[idx - 1]));
   const hasLink = !!(o['hasInfo' + idx] !== undefined ? o['hasInfo' + idx] : o[field]);
@@ -5276,7 +5264,6 @@ function getEffectiveSubLink(o, optIndex) {
   return {
     url: maskedDisplay,
     hasLink,
-    isBlur,
     isLock,
     isVerify,
     field,

@@ -1450,13 +1450,14 @@
             </div>
           </section>
 
-          <!-- NHÓM 2: TỰ ĐỘNG HÓA & ĐỊNH TUYẾN WEB NÀY -->
+          <!-- NHÓM 2: TỰ ĐỘNG HÓA, ĐỊNH TUYẾN & HỆ THỐNG (2 CỘT DỌC XẾP KHÍT KHÔNG KHOẢNG TRỐNG) -->
           <section class="space-y-2.5">
             <div class="flex items-center justify-between px-1">
-              <h3 class="text-xs font-black uppercase tracking-wider text-slate-500 flex items-center gap-1.5"><i class="fas fa-bolt text-indigo-500"></i>2. Tự động hóa &amp; Định tuyến (Chỉ web này)</h3>
+              <h3 class="text-xs font-black uppercase tracking-wider text-slate-500 flex items-center gap-1.5"><i class="fas fa-sliders text-indigo-500"></i>2. Tự động hóa, Định tuyến &amp; Hệ thống (Chỉ web này)</h3>
               <button type="button" onclick="go('t-mail');mcSwitchTab('cfg');" class="text-[11px] font-bold text-indigo-600 hover:underline"><i class="fas fa-envelope mr-1"></i>Cấu hình Email →</button>
             </div>
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+              <!-- CỘT TRÁI: Auto-Fulfillment → Cron → Trạng thái hệ thống (xếp khít) -->
               <div class="space-y-4 min-w-0">
                 <!-- Auto-Fulfillment toàn web -->
                 <div class="bg-white border border-indigo-200 rounded-2xl shadow-sm p-4 space-y-2.5">
@@ -1489,27 +1490,6 @@
                   <div id="cronBox" class="text-xs rounded-xl border p-3 bg-slate-50 border-slate-200 text-slate-600">Đang kiểm tra Cron...</div>
                   <div class="flex gap-2"><button type="button" onclick="saveCronCfg()" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-md">LƯU CẤU HÌNH CRON</button><button type="button" onclick="showCronLog()" class="bg-slate-100 text-slate-700 font-bold px-3 py-2.5 rounded-xl text-xs hover:bg-slate-200">Xem nhật ký Cron</button></div>
                 </div>
-              </div>
-              <!-- Định tuyến Gốc -->
-              <div class="bg-white border border-indigo-200 rounded-2xl shadow-sm p-4 space-y-2.5 min-w-0">
-                <div class="font-extrabold text-sm text-slate-800 flex items-center justify-between gap-2">
-                  <span><i class="fas fa-route text-indigo-500 mr-1.5"></i>Định tuyến Gốc (Ô Link 1/2/3)</span>
-                  <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">Chỉ web này</span>
-                </div>
-                <p class="text-[11px] text-slate-500">Nhập đúng từ khóa của <b>1 ô</b> thuộc web này (tự khóa 2 ô kia) để dán đúng link auto-fulfill.</p>
-                <div id="routeRows" class="space-y-2"></div>
-                <button type="button" onclick="saveRouting()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-xl text-xs shadow-sm transition active:scale-95">LƯU ĐỊNH TUYẾN GỐC</button>
-              </div>
-            </div>
-          </section>
-
-          <!-- NHÓM 3: HỆ THỐNG, MÚI GIỜ & QUOTA -->
-          <section class="space-y-2.5">
-            <div class="flex items-center justify-between px-1">
-              <h3 class="text-xs font-black uppercase tracking-wider text-slate-500 flex items-center gap-1.5"><i class="fas fa-heart-pulse text-emerald-500"></i>3. Hệ thống, Múi giờ &amp; Quota</h3>
-            </div>
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-              <div class="space-y-4 min-w-0">
                 <!-- Trạng thái hệ thống (Giữ nguyên giao diện gốc dễ check) -->
                 <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 md:p-5 space-y-3">
                   <div class="flex items-center justify-between">
@@ -1518,6 +1498,20 @@
                   </div>
                   <div id="statusBox" class="text-xs rounded-xl border p-3 bg-slate-50 border-slate-200 text-slate-600">Đang kiểm tra trạng thái...</div>
                   <p class="text-[10px] text-slate-400">Không bao giờ hiển thị giá trị secret thật — chỉ báo Có / Không.</p>
+                </div>
+              </div>
+
+              <!-- CỘT PHẢI: Định tuyến Gốc → Múi giờ → System Quota (xếp khít không khoảng trống) -->
+              <div class="space-y-4 min-w-0">
+                <!-- Định tuyến Gốc -->
+                <div class="bg-white border border-indigo-200 rounded-2xl shadow-sm p-4 space-y-2.5">
+                  <div class="font-extrabold text-sm text-slate-800 flex items-center justify-between gap-2">
+                    <span><i class="fas fa-route text-indigo-500 mr-1.5"></i>Định tuyến Gốc (Ô Link 1/2/3)</span>
+                    <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">Chỉ web này</span>
+                  </div>
+                  <p class="text-[11px] text-slate-500">Nhập đúng từ khóa của <b>1 ô</b> thuộc web này (tự khóa 2 ô kia) để dán đúng link auto-fulfill.</p>
+                  <div id="routeRows" class="space-y-2"></div>
+                  <button type="button" onclick="saveRouting()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-xl text-xs shadow-sm transition active:scale-95">LƯU ĐỊNH TUYẾN GỐC</button>
                 </div>
                 <!-- Múi giờ hiển thị -->
                 <div id="settings-view-time" class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 space-y-2">
@@ -1536,136 +1530,134 @@
                     </button>
                   </div>
                 </div>
-              </div>
-              <!-- System Quota -->
-              <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 space-y-2.5 min-w-0">
-                <div class="flex items-center justify-between border-b border-slate-100 pb-2">
-                  <div class="font-extrabold text-sm text-slate-800"><i class="fas fa-gauge-high text-indigo-500 mr-1.5"></i>System Quota (chỉ web này)</div>
-                  <button type="button" onclick="loadQuota()" class="text-xs bg-indigo-50 text-indigo-600 font-bold px-2.5 py-1 rounded-lg hover:bg-indigo-100"><i class="fas fa-sync mr-1"></i>Làm mới</button>
+                <!-- System Quota -->
+                <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 space-y-2.5">
+                  <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                    <div class="font-extrabold text-sm text-slate-800"><i class="fas fa-gauge-high text-indigo-500 mr-1.5"></i>System Quota (chỉ web này)</div>
+                    <button type="button" onclick="loadQuota()" class="text-xs bg-indigo-50 text-indigo-600 font-bold px-2.5 py-1 rounded-lg hover:bg-indigo-100"><i class="fas fa-sync mr-1"></i>Làm mới</button>
+                  </div>
+                  <div id="quotaBody" class="pt-1 flex flex-col gap-3 text-xs text-slate-500">Đang tải quota...</div>
                 </div>
-                <div id="quotaBody" class="pt-1 flex flex-col gap-3 text-xs text-slate-500">Đang tải quota...</div>
               </div>
             </div>
           </section>
         </div>
 
-        <!-- 2B. SUB-TAB TELEGRAM (TÁCH RIÊNG RỘNG RÃI: TELEGRAM BACKUP & TELEGRAM THÔNG BÁO ĐƠN) -->
+        <!-- 2B. SUB-TAB TELEGRAM (XẾP TẦNG FULL-WIDTH: THANH BACKUP GỌN TRÊN + THÔNG BÁO ĐƠN RỘNG RÃI DƯỚI) -->
         <div id="settings-view-telegram" class="hidden space-y-4">
-          <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-            <!-- CỘT 1 (4/12): TELEGRAM BACKUP ĐỘC LẬP -->
-            <div class="xl:col-span-4 space-y-4 min-w-0">
-              <div class="prism-tg-card rounded-2xl shadow-sm p-4 md:p-5 space-y-3">
-                <div class="flex items-center justify-between border-b border-sky-100 pb-2.5 gap-2">
-                  <div class="min-w-0">
-                    <div class="font-extrabold text-sm text-sky-900 flex items-center gap-1.5"><i class="fab fa-telegram text-sky-500 text-base"></i><span>Telegram Backup</span></div>
-                    <p class="text-[11px] text-sky-700 mt-0.5">Tự chạy 08:00 AM VN · Xuất JSON + CSV đơn &amp; KV.</p>
-                  </div>
-                  <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-200 shrink-0">PRIVATE</span>
+          <!-- TẦNG 1: TELEGRAM BACKUP (THANH FULL-WIDTH GỌN, KHÔNG KHOẢNG TRỐNG) -->
+          <div class="prism-tg-card rounded-2xl shadow-sm p-4 space-y-2.5">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div class="min-w-0 space-y-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <div class="font-extrabold text-sm md:text-base text-sky-900 flex items-center gap-1.5"><i class="fab fa-telegram text-sky-500 text-base"></i><span>Telegram Backup</span></div>
+                  <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-200">PRIVATE</span>
+                  <span class="text-[11px] font-semibold text-sky-700">Tự chạy 08:00 AM VN · Xuất JSON + CSV đơn &amp; KV</span>
                 </div>
-                <div class="text-[11px] text-slate-500 bg-white/80 rounded-xl border border-sky-100 px-3 py-2">Dùng biến <code class="font-mono font-bold text-slate-700">TELEGRAM_BOT_TOKEN</code> &amp; <code class="font-mono font-bold text-slate-700">TELEGRAM_CHAT_ID</code> (tách biệt hoàn toàn với kênh thông báo đơn).</div>
-                <div class="grid grid-cols-2 gap-2">
-                  <button type="button" id="btnTgBackupNow" onclick="triggerTelegramBackupNow('Admin bấm Bắn All Orders ngay')" class="bg-sky-600 hover:bg-sky-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-sm flex items-center justify-center gap-1.5 transition active:scale-95"><i class="fas fa-file-export"></i>Bắn All Orders</button>
-                  <button type="button" id="btnTgKvBackupNow" onclick="triggerTelegramKvBackupNow()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-sm flex items-center justify-center gap-1.5 transition active:scale-95"><i class="fas fa-database"></i>Bắn Toàn bộ KV</button>
-                  <button type="button" id="btnTgTest" onclick="testTelegramBot()" class="bg-white hover:bg-sky-50 text-sky-800 font-bold py-2 rounded-xl text-xs border border-sky-200 shadow-xs flex items-center justify-center gap-1.5 transition active:scale-95"><i class="fas fa-paper-plane text-sky-600"></i>Test Bot Backup</button>
-                  <button type="button" id="btnTgResetStt" onclick="resetTelegramStt()" class="bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold py-2 rounded-xl text-xs border border-amber-200 shadow-xs flex items-center justify-center gap-1.5 transition active:scale-95"><i class="fas fa-rotate-left text-amber-600"></i>Reset STT</button>
-                </div>
-                <div id="tgActionLog" class="text-[11px] text-slate-600 font-medium italic empty:hidden"></div>
+                <div class="text-[11px] text-slate-500">Dùng biến <code class="font-mono font-bold text-slate-700">TELEGRAM_BOT_TOKEN</code> &amp; <code class="font-mono font-bold text-slate-700">TELEGRAM_CHAT_ID</code> (tách biệt hoàn toàn với kênh thông báo đơn).</div>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0">
+                <button type="button" id="btnTgBackupNow" onclick="triggerTelegramBackupNow('Admin bấm Bắn All Orders ngay')" class="bg-sky-600 hover:bg-sky-700 text-white font-bold py-2 px-3 rounded-xl text-xs shadow-sm flex items-center justify-center gap-1.5 whitespace-nowrap transition active:scale-95"><i class="fas fa-file-export"></i>Bắn All Orders</button>
+                <button type="button" id="btnTgKvBackupNow" onclick="triggerTelegramKvBackupNow()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-3 rounded-xl text-xs shadow-sm flex items-center justify-center gap-1.5 whitespace-nowrap transition active:scale-95"><i class="fas fa-database"></i>Bắn Toàn bộ KV</button>
+                <button type="button" id="btnTgTest" onclick="testTelegramBot()" class="bg-white hover:bg-sky-50 text-sky-800 font-bold py-2 px-3 rounded-xl text-xs border border-sky-200 shadow-xs flex items-center justify-center gap-1.5 whitespace-nowrap transition active:scale-95"><i class="fas fa-paper-plane text-sky-600"></i>Test Bot Backup</button>
+                <button type="button" id="btnTgResetStt" onclick="resetTelegramStt()" class="bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold py-2 px-3 rounded-xl text-xs border border-amber-200 shadow-xs flex items-center justify-center gap-1.5 whitespace-nowrap transition active:scale-95"><i class="fas fa-rotate-left text-amber-600"></i>Reset STT</button>
+              </div>
+            </div>
+            <div id="tgActionLog" class="text-[11px] text-slate-600 font-medium italic empty:hidden"></div>
+          </div>
+
+          <!-- TẦNG 2: TELEGRAM THÔNG BÁO ĐƠN HÀNG (FULL-WIDTH RỘNG RÃI + XEM TRƯỚC TRỰC TIẾP) -->
+          <div class="bg-white border border-sky-200 rounded-2xl shadow-sm p-4 md:p-5 space-y-4">
+            <div class="flex items-center justify-between flex-wrap gap-2 border-b border-slate-100 pb-3">
+              <div class="min-w-0">
+                <div class="font-extrabold text-sm md:text-base text-slate-800 flex items-center gap-1.5"><i class="fab fa-telegram text-sky-500 text-base"></i><span>Telegram — Thông báo Đơn hàng (Kênh riêng)</span></div>
+                <p class="text-[11px] text-slate-500 mt-0.5">Gửi tin nhắn tùy biến qua <code class="font-mono font-bold text-slate-700">TELEGRAM_ORDER_BOT_TOKEN</code> &amp; <code class="font-mono font-bold text-slate-700">TELEGRAM_ORDER_CHAT_ID</code>.</p>
+              </div>
+              <div class="flex items-center gap-2.5 shrink-0">
+                <span id="tgOrderNotifyEnvBadge" class="text-[10px] font-black px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 border border-slate-200">Đang kiểm tra...</span>
+                <label class="inline-flex items-center gap-2 cursor-pointer select-none bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5">
+                  <span class="text-xs font-extrabold text-slate-700">Bật gửi</span>
+                  <div class="toggle-wrap prism-toggle-sm"><input type="checkbox" id="toggleTgOrderAlert" checked onchange="renderTgOrderLivePreview()"><span class="toggle-slider"></span></div>
+                </label>
               </div>
             </div>
 
-            <!-- CỘT 2 (8/12): TELEGRAM THÔNG BÁO ĐƠN HÀNG ĐỘC LẬP + TÙY BIẾN ĐẦY ĐỦ & XEM TRƯỚC -->
-            <div class="xl:col-span-8 min-w-0">
-              <div class="bg-white border border-sky-200 rounded-2xl shadow-sm p-4 md:p-5 space-y-4">
-                <div class="flex items-center justify-between flex-wrap gap-2 border-b border-slate-100 pb-3">
-                  <div class="min-w-0">
-                    <div class="font-extrabold text-sm md:text-base text-slate-800 flex items-center gap-1.5"><i class="fab fa-telegram text-sky-500 text-base"></i><span>Telegram — Thông báo Đơn hàng (Kênh riêng)</span></div>
-                    <p class="text-[11px] text-slate-500 mt-0.5">Gửi tin nhắn tùy biến qua <code class="font-mono font-bold text-slate-700">TELEGRAM_ORDER_BOT_TOKEN</code> &amp; <code class="font-mono font-bold text-slate-700">TELEGRAM_ORDER_CHAT_ID</code>.</p>
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              <!-- Cột trái (7/12): Các tùy biến rộng rãi -->
+              <div class="lg:col-span-7 space-y-4 min-w-0">
+                <!-- 1. Nguồn Link Sub & Domain Portal -->
+                <div class="space-y-2">
+                  <div class="text-[11px] font-extrabold text-slate-600 uppercase">1. Nguồn Link Sub &amp; Domain Portal</div>
+                  <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                    <div class="sm:col-span-6 grid grid-cols-3 gap-1.5">
+                      <label class="flex items-center justify-center gap-1.5 p-2 rounded-xl border border-slate-200 bg-slate-50 hover:border-sky-400 cursor-pointer text-xs font-bold text-slate-700 whitespace-nowrap"><input type="radio" name="tgOrderLinkFieldRadio" value="info1" onchange="renderTgOrderLivePreview()" class="accent-sky-600"><span>Ô 1</span></label>
+                      <label class="flex items-center justify-center gap-1.5 p-2 rounded-xl border border-slate-200 bg-slate-50 hover:border-sky-400 cursor-pointer text-xs font-bold text-slate-700 whitespace-nowrap"><input type="radio" name="tgOrderLinkFieldRadio" value="info2" onchange="renderTgOrderLivePreview()" class="accent-sky-600"><span>Ô 2</span></label>
+                      <label class="flex items-center justify-center gap-1.5 p-2 rounded-xl border border-slate-200 bg-slate-50 hover:border-sky-400 cursor-pointer text-xs font-bold text-slate-700 whitespace-nowrap"><input type="radio" name="tgOrderLinkFieldRadio" value="info3" onchange="renderTgOrderLivePreview()" class="accent-sky-600"><span>Ô 3</span></label>
+                    </div>
+                    <select id="tgOrderPortalDomainSelect" onchange="renderTgOrderLivePreview()" class="sm:col-span-6 w-full p-2 border border-slate-200 rounded-xl bg-slate-50 text-xs font-bold text-slate-800 outline-none focus:border-sky-500">
+                      <option value="https://vpntrinhhg.pages.dev">Web 1 — https://vpntrinhhg.pages.dev</option>
+                      <option value="https://vpntrinhhg2.pages.dev">Web 2 — https://vpntrinhhg2.pages.dev</option>
+                      <option value="https://vpntrinhhg3.pages.dev">Web 3 — https://vpntrinhhg3.pages.dev</option>
+                    </select>
                   </div>
-                  <div class="flex items-center gap-2.5 shrink-0">
-                    <span id="tgOrderNotifyEnvBadge" class="text-[10px] font-black px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 border border-slate-200">Đang kiểm tra...</span>
-                    <label class="inline-flex items-center gap-2 cursor-pointer select-none bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5">
-                      <span class="text-xs font-extrabold text-slate-700">Bật gửi</span>
-                      <div class="toggle-wrap prism-toggle-sm"><input type="checkbox" id="toggleTgOrderAlert" checked onchange="renderTgOrderLivePreview()"><span class="toggle-slider"></span></div>
-                    </label>
+                </div>
+
+                <!-- 2. Loại sự kiện gửi -->
+                <div class="space-y-1.5">
+                  <div class="text-[11px] font-extrabold text-slate-600 uppercase">2. Sự kiện tự động gửi tin</div>
+                  <div class="grid grid-cols-3 gap-2 text-xs">
+                    <label class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer font-bold text-slate-700"><input type="checkbox" id="tgEvNew" checked onchange="renderTgOrderLivePreview()" class="w-4 h-4 accent-sky-600"><span>Đơn mới</span></label>
+                    <label class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer font-bold text-slate-700"><input type="checkbox" id="tgEvRenew" checked onchange="renderTgOrderLivePreview()" class="w-4 h-4 accent-sky-600"><span>Gia hạn</span></label>
+                    <label class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer font-bold text-slate-700"><input type="checkbox" id="tgEvUpgrade" checked onchange="renderTgOrderLivePreview()" class="w-4 h-4 accent-sky-600"><span>Nâng gói</span></label>
                   </div>
                 </div>
 
-                <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-                  <!-- Cột trái: Các tùy biến -->
-                  <div class="lg:col-span-7 space-y-3.5 min-w-0">
-                    <!-- 1. Nguồn Link Sub & Domain Portal -->
-                    <div class="space-y-2">
-                      <div class="text-[11px] font-extrabold text-slate-600 uppercase">1. Nguồn Link Sub &amp; Domain Portal</div>
-                      <div class="grid grid-cols-3 gap-1.5">
-                        <label class="flex items-center justify-center gap-1.5 p-2 rounded-xl border border-slate-200 bg-slate-50 hover:border-sky-400 cursor-pointer text-xs font-bold text-slate-700"><input type="radio" name="tgOrderLinkFieldRadio" value="info1" onchange="renderTgOrderLivePreview()" class="accent-sky-600"><span>Ô 1 (info1)</span></label>
-                        <label class="flex items-center justify-center gap-1.5 p-2 rounded-xl border border-slate-200 bg-slate-50 hover:border-sky-400 cursor-pointer text-xs font-bold text-slate-700"><input type="radio" name="tgOrderLinkFieldRadio" value="info2" onchange="renderTgOrderLivePreview()" class="accent-sky-600"><span>Ô 2 (info2)</span></label>
-                        <label class="flex items-center justify-center gap-1.5 p-2 rounded-xl border border-slate-200 bg-slate-50 hover:border-sky-400 cursor-pointer text-xs font-bold text-slate-700"><input type="radio" name="tgOrderLinkFieldRadio" value="info3" onchange="renderTgOrderLivePreview()" class="accent-sky-600"><span>Ô 3 (info3)</span></label>
-                      </div>
-                      <select id="tgOrderPortalDomainSelect" onchange="renderTgOrderLivePreview()" class="w-full p-2 border border-slate-200 rounded-xl bg-slate-50 text-xs font-bold text-slate-800 outline-none focus:border-sky-500">
-                        <option value="https://vpntrinhhg.pages.dev">Web 1 — https://vpntrinhhg.pages.dev</option>
-                        <option value="https://vpntrinhhg2.pages.dev">Web 2 — https://vpntrinhhg2.pages.dev</option>
-                        <option value="https://vpntrinhhg3.pages.dev">Web 3 — https://vpntrinhhg3.pages.dev</option>
-                      </select>
-                    </div>
-
-                    <!-- 2. Loại sự kiện gửi -->
-                    <div class="space-y-1.5">
-                      <div class="text-[11px] font-extrabold text-slate-600 uppercase">2. Sự kiện tự động gửi tin</div>
-                      <div class="grid grid-cols-3 gap-1.5 text-xs">
-                        <label class="flex items-center gap-1.5 p-2 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer font-bold text-slate-700"><input type="checkbox" id="tgEvNew" checked onchange="renderTgOrderLivePreview()" class="w-4 h-4 accent-sky-600"><span>Đơn mới</span></label>
-                        <label class="flex items-center gap-1.5 p-2 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer font-bold text-slate-700"><input type="checkbox" id="tgEvRenew" checked onchange="renderTgOrderLivePreview()" class="w-4 h-4 accent-sky-600"><span>Gia hạn</span></label>
-                        <label class="flex items-center gap-1.5 p-2 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer font-bold text-slate-700"><input type="checkbox" id="tgEvUpgrade" checked onchange="renderTgOrderLivePreview()" class="w-4 h-4 accent-sky-600"><span>Nâng gói</span></label>
-                      </div>
-                    </div>
-
-                    <!-- 3. Trường thông tin trong tin nhắn -->
-                    <div class="space-y-1.5">
-                      <div class="text-[11px] font-extrabold text-slate-600 uppercase">3. Trường hiển thị trong tin nhắn</div>
-                      <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs">
-                        <label class="flex items-center gap-1.5 p-2 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer font-bold text-slate-700"><input type="checkbox" id="tgFlEmail" checked onchange="renderTgOrderLivePreview()" class="w-3.5 h-3.5 accent-sky-600"><span>Email</span></label>
-                        <label class="flex items-center gap-1.5 p-2 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer font-bold text-slate-700"><input type="checkbox" id="tgFlOrderId" checked onchange="renderTgOrderLivePreview()" class="w-3.5 h-3.5 accent-sky-600"><span>Mã đơn</span></label>
-                        <label class="flex items-center gap-1.5 p-2 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer font-bold text-slate-700"><input type="checkbox" id="tgFlPkg" onchange="renderTgOrderLivePreview()" class="w-3.5 h-3.5 accent-sky-600"><span>Gói VPN</span></label>
-                        <label class="flex items-center gap-1.5 p-2 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer font-bold text-slate-700"><input type="checkbox" id="tgFlAmount" onchange="renderTgOrderLivePreview()" class="w-3.5 h-3.5 accent-sky-600"><span>Số tiền</span></label>
-                        <label class="flex items-center gap-1.5 p-2 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer font-bold text-slate-700"><input type="checkbox" id="tgFlPortal" checked onchange="renderTgOrderLivePreview()" class="w-3.5 h-3.5 accent-sky-600"><span>Portal</span></label>
-                        <label class="flex items-center gap-1.5 p-2 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer font-bold text-slate-700"><input type="checkbox" id="tgFlSubLink" checked onchange="renderTgOrderLivePreview()" class="w-3.5 h-3.5 accent-sky-600"><span>Link Sub</span></label>
-                        <label class="flex items-center gap-1.5 p-2 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer font-bold text-slate-700"><input type="checkbox" id="tgFlExp" checked onchange="renderTgOrderLivePreview()" class="w-3.5 h-3.5 accent-sky-600"><span>HSD</span></label>
-                        <label class="flex items-center gap-1.5 p-2 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer font-bold text-slate-700"><input type="checkbox" id="tgFlMeta" onchange="renderTgOrderLivePreview()" class="w-3.5 h-3.5 accent-sky-600"><span>Giờ/Nguồn</span></label>
-                      </div>
-                      <div class="flex flex-wrap items-center gap-3 pt-1 text-xs">
-                        <label class="inline-flex items-center gap-1.5 cursor-pointer font-bold text-slate-700"><input type="checkbox" id="tgOptMaskEmail" onchange="renderTgOrderLivePreview()" class="w-4 h-4 accent-sky-600"><span>Che bớt Email (ab***@...)</span></label>
-                        <label class="inline-flex items-center gap-1.5 cursor-pointer font-bold text-slate-700"><input type="checkbox" id="tgOptDisablePreview" checked onchange="renderTgOrderLivePreview()" class="w-4 h-4 accent-sky-600"><span>Tắt xem trước link</span></label>
-                      </div>
-                    </div>
-
-                    <!-- 4. Tiêu đề & Ghi chú tùy chỉnh -->
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <div>
-                        <label class="block text-[10.5px] font-bold text-slate-500 mb-1">Tiêu đề tin nhắn (để trống = tự động)</label>
-                        <input type="text" id="tgOrderCustomTitle" oninput="renderTgOrderLivePreview()" placeholder="VD: 🎉 ĐƠN HÀNG ĐÃ KÍCH HOẠT" class="w-full p-2 border border-slate-200 rounded-xl bg-slate-50 text-xs font-bold text-slate-800 outline-none focus:border-sky-500">
-                      </div>
-                      <div>
-                        <label class="block text-[10.5px] font-bold text-slate-500 mb-1">Ghi chú cuối tin (tùy chọn)</label>
-                        <input type="text" id="tgOrderCustomFooter" oninput="renderTgOrderLivePreview()" placeholder="VD: Hỗ trợ Zalo: 0917678211" class="w-full p-2 border border-slate-200 rounded-xl bg-slate-50 text-xs text-slate-700 outline-none focus:border-sky-500">
-                      </div>
-                    </div>
+                <!-- 3. Trường thông tin trong tin nhắn -->
+                <div class="space-y-2">
+                  <div class="text-[11px] font-extrabold text-slate-600 uppercase">3. Trường hiển thị trong tin nhắn</div>
+                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                    <label class="flex items-center gap-1.5 p-2 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer font-bold text-slate-700"><input type="checkbox" id="tgFlEmail" checked onchange="renderTgOrderLivePreview()" class="w-3.5 h-3.5 accent-sky-600"><span>Email</span></label>
+                    <label class="flex items-center gap-1.5 p-2 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer font-bold text-slate-700"><input type="checkbox" id="tgFlOrderId" checked onchange="renderTgOrderLivePreview()" class="w-3.5 h-3.5 accent-sky-600"><span>Mã đơn</span></label>
+                    <label class="flex items-center gap-1.5 p-2 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer font-bold text-slate-700"><input type="checkbox" id="tgFlPkg" onchange="renderTgOrderLivePreview()" class="w-3.5 h-3.5 accent-sky-600"><span>Gói VPN</span></label>
+                    <label class="flex items-center gap-1.5 p-2 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer font-bold text-slate-700"><input type="checkbox" id="tgFlAmount" onchange="renderTgOrderLivePreview()" class="w-3.5 h-3.5 accent-sky-600"><span>Số tiền</span></label>
+                    <label class="flex items-center gap-1.5 p-2 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer font-bold text-slate-700"><input type="checkbox" id="tgFlPortal" checked onchange="renderTgOrderLivePreview()" class="w-3.5 h-3.5 accent-sky-600"><span>Portal</span></label>
+                    <label class="flex items-center gap-1.5 p-2 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer font-bold text-slate-700"><input type="checkbox" id="tgFlSubLink" checked onchange="renderTgOrderLivePreview()" class="w-3.5 h-3.5 accent-sky-600"><span>Link Sub</span></label>
+                    <label class="flex items-center gap-1.5 p-2 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer font-bold text-slate-700"><input type="checkbox" id="tgFlExp" checked onchange="renderTgOrderLivePreview()" class="w-3.5 h-3.5 accent-sky-600"><span>HSD</span></label>
+                    <label class="flex items-center gap-1.5 p-2 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer font-bold text-slate-700"><input type="checkbox" id="tgFlMeta" onchange="renderTgOrderLivePreview()" class="w-3.5 h-3.5 accent-sky-600"><span>Giờ/Nguồn</span></label>
                   </div>
-
-                  <!-- Cột phải: Xem trước tin nhắn Telegram trực tiếp -->
-                  <div class="lg:col-span-5 space-y-2.5 min-w-0">
-                    <div class="text-[11px] font-extrabold text-slate-600 uppercase flex items-center justify-between">
-                      <span>Xem trước tin nhắn Telegram</span>
-                      <span id="tgOrderNotifySavedFieldText" class="text-[10.5px] font-bold text-slate-500 normal-case">Nguồn: <span class="text-indigo-600 font-mono">info3</span></span>
-                    </div>
-                    <div class="rounded-2xl bg-[#e7f1fb] border border-sky-200 p-3">
-                      <div id="tgOrderPreviewBox" class="bg-white rounded-xl rounded-tl-sm p-3 text-xs text-slate-800 leading-relaxed shadow-xs whitespace-pre-wrap break-words font-sans"></div>
-                    </div>
-                    <div class="flex items-center gap-2 pt-1">
-                      <button type="button" onclick="saveTgOrderAlertSetting()" id="btnSaveTgOrderCfg" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 px-3 rounded-xl text-xs transition shadow-sm flex items-center justify-center gap-1.5"><i class="fas fa-save"></i>Lưu cấu hình</button>
-                      <button type="button" onclick="testTelegramOrderAlert()" id="btnTgOrderTest" class="flex-1 bg-sky-600 hover:bg-sky-700 text-white font-bold py-2.5 px-3 rounded-xl text-xs transition shadow-sm flex items-center justify-center gap-1.5"><i class="fas fa-paper-plane"></i>Gửi thử</button>
-                    </div>
-                    <div id="tgOrderAlertStatus" class="text-[11px] text-slate-500 empty:hidden"></div>
+                  <div class="flex flex-wrap items-center gap-4 pt-1 text-xs">
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer font-bold text-slate-700"><input type="checkbox" id="tgOptMaskEmail" onchange="renderTgOrderLivePreview()" class="w-4 h-4 accent-sky-600"><span>Che bớt Email (ab***@...)</span></label>
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer font-bold text-slate-700"><input type="checkbox" id="tgOptDisablePreview" checked onchange="renderTgOrderLivePreview()" class="w-4 h-4 accent-sky-600"><span>Tắt xem trước link</span></label>
                   </div>
                 </div>
+
+                <!-- 4. Tiêu đề & Ghi chú tùy chỉnh -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label class="block text-[10.5px] font-bold text-slate-500 mb-1">Tiêu đề tin nhắn (để trống = tự động)</label>
+                    <input type="text" id="tgOrderCustomTitle" oninput="renderTgOrderLivePreview()" placeholder="VD: 🎉 ĐƠN HÀNG ĐÃ KÍCH HOẠT" class="w-full p-2.5 border border-slate-200 rounded-xl bg-slate-50 text-xs font-bold text-slate-800 outline-none focus:border-sky-500">
+                  </div>
+                  <div>
+                    <label class="block text-[10.5px] font-bold text-slate-500 mb-1">Ghi chú cuối tin (tùy chọn)</label>
+                    <input type="text" id="tgOrderCustomFooter" oninput="renderTgOrderLivePreview()" placeholder="VD: Hỗ trợ Zalo: 0917678211" class="w-full p-2.5 border border-slate-200 rounded-xl bg-slate-50 text-xs text-slate-700 outline-none focus:border-sky-500">
+                  </div>
+                </div>
+              </div>
+
+              <!-- Cột phải (5/12): Xem trước tin nhắn Telegram trực tiếp -->
+              <div class="lg:col-span-5 space-y-3 min-w-0">
+                <div class="text-[11px] font-extrabold text-slate-600 uppercase flex items-center justify-between gap-2">
+                  <span>Xem trước tin nhắn Telegram</span>
+                  <span id="tgOrderNotifySavedFieldText" class="text-[10.5px] font-bold text-slate-500 normal-case">Nguồn: <span class="text-indigo-600 font-mono">info3</span></span>
+                </div>
+                <div class="rounded-2xl bg-[#e7f1fb] border border-sky-200 p-3.5">
+                  <div id="tgOrderPreviewBox" class="bg-white rounded-xl rounded-tl-sm p-3.5 text-xs text-slate-800 leading-relaxed shadow-xs whitespace-pre-wrap break-words font-sans"></div>
+                </div>
+                <div class="flex items-center gap-2.5 pt-0.5">
+                  <button type="button" onclick="saveTgOrderAlertSetting()" id="btnSaveTgOrderCfg" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 px-4 rounded-xl text-xs transition shadow-sm flex items-center justify-center gap-1.5"><i class="fas fa-save"></i>Lưu cấu hình</button>
+                  <button type="button" onclick="testTelegramOrderAlert()" id="btnTgOrderTest" class="flex-1 bg-sky-600 hover:bg-sky-700 text-white font-bold py-2.5 px-4 rounded-xl text-xs transition shadow-sm flex items-center justify-center gap-1.5"><i class="fas fa-paper-plane"></i>Gửi thử</button>
+                </div>
+                <div id="tgOrderAlertStatus" class="text-[11px] text-slate-500 empty:hidden"></div>
               </div>
             </div>
           </div>
@@ -1773,24 +1765,14 @@
             <i class="fas fa-chevron-right text-xs text-slate-400 shrink-0" aria-hidden="true"></i>
           </button>
         </div>
-        <!-- Nhóm 2: Hệ thống & Giao diện -->
+        <!-- Nhóm 2: Hệ thống -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs divide-y divide-slate-100 overflow-hidden">
           <button type="button" onclick="go('t-settings')" class="w-full text-left px-3.5 py-3 flex items-center justify-between gap-2 hover:bg-slate-50 active:bg-slate-100 cursor-pointer transition select-none">
             <div class="flex items-center gap-3 min-w-0">
               <div class="w-9 h-9 rounded-xl bg-slate-800 text-white flex items-center justify-center shrink-0 shadow-xs"><i class="fas fa-cog text-sm" aria-hidden="true"></i></div>
               <div class="min-w-0">
                 <div class="text-sm font-bold text-slate-800 truncate">Cài đặt hệ thống</div>
-                <div class="text-[11px] text-slate-500 truncate">Kho Thật/Test, Auto-Fulfill, Telegram, Trang chủ &amp; Nhật ký</div>
-              </div>
-            </div>
-            <i class="fas fa-chevron-right text-xs text-slate-400 shrink-0" aria-hidden="true"></i>
-          </button>
-          <button type="button" onclick="openPrismThemeQuick()" class="w-full text-left px-3.5 py-3 flex items-center justify-between gap-2 hover:bg-slate-50 active:bg-slate-100 cursor-pointer transition select-none">
-            <div class="flex items-center gap-3 min-w-0">
-              <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs"><i class="fas fa-palette text-sm" aria-hidden="true"></i></div>
-              <div class="min-w-0">
-                <div class="text-sm font-bold text-slate-800 truncate">Giao diện Prism UI</div>
-                <div class="text-[11px] text-slate-500 truncate">Sáng/Tối, Đen thuần, Màu chủ đạo &amp; Liquid Glass</div>
+                <div class="text-[11px] text-slate-500 truncate">Kho Thật/Test, Auto-Fulfill, Telegram, Trang chủ, Giao diện &amp; Nhật ký</div>
               </div>
             </div>
             <i class="fas fa-chevron-right text-xs text-slate-400 shrink-0" aria-hidden="true"></i>
