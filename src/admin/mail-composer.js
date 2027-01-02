@@ -620,13 +620,16 @@ export function createMailComposerModule(deps) {
   async function mcSend() {
     if (mcSending) return;
     if (mcTab !== "free") return;
-    if (!isMailMaster()) return toast("Web đang ở chế độ SLAVE Email, không được gửi mail", "err");
+    const alsoPortal = !!$("mcAlsoPortalNotice")?.checked;
+    const mailAllowed = isMailMaster();
+    if (!mailAllowed && !alsoPortal) return toast("Web đang ở chế độ SLAVE Email, không được gửi mail", "err");
     const list = mcRecs.filter(r => r.sel);
     if (!list.length) return toast("Chưa chọn email nào (bấm Quét danh sách)", "err");
     const subj = (mc.subject || "").trim();
     if (!subj) return toast("Nhập tiêu đề (subject) mail", "err");
     if (!mc.blocks.length) return toast("Mail chưa có nội dung", "err");
-    if (!confirm(`Bắn mail "${subj}" cho ${list.length} người?\nHệ thống gửi lần lượt từng người một, xong người này mới tới người kia.`)) return;
+    const modeLabel = mailAllowed ? (alsoPortal ? "Bắn Mail + Thông báo Portal" : "Bắn Mail") : "Web đang SLAVE Email → CHỈ bắn Thông báo Portal";
+    if (!confirm(`${modeLabel} "${subj}" cho ${list.length} đơn hàng?`)) return;
     mcSending = true;
     mcStop = false;
     if ($("mcProg")) $("mcProg").classList.remove("hidden");
@@ -634,6 +637,14 @@ export function createMailComposerModule(deps) {
     const tpl = mcToTpl();
     const PD = getPD();
     const batchLogs = [];
+    const portalItems = [];
+    const plainBodyFromTpl = (v) => (mc.blocks || [])
+      .map(b => String(b.x || b.t || "").replace(/\{(\w+)\}/g, (_, k) => (v && v[k] !== undefined ? v[k] : "")))
+      .filter(s => s && !/^TRUY CẬP CỔNG/i.test(s))
+      .join(" · ")
+      .replace(/\*\*/g, "")
+      .trim()
+      .slice(0, 600);
 
     for (let i = 0; i < list.length; i++) {
       if (mcStop) {
@@ -643,20 +654,34 @@ export function createMailComposerModule(deps) {
       const r = list[i];
       r.st = "sending";
       mcRenderRecs();
-      if ($("mcProgTxt")) $("mcProgTxt").textContent = `Đang gửi ${i + 1}/${list.length}: ${r.email}`;
+      if ($("mcProgTxt")) $("mcProgTxt").textContent = `Đang xử lý ${i + 1}/${list.length}: ${r.email}`;
       try {
         const v = orderVars(r.o);
-        await sendMailClient(r.email, subjVars(subj, v), mailRender(tpl, v, PD));
+        const resolvedSubj = subjVars(subj, v);
+        if (mailAllowed) {
+          await sendMailClient(r.email, resolvedSubj, mailRender(tpl, v, PD));
+        }
+        if (alsoPortal && r.id) {
+          portalItems.push({ orderId: r.id, type: "custom", title: resolvedSubj, body: plainBodyFromTpl(v) });
+        }
         r.st = "ok";
         ok++;
-        batchLogs.push({ lvl: "ok", act: "Gửi mail", msg: `Thông báo "${subj}" → ${r.email}`, ref: r.id });
+        batchLogs.push({ lvl: "ok", act: mailAllowed ? "Gửi mail" : "Thông báo Portal", msg: `Thông báo "${subj}" → ${r.email}`, ref: r.id });
       } catch (e) {
         r.st = "err";
         batchLogs.push({ lvl: "error", act: "Gửi mail", msg: `Lỗi "${subj}" → ${r.email}`, ref: r.id });
       }
       if ($("mcBar")) $("mcBar").style.width = Math.round((i + 1) / list.length * 100) + "%";
       mcRenderRecs();
-      await sleep(1500);
+      if (mailAllowed) await sleep(1500);
+    }
+
+    let portalAdded = 0;
+    if (portalItems.length) {
+      try {
+        const pr = await aj("/api/admin/order_notice", { method: "POST", body: { items: portalItems }, soft: true });
+        portalAdded = Number(pr && pr.added) || portalItems.length;
+      } catch (e) {}
     }
 
     if (batchLogs.length) {
@@ -664,8 +689,11 @@ export function createMailComposerModule(deps) {
     }
 
     mcSending = false;
-    if ($("mcProgTxt")) $("mcProgTxt").textContent = `Hoàn tất: đã gửi ${ok}/${list.length} email.`;
-    toast(`Đã gửi ${ok}/${list.length} email`);
+    const summary = mailAllowed
+      ? `Hoàn tất: đã gửi ${ok}/${list.length} email${portalAdded ? ` + ${portalAdded} Thông báo Portal` : ""}.`
+      : `Hoàn tất: đã bắn ${portalAdded}/${list.length} Thông báo Portal (SLAVE Email).`;
+    if ($("mcProgTxt")) $("mcProgTxt").textContent = summary;
+    toast(summary);
   }
 
   return {

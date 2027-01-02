@@ -60,19 +60,19 @@
         <button id="loginBtn" type="submit" class="w-full min-h-[48px] bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold py-3.5 rounded-2xl transition shadow-md active:scale-95 flex items-center justify-center gap-2"><i class="fas fa-sign-in-alt" aria-hidden="true"></i>ĐĂNG NHẬP</button>
       </form>
     </div>
-    <!-- Konsta UI iOS Sticky Top Navigation Bar -->
-    <header id="hdr" class="hidden bg-white/85 backdrop-blur-xl px-3 py-2 md:px-4 border-b border-slate-200/70 justify-between items-center shadow-xs w-full sticky top-0 z-40 pt-[calc(env(safe-area-inset-top,0px)+0.4rem)] transition-all gap-1.5">
-      <div class="flex items-center gap-1.5 min-w-0 flex-1">
+    <!-- Konsta UI iOS Sticky Top Navigation Bar (Unified Header + Centered Desktop TabBar) -->
+    <header id="hdr" class="hidden bg-white/85 backdrop-blur-xl px-3 py-2 md:px-4 border-b border-slate-200/70 justify-between items-center shadow-xs w-full sticky top-0 z-40 pt-[calc(env(safe-area-inset-top,0px)+0.4rem)] transition-all gap-2 lg:gap-3">
+      <div class="flex items-center gap-1.5 min-w-0 flex-1 md:flex-none shrink-0">
         <button type="button" id="hdrBackBtn" onclick="adminBackFromDeepTab()" class="hidden md:hidden items-center gap-1 h-8 px-2 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-600 font-bold text-xs shrink-0 whitespace-nowrap transition active:scale-95" aria-label="Quay lại menu Thêm"><i class="fas fa-chevron-left text-[10px]" aria-hidden="true"></i><span>Thêm</span></button>
-        <h1 id="hdrBrandWrap" class="text-sm md:text-xl font-black text-indigo-600 truncate tracking-tight m-0"><button type="button" onclick="resetAndHardReload()" title="Bấm để xóa sạch cache, session và tải lại toàn bộ trang" class="text-left bg-transparent border-0 p-0 text-inherit font-inherit cursor-pointer hover:opacity-80 transition select-none whitespace-nowrap">VPNTrinhHg</button></h1>
+        <h1 id="hdrBrandWrap" class="text-sm md:text-lg lg:text-xl font-black text-indigo-600 truncate tracking-tight m-0"><button type="button" onclick="resetAndHardReload()" title="Bấm để xóa sạch cache, session và tải lại toàn bộ trang" class="text-left bg-transparent border-0 p-0 text-inherit font-inherit cursor-pointer hover:opacity-80 transition select-none whitespace-nowrap">VPNTrinhHg</button></h1>
         <span id="hdrSubTitle" class="hidden md:hidden text-[13px] font-extrabold text-slate-800 truncate min-w-0"></span>
         <span id="hdrTestBadge" class="hidden text-[9px] sm:text-[10px] font-black px-1.5 sm:px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 border border-amber-300 uppercase tracking-wide shadow-xs shrink-0 whitespace-nowrap"><span class="sm:hidden">TEST</span><span class="hidden sm:inline">TEST MODE</span></span>
       </div>
-      <div class="flex items-center gap-1 sm:gap-1.5 shrink-0"><button type="button" id="btnHdrTheme" onclick="openPrismThemeQuick()" title="Cài đặt giao diện Prism UI" aria-label="Cài đặt giao diện Prism UI" class="w-8 h-8 lg:w-auto lg:px-3 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs inline-flex items-center justify-center gap-1 whitespace-nowrap transition active:scale-95"><i class="fas fa-palette text-[11px]" aria-hidden="true"></i><span class="hidden lg:inline whitespace-nowrap">Giao diện</span></button> <button type="button" onclick="fetchAll(true)" title="Làm mới dữ liệu" aria-label="Làm mới dữ liệu" class="w-8 h-8 sm:w-auto sm:px-3 rounded-full bg-indigo-50/90 hover:bg-indigo-100 text-indigo-600 font-bold text-xs inline-flex items-center justify-center gap-1 border border-indigo-200/60 whitespace-nowrap transition active:scale-95"><i class="fas fa-sync-alt text-[11px]" aria-hidden="true"></i><span class="hidden sm:inline whitespace-nowrap">Làm mới</span></button> <button type="button" onclick="doLogout()" title="Đăng xuất" aria-label="Đăng xuất quản trị" class="w-8 h-8 sm:w-auto sm:px-3 rounded-full bg-rose-50/90 hover:bg-rose-100 text-rose-600 font-bold text-xs inline-flex items-center justify-center gap-1 border border-rose-200/60 whitespace-nowrap transition active:scale-95"><i class="fas fa-sign-out-alt text-[11px]" aria-hidden="true"></i><span class="hidden sm:inline whitespace-nowrap">Thoát</span></button></div>
+      <!-- Prism UI Header Navigation Bar (Tablet/Desktop — thanh điều hướng liền mạch ngay trong Header) -->
+      <nav id="tabBar" class="hidden md:flex items-center gap-0.5 min-w-0" aria-label="Điều hướng quản trị"></nav>
+      <div class="flex items-center gap-1.5 shrink-0"><button type="button" onclick="fetchAll(true)" title="Làm mới dữ liệu" aria-label="Làm mới dữ liệu" class="w-8 h-8 md:w-9 md:h-9 rounded-full bg-indigo-50/90 hover:bg-indigo-100 text-indigo-600 font-bold text-xs inline-flex items-center justify-center border border-indigo-200/60 shrink-0 transition active:scale-95"><i class="fas fa-sync-alt text-xs" aria-hidden="true"></i></button> <button type="button" onclick="doLogout()" title="Đăng xuất" aria-label="Đăng xuất quản trị" class="w-8 h-8 md:w-9 md:h-9 rounded-full bg-rose-50/90 hover:bg-rose-100 text-rose-600 font-bold text-xs inline-flex items-center justify-center border border-rose-200/60 shrink-0 transition active:scale-95"><i class="fas fa-sign-out-alt text-xs" aria-hidden="true"></i></button></div>
     </header>
     <main id="main" class="hidden max-w-7xl mx-auto p-2.5 md:p-4 w-full min-w-0">
-      <!-- Prism UI Segmented Tab Bar (Tablet/Desktop) -->
-      <div id="tabBar" class="hidden md:flex md:flex-wrap items-center gap-1.5 mb-4 p-1.5 bg-slate-200/70 rounded-2xl"></div>
       <!-- ===== ĐƠN HÀNG (KONSTA INSET GROUPED STYLE) ===== -->
       <div id="t-ord" class="w-full min-w-0">
         <div class="flex items-center justify-between gap-2 mb-3">
@@ -625,6 +625,10 @@
             </select>
           </div>
           <div id="mcRecs" class="text-xs text-slate-400 italic">Bấm "Quét &amp; Lọc danh sách" để hiển thị khách hàng phù hợp.</div>
+          <label for="mcAlsoPortalNotice" class="flex items-center gap-2 text-xs font-bold text-slate-700 bg-indigo-50/70 border border-indigo-200/70 rounded-xl px-3 py-2 cursor-pointer select-none">
+            <input type="checkbox" id="mcAlsoPortalNotice" checked class="w-4 h-4 accent-indigo-600 shrink-0">
+            <span>Gửi kèm vào <b>Tab Thông báo Portal</b> của từng đơn hàng (tự động xóa sau 30 ngày)</span>
+          </label>
           <div class="flex flex-col sm:flex-row gap-2"><button type="button" id="mcSendBtn" onclick="mcSend()" class="flex-1 bg-indigo-600 text-white font-bold py-2.5 px-3 rounded-xl text-xs sm:text-sm shadow-sm hover:bg-indigo-700 whitespace-nowrap flex items-center justify-center gap-1.5"><i class="fas fa-paper-plane"></i><span>XÁC NHẬN BẮN MAIL</span></button><button type="button" onclick="mcRequestStop()" class="bg-red-50 text-red-600 font-bold px-4 py-2.5 rounded-xl text-xs sm:text-sm border border-red-200 whitespace-nowrap">Dừng</button></div>
           <div id="mcProg" class="hidden">
             <div class="h-2 bg-slate-100 rounded-full overflow-hidden">
@@ -837,14 +841,16 @@
           </div>
         </div>
       </div>
-      <!-- ===== CÀI ĐẶT (CHUẨN 5 SUB-TAB: SET WEB & THỜI GIAN, TRANG CHỦ, FAQ & FOOTER, GIAO DIỆN, NHẬT KÝ & THIẾT BỊ) ===== -->
+      <!-- ===== CÀI ĐẶT (FULL-WIDTH DESKTOP: SIDEBAR SÁT LỀ TRÁI + NỘI DUNG BUNG SÁT LỀ PHẢI; MOBILE: THANH PILL CUỘN NGANG) ===== -->
       <div id="t-settings" class="hidden w-full min-w-0">
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 mb-4">
-          <h2 class="text-base sm:text-lg md:text-2xl font-bold text-slate-800 shrink-0">Cài đặt hệ thống</h2>
-          <div class="w-full min-w-0 max-w-full sm:w-auto overflow-x-auto pb-0.5 scrollbar-none">
-            <div class="inline-flex items-center gap-0.5 sm:gap-1 p-1 bg-slate-200/80 rounded-xl whitespace-nowrap" role="tablist" aria-label="Mục cài đặt hệ thống"><button type="button" role="tab" class="settings-sub-tab whitespace-nowrap active text-center !px-2 sm:!px-3 py-1.5 font-bold text-[11px] sm:text-xs rounded-lg transition shrink-0" id="stab-setweb" onclick="switchSettingsTab('setweb')"><i class="fas fa-sliders mr-1 hidden sm:inline" aria-hidden="true"></i>Set Web</button> <button type="button" role="tab" class="settings-sub-tab whitespace-nowrap text-center !px-2 sm:!px-3 py-1.5 font-bold text-[11px] sm:text-xs rounded-lg transition shrink-0" id="stab-telegram" onclick="switchSettingsTab('telegram')"><i class="fab fa-telegram mr-1 hidden sm:inline" aria-hidden="true"></i>Telegram</button> <button type="button" role="tab" class="settings-sub-tab whitespace-nowrap text-center !px-2 sm:!px-3 py-1.5 font-bold text-[11px] sm:text-xs rounded-lg transition shrink-0" id="stab-webadmin" onclick="switchSettingsTab('webadmin')"><i class="fas fa-globe mr-1 hidden sm:inline" aria-hidden="true"></i>Trang chủ</button> <button type="button" role="tab" class="settings-sub-tab whitespace-nowrap text-center !px-2 sm:!px-3 py-1.5 font-bold text-[11px] sm:text-xs rounded-lg transition shrink-0" id="stab-faqfooter" onclick="switchSettingsTab('faqfooter')"><i class="fas fa-circle-question mr-1 hidden sm:inline" aria-hidden="true"></i>FAQ &amp; Footer</button> <button type="button" role="tab" class="settings-sub-tab whitespace-nowrap text-center !px-2 sm:!px-3 py-1.5 font-bold text-[11px] sm:text-xs rounded-lg transition shrink-0" id="stab-theme" onclick="switchSettingsTab('theme')"><i class="fas fa-palette mr-1 hidden sm:inline" aria-hidden="true"></i>Giao diện</button> <button type="button" role="tab" class="settings-sub-tab whitespace-nowrap text-center !px-2 sm:!px-3 py-1.5 font-bold text-[11px] sm:text-xs rounded-lg transition shrink-0" id="stab-log" onclick="switchSettingsTab('log')"><i class="fas fa-list-alt mr-1 hidden sm:inline" aria-hidden="true"></i>Nhật ký &amp; Thiết bị</button></div>
-          </div>
-        </div>
+        <div class="settings-shell flex flex-col lg:flex-row lg:items-stretch gap-3.5 lg:gap-0 w-full min-w-0">
+          <aside class="settings-sidebar-col w-full lg:w-[232px] lg:shrink-0 lg:sticky lg:top-[57px] space-y-2.5 min-w-0">
+            <h2 class="text-base sm:text-lg lg:text-sm lg:uppercase lg:tracking-wider lg:text-slate-500 font-extrabold text-slate-800 px-1 lg:px-2.5">Cài đặt hệ thống</h2>
+            <div class="w-full min-w-0 max-w-full overflow-x-auto lg:overflow-visible pb-0.5 lg:pb-0 scrollbar-none">
+              <div class="settings-side-nav inline-flex lg:flex lg:flex-col items-center lg:items-stretch gap-1 p-1 lg:p-0 bg-slate-200/80 lg:bg-transparent rounded-xl whitespace-nowrap lg:whitespace-normal w-max lg:w-full" role="tablist" aria-label="Mục cài đặt hệ thống"><button type="button" role="tab" class="settings-sub-tab settings-side-btn whitespace-nowrap active text-center !px-2.5 py-1.5 font-bold text-[11.5px] sm:text-xs rounded-lg transition shrink-0" id="stab-setweb" onclick="switchSettingsTab('setweb')"><i class="fas fa-sliders" aria-hidden="true"></i><span>Set Web</span></button> <button type="button" role="tab" class="settings-sub-tab settings-side-btn whitespace-nowrap text-center !px-2.5 py-1.5 font-bold text-[11.5px] sm:text-xs rounded-lg transition shrink-0" id="stab-telegram" onclick="switchSettingsTab('telegram')"><i class="fab fa-telegram" aria-hidden="true"></i><span>Telegram</span></button> <button type="button" role="tab" class="settings-sub-tab settings-side-btn whitespace-nowrap text-center !px-2.5 py-1.5 font-bold text-[11.5px] sm:text-xs rounded-lg transition shrink-0" id="stab-secrets" onclick="switchSettingsTab('secrets')"><i class="fas fa-key" aria-hidden="true"></i><span>Kết nối &amp; API</span></button> <button type="button" role="tab" class="settings-sub-tab settings-side-btn whitespace-nowrap text-center !px-2.5 py-1.5 font-bold text-[11.5px] sm:text-xs rounded-lg transition shrink-0" id="stab-webadmin" onclick="switchSettingsTab('webadmin')"><i class="fas fa-globe" aria-hidden="true"></i><span>Trang chủ</span></button> <button type="button" role="tab" class="settings-sub-tab settings-side-btn whitespace-nowrap text-center !px-2.5 py-1.5 font-bold text-[11.5px] sm:text-xs rounded-lg transition shrink-0" id="stab-faqfooter" onclick="switchSettingsTab('faqfooter')"><i class="fas fa-circle-question" aria-hidden="true"></i><span>FAQ &amp; Footer</span></button> <button type="button" role="tab" class="settings-sub-tab settings-side-btn whitespace-nowrap text-center !px-2.5 py-1.5 font-bold text-[11.5px] sm:text-xs rounded-lg transition shrink-0" id="stab-theme" onclick="switchSettingsTab('theme')"><i class="fas fa-palette" aria-hidden="true"></i><span>Giao diện</span></button> <button type="button" role="tab" class="settings-sub-tab settings-side-btn whitespace-nowrap text-center !px-2.5 py-1.5 font-bold text-[11.5px] sm:text-xs rounded-lg transition shrink-0" id="stab-log" onclick="switchSettingsTab('log')"><i class="fas fa-list-alt" aria-hidden="true"></i><span>Nhật ký</span></button> <button type="button" role="tab" class="settings-sub-tab settings-side-btn whitespace-nowrap text-center !px-2.5 py-1.5 font-bold text-[11.5px] sm:text-xs rounded-lg transition shrink-0" id="stab-dev" onclick="switchSettingsTab('dev')"><i class="fas fa-laptop" aria-hidden="true"></i><span>Thiết bị</span></button></div>
+            </div>
+          </aside>
+          <div class="settings-content-col flex-1 min-w-0 w-full">
         <!-- 1. SUB-TAB TRANG CHỦ (GIAO DIỆN & TIỆN ÍCH PORTAL / INDEX) -->
         <div id="settings-view-webadmin" class="hidden space-y-4">
           <div>
@@ -1547,14 +1553,14 @@
         <div id="settings-view-telegram" class="hidden space-y-4">
           <!-- TẦNG 1: TELEGRAM BACKUP (THANH FULL-WIDTH GỌN, KHÔNG KHOẢNG TRỐNG) -->
           <div class="prism-tg-card rounded-2xl shadow-sm p-4 space-y-2.5">
-            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
               <div class="min-w-0 space-y-1">
                 <div class="flex items-center gap-2 flex-wrap">
                   <div class="font-extrabold text-sm md:text-base text-sky-900 flex items-center gap-1.5"><i class="fab fa-telegram text-sky-500 text-base"></i><span>Telegram Backup</span></div>
                   <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-200">PRIVATE</span>
                   <span class="text-[11px] font-semibold text-sky-700">Tự chạy 08:00 AM VN · Xuất JSON + CSV đơn &amp; KV</span>
                 </div>
-                <div class="text-[11px] text-slate-500">Dùng biến <code class="font-mono font-bold text-slate-700">TELEGRAM_BOT_TOKEN</code> &amp; <code class="font-mono font-bold text-slate-700">TELEGRAM_CHAT_ID</code> (tách biệt hoàn toàn với kênh thông báo đơn).</div>
+                <div class="text-[11px] text-slate-500">Dùng <code class="font-mono font-bold text-slate-700">TELEGRAM_BOT_TOKEN</code> &amp; <code class="font-mono font-bold text-slate-700">TELEGRAM_CHAT_ID</code> · <button type="button" onclick="switchSettingsTab('secrets')" class="text-indigo-600 font-bold hover:underline">Nhập/đổi Token tại Kết nối &amp; API →</button></div>
               </div>
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0">
                 <button type="button" id="btnTgBackupNow" onclick="triggerTelegramBackupNow('Admin bấm Bắn All Orders ngay')" class="bg-sky-600 hover:bg-sky-700 text-white font-bold py-2 px-3 rounded-xl text-xs shadow-sm flex items-center justify-center gap-1.5 whitespace-nowrap transition active:scale-95"><i class="fas fa-file-export"></i>Bắn All Orders</button>
@@ -1570,13 +1576,13 @@
           <div class="bg-white border border-sky-200 rounded-2xl shadow-sm p-4 md:p-5 space-y-4">
             <div class="flex items-center justify-between flex-wrap gap-2 border-b border-slate-100 pb-3">
               <div class="min-w-0">
-                <div class="font-extrabold text-sm md:text-base text-slate-800 flex items-center gap-1.5"><i class="fab fa-telegram text-sky-500 text-base"></i><span>Telegram — Thông báo Đơn hàng (Kênh riêng)</span></div>
-                <p class="text-[11px] text-slate-500 mt-0.5">Gửi tin nhắn tùy biến qua <code class="font-mono font-bold text-slate-700">TELEGRAM_ORDER_BOT_TOKEN</code> &amp; <code class="font-mono font-bold text-slate-700">TELEGRAM_ORDER_CHAT_ID</code>.</p>
+                <div class="font-extrabold text-sm md:text-base text-slate-800 flex items-center gap-1.5"><i class="fab fa-telegram text-sky-500 text-base shrink-0"></i><span>Telegram — Thông báo Đơn hàng (Kênh riêng)</span></div>
+                <p class="text-[11px] text-slate-500 mt-0.5 break-words">Gửi tin nhắn tùy biến qua <code class="font-mono font-bold text-slate-700 break-all">TELEGRAM_ORDER_BOT_TOKEN</code> &amp; <code class="font-mono font-bold text-slate-700 break-all">TELEGRAM_ORDER_CHAT_ID</code>.</p>
               </div>
-              <div class="flex items-center gap-2.5 shrink-0">
-                <span id="tgOrderNotifyEnvBadge" class="text-[10px] font-black px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 border border-slate-200">Đang kiểm tra...</span>
-                <label class="inline-flex items-center gap-2 cursor-pointer select-none bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5">
-                  <span class="text-xs font-extrabold text-slate-700">Bật gửi</span>
+              <div class="flex items-center flex-wrap gap-2 max-w-full">
+                <span id="tgOrderNotifyEnvBadge" class="text-[10px] font-black px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 border border-slate-200 max-w-full break-words">Đang kiểm tra...</span>
+                <label class="inline-flex items-center gap-2 cursor-pointer select-none bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 shrink-0">
+                  <span class="text-xs font-extrabold text-slate-700 whitespace-nowrap">Bật gửi</span>
                   <div class="toggle-wrap prism-toggle-sm"><input type="checkbox" id="toggleTgOrderAlert" checked onchange="renderTgOrderLivePreview()"><span class="toggle-slider"></span></div>
                 </label>
               </div>
@@ -1662,7 +1668,231 @@
             </div>
           </div>
         </div>
-        <!-- 3. VIEW NHẬT KÝ & THIẾT BỊ (GỘP CHUNG 1 SUB-TAB) -->
+        <!-- 2C. SUB-TAB KẾT NỐI & API (WRITE-ONLY SECRETS TRONG 1 KEY KV ADMIN_SECRETS -> FALLBACK ENV CLOUDFLARE) -->
+        <div id="settings-view-secrets" class="hidden space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+            <div class="min-w-0">
+              <h3 class="text-base md:text-lg font-extrabold text-slate-800 flex items-center gap-2"><i class="fas fa-key text-indigo-600"></i><span>Kết nối &amp; API (Lưu trực tiếp trên KV Worker này)</span></h3>
+              <p class="text-[11.5px] text-slate-500 mt-0.5 leading-relaxed">Các khóa bí mật (Token / API Key) chỉ cho <b>nhập mới (dạng ••••)</b>, tuyệt đối không hiển thị lại trên giao diện và không xuất ra file Backup. Để trống khi lưu sẽ giữ nguyên khóa cũ; ưu tiên <b>KV → tự rơi về biến ENV Cloudflare</b>.</p>
+            </div>
+            <button type="button" onclick="loadSecretsUI()" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-600 font-bold px-3 py-2 rounded-xl text-xs transition shrink-0 whitespace-nowrap"><i class="fas fa-sync mr-1"></i>Tải trạng thái</button>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+            <!-- CỘT TRÁI: TELEGRAM + EMAIL -->
+            <div class="space-y-4 min-w-0">
+              <!-- 1. Telegram Backup & Đơn hàng -->
+              <div class="bg-white border border-sky-200 rounded-2xl shadow-sm p-4 space-y-4">
+                <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+                  <div class="font-extrabold text-sm text-slate-800 flex items-center gap-1.5"><i class="fab fa-telegram text-sky-500 text-base"></i><span>1. Telegram (Backup &amp; Thông báo Đơn)</span></div>
+                </div>
+                <!-- 1A. Kênh Backup -->
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+                  <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span class="text-xs font-extrabold text-slate-800">Kênh Telegram Backup</span>
+                    <span id="secBadge_TELEGRAM_BOT_TOKEN" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">Đang kiểm tra...</span>
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    <div>
+                      <label class="block text-[10.5px] font-bold text-slate-500 mb-1">Bot Token (chỉ nhập mới)</label>
+                      <input type="password" id="secInp_TELEGRAM_BOT_TOKEN" autocomplete="new-password" placeholder="•••••••• (để trống = giữ nguyên)" class="w-full p-2 border border-slate-200 rounded-xl bg-white font-mono text-xs outline-none focus:border-sky-500">
+                    </div>
+                    <div>
+                      <label class="block text-[10.5px] font-bold text-slate-500 mb-1">Chat ID <span id="secBadge_TELEGRAM_CHAT_ID" class="font-normal text-slate-400"></span></label>
+                      <input type="text" id="secInp_TELEGRAM_CHAT_ID" autocomplete="off" placeholder="VD: -1001234567890" class="w-full p-2 border border-slate-200 rounded-xl bg-white font-mono text-xs outline-none focus:border-sky-500">
+                    </div>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="saveSecretsGroup('tg_backup',['TELEGRAM_BOT_TOKEN','TELEGRAM_CHAT_ID'])" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3 py-1.5 rounded-lg text-xs transition"><i class="fas fa-save mr-1"></i>Lưu</button>
+                    <button type="button" onclick="testSecretsGroupUI('tg_backup',['TELEGRAM_BOT_TOKEN','TELEGRAM_CHAT_ID'])" class="bg-sky-600 hover:bg-sky-700 text-white font-bold px-3 py-1.5 rounded-lg text-xs transition"><i class="fas fa-plug mr-1"></i>Test kết nối</button>
+                    <button type="button" onclick="clearSecretsGroup('tg_backup',['TELEGRAM_BOT_TOKEN','TELEGRAM_CHAT_ID'])" class="bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 font-bold px-2.5 py-1.5 rounded-lg text-xs transition ml-auto">Xóa KV (Dùng ENV)</button>
+                  </div>
+                  <div id="secTestMsg_tg_backup" class="text-[11px] font-semibold empty:hidden"></div>
+                </div>
+                <!-- 1B. Kênh Thông báo Đơn -->
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+                  <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span class="text-xs font-extrabold text-slate-800">Kênh Telegram Thông báo Đơn hàng</span>
+                    <span id="secBadge_TELEGRAM_ORDER_BOT_TOKEN" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">Đang kiểm tra...</span>
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    <div>
+                      <label class="block text-[10.5px] font-bold text-slate-500 mb-1">Order Bot Token (chỉ nhập mới)</label>
+                      <input type="password" id="secInp_TELEGRAM_ORDER_BOT_TOKEN" autocomplete="new-password" placeholder="•••••••• (để trống = giữ nguyên)" class="w-full p-2 border border-slate-200 rounded-xl bg-white font-mono text-xs outline-none focus:border-sky-500">
+                    </div>
+                    <div>
+                      <label class="block text-[10.5px] font-bold text-slate-500 mb-1">Order Chat ID <span id="secBadge_TELEGRAM_ORDER_CHAT_ID" class="font-normal text-slate-400"></span></label>
+                      <input type="text" id="secInp_TELEGRAM_ORDER_CHAT_ID" autocomplete="off" placeholder="VD: -1009876543210" class="w-full p-2 border border-slate-200 rounded-xl bg-white font-mono text-xs outline-none focus:border-sky-500">
+                    </div>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="saveSecretsGroup('tg_order',['TELEGRAM_ORDER_BOT_TOKEN','TELEGRAM_ORDER_CHAT_ID'])" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3 py-1.5 rounded-lg text-xs transition"><i class="fas fa-save mr-1"></i>Lưu</button>
+                    <button type="button" onclick="testSecretsGroupUI('tg_order',['TELEGRAM_ORDER_BOT_TOKEN','TELEGRAM_ORDER_CHAT_ID'])" class="bg-sky-600 hover:bg-sky-700 text-white font-bold px-3 py-1.5 rounded-lg text-xs transition"><i class="fas fa-plug mr-1"></i>Test kết nối</button>
+                    <button type="button" onclick="clearSecretsGroup('tg_order',['TELEGRAM_ORDER_BOT_TOKEN','TELEGRAM_ORDER_CHAT_ID'])" class="bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 font-bold px-2.5 py-1.5 rounded-lg text-xs transition ml-auto">Xóa KV (Dùng ENV)</button>
+                  </div>
+                  <div id="secTestMsg_tg_order" class="text-[11px] font-semibold empty:hidden"></div>
+                </div>
+              </div>
+
+              <!-- 2. Email (Brevo, SendPulse & Admin Email) -->
+              <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 space-y-4">
+                <div class="font-extrabold text-sm text-slate-800 flex items-center gap-1.5 border-b border-slate-100 pb-2.5"><i class="fas fa-envelope text-indigo-500"></i><span>2. Email (Brevo, SendPulse &amp; Email Admin)</span></div>
+                <!-- Brevo -->
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+                  <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span class="text-xs font-extrabold text-slate-800">Brevo API</span>
+                    <span id="secBadge_BREVO_API_KEY" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">Đang kiểm tra...</span>
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                    <div>
+                      <label class="block text-[10.5px] font-bold text-slate-500 mb-1">Brevo API Key (••••)</label>
+                      <input type="password" id="secInp_BREVO_API_KEY" autocomplete="new-password" placeholder="••••••••" class="w-full p-2 border border-slate-200 rounded-xl bg-white font-mono text-xs outline-none focus:border-indigo-500">
+                    </div>
+                    <div>
+                      <label class="block text-[10.5px] font-bold text-slate-500 mb-1">Tên người gửi</label>
+                      <input type="text" id="secInp_BREVO_SENDER_NAME" placeholder="VPNTrinhHg" class="w-full p-2 border border-slate-200 rounded-xl bg-white text-xs outline-none focus:border-indigo-500">
+                    </div>
+                    <div>
+                      <label class="block text-[10.5px] font-bold text-slate-500 mb-1">Email người gửi</label>
+                      <input type="email" id="secInp_BREVO_SENDER_EMAIL" placeholder="noreply@..." class="w-full p-2 border border-slate-200 rounded-xl bg-white text-xs outline-none focus:border-indigo-500">
+                    </div>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="saveSecretsGroup('brevo',['BREVO_API_KEY','BREVO_SENDER_NAME','BREVO_SENDER_EMAIL'])" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3 py-1.5 rounded-lg text-xs transition"><i class="fas fa-save mr-1"></i>Lưu</button>
+                    <button type="button" onclick="testSecretsGroupUI('brevo',['BREVO_API_KEY'])" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-lg text-xs transition"><i class="fas fa-plug mr-1"></i>Test Brevo</button>
+                    <button type="button" onclick="clearSecretsGroup('brevo',['BREVO_API_KEY','BREVO_SENDER_NAME','BREVO_SENDER_EMAIL'])" class="bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 font-bold px-2.5 py-1.5 rounded-lg text-xs transition ml-auto">Xóa KV</button>
+                  </div>
+                  <div id="secTestMsg_brevo" class="text-[11px] font-semibold empty:hidden"></div>
+                </div>
+                <!-- SendPulse -->
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+                  <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span class="text-xs font-extrabold text-slate-800">SendPulse API</span>
+                    <span id="secBadge_SENDPULSE_API_SECRET" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">Đang kiểm tra...</span>
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    <div>
+                      <label class="block text-[10.5px] font-bold text-slate-500 mb-1">API ID</label>
+                      <input type="text" id="secInp_SENDPULSE_API_ID" autocomplete="off" placeholder="Client ID" class="w-full p-2 border border-slate-200 rounded-xl bg-white font-mono text-xs outline-none focus:border-indigo-500">
+                    </div>
+                    <div>
+                      <label class="block text-[10.5px] font-bold text-slate-500 mb-1">API Secret (••••)</label>
+                      <input type="password" id="secInp_SENDPULSE_API_SECRET" autocomplete="new-password" placeholder="••••••••" class="w-full p-2 border border-slate-200 rounded-xl bg-white font-mono text-xs outline-none focus:border-indigo-500">
+                    </div>
+                    <div>
+                      <label class="block text-[10.5px] font-bold text-slate-500 mb-1">Tên người gửi</label>
+                      <input type="text" id="secInp_SENDPULSE_SENDER_NAME" placeholder="VPNTrinhHg" class="w-full p-2 border border-slate-200 rounded-xl bg-white text-xs outline-none focus:border-indigo-500">
+                    </div>
+                    <div>
+                      <label class="block text-[10.5px] font-bold text-slate-500 mb-1">Email người gửi</label>
+                      <input type="email" id="secInp_SENDPULSE_SENDER_EMAIL" placeholder="noreply@..." class="w-full p-2 border border-slate-200 rounded-xl bg-white text-xs outline-none focus:border-indigo-500">
+                    </div>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="saveSecretsGroup('sendpulse',['SENDPULSE_API_ID','SENDPULSE_API_SECRET','SENDPULSE_SENDER_NAME','SENDPULSE_SENDER_EMAIL'])" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3 py-1.5 rounded-lg text-xs transition"><i class="fas fa-save mr-1"></i>Lưu</button>
+                    <button type="button" onclick="testSecretsGroupUI('sendpulse',['SENDPULSE_API_ID','SENDPULSE_API_SECRET'])" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-lg text-xs transition"><i class="fas fa-plug mr-1"></i>Test SendPulse</button>
+                    <button type="button" onclick="clearSecretsGroup('sendpulse',['SENDPULSE_API_ID','SENDPULSE_API_SECRET','SENDPULSE_SENDER_NAME','SENDPULSE_SENDER_EMAIL'])" class="bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 font-bold px-2.5 py-1.5 rounded-lg text-xs transition ml-auto">Xóa KV</button>
+                  </div>
+                  <div id="secTestMsg_sendpulse" class="text-[11px] font-semibold empty:hidden"></div>
+                </div>
+                <!-- Admin Email -->
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-extrabold text-slate-800">Email nhận thông báo Admin (từ Index)</span>
+                    <span id="secBadge_ADMIN_EMAIL" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-200 text-slate-600"></span>
+                  </div>
+                  <div class="flex gap-2">
+                    <input type="email" id="secInp_ADMIN_EMAIL" placeholder="admin@gmail.com" class="flex-1 p-2 border border-slate-200 rounded-xl bg-white text-xs outline-none focus:border-indigo-500">
+                    <button type="button" onclick="saveSecretsGroup('admin_email',['ADMIN_EMAIL'])" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-1.5 rounded-xl text-xs transition shrink-0">Lưu</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- CỘT PHẢI: GITHUB & WORKER URL + QUOTA APIS -->
+            <div class="space-y-4 min-w-0">
+              <!-- 3. GitHub & Worker URL -->
+              <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 space-y-4">
+                <div class="font-extrabold text-sm text-slate-800 flex items-center gap-1.5 border-b border-slate-100 pb-2.5"><i class="fab fa-github text-slate-800"></i><span>3. GitHub Actions &amp; Public Worker URL</span></div>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+                  <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span class="text-xs font-extrabold text-slate-800">GitHub PAT (Đồng bộ update_sub.py)</span>
+                    <span id="secBadge_GH_PAT" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">Đang kiểm tra...</span>
+                  </div>
+                  <input type="password" id="secInp_GH_PAT" autocomplete="new-password" placeholder="ghp_•••••••• (chỉ nhập mới)" class="w-full p-2 border border-slate-200 rounded-xl bg-white font-mono text-xs outline-none focus:border-indigo-500">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="saveSecretsGroup('github',['GH_PAT'])" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3 py-1.5 rounded-lg text-xs transition"><i class="fas fa-save mr-1"></i>Lưu</button>
+                    <button type="button" onclick="testSecretsGroupUI('github',['GH_PAT'])" class="bg-slate-800 hover:bg-slate-900 text-white font-bold px-3 py-1.5 rounded-lg text-xs transition"><i class="fas fa-plug mr-1"></i>Test GitHub</button>
+                    <button type="button" onclick="clearSecretsGroup('github',['GH_PAT'])" class="bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 font-bold px-2.5 py-1.5 rounded-lg text-xs transition ml-auto">Xóa KV</button>
+                  </div>
+                  <div id="secTestMsg_github" class="text-[11px] font-semibold empty:hidden"></div>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+                  <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span class="text-xs font-extrabold text-slate-800">PUBLIC_WORKER_URL (Đăng ký đơn lên D1)</span>
+                    <span id="secBadge_PUBLIC_WORKER_URL" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">Đang kiểm tra...</span>
+                  </div>
+                  <input type="url" id="secInp_PUBLIC_WORKER_URL" placeholder="https://vpntrinhhg3worker.lucastanora.workers.dev" class="w-full p-2 border border-slate-200 rounded-xl bg-white font-mono text-xs outline-none focus:border-indigo-500">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="saveSecretsGroup('worker_url',['PUBLIC_WORKER_URL'])" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3 py-1.5 rounded-lg text-xs transition"><i class="fas fa-save mr-1"></i>Lưu</button>
+                    <button type="button" onclick="testSecretsGroupUI('worker_url',['PUBLIC_WORKER_URL'])" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-lg text-xs transition"><i class="fas fa-plug mr-1"></i>Test URL</button>
+                    <button type="button" onclick="clearSecretsGroup('worker_url',['PUBLIC_WORKER_URL'])" class="bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 font-bold px-2.5 py-1.5 rounded-lg text-xs transition ml-auto">Xóa KV</button>
+                  </div>
+                  <div id="secTestMsg_worker_url" class="text-[11px] font-semibold empty:hidden"></div>
+                </div>
+              </div>
+
+              <!-- 4. API đo System Quota (Cloudflare & Supabase) -->
+              <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 space-y-3">
+                <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+                  <div class="font-extrabold text-sm text-slate-800 flex items-center gap-1.5"><i class="fas fa-gauge-high text-indigo-500"></i><span>4. API đo System Quota (Cloudflare &amp; Supabase)</span></div>
+                  <span id="secBadge_CF_API_TOKEN" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">Đang kiểm tra...</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                  <div>
+                    <label class="block text-[10.5px] font-bold text-slate-500 mb-1">CF_API_TOKEN (••••)</label>
+                    <input type="password" id="secInp_CF_API_TOKEN" autocomplete="new-password" placeholder="••••••••" class="w-full p-2 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white font-mono text-xs outline-none focus:border-indigo-500">
+                  </div>
+                  <div>
+                    <label class="block text-[10.5px] font-bold text-slate-500 mb-1">CF_ACCOUNT_ID</label>
+                    <input type="text" id="secInp_CF_ACCOUNT_ID" placeholder="Cloudflare Account ID" class="w-full p-2 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white font-mono text-xs outline-none focus:border-indigo-500">
+                  </div>
+                  <div>
+                    <label class="block text-[10.5px] font-bold text-slate-500 mb-1">KV_NAMESPACE_ID</label>
+                    <input type="text" id="secInp_KV_NAMESPACE_ID" placeholder="KV Namespace ID" class="w-full p-2 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white font-mono text-xs outline-none focus:border-indigo-500">
+                  </div>
+                  <div>
+                    <label class="block text-[10.5px] font-bold text-slate-500 mb-1">D1_CF_API_TOKEN (•••• tùy chọn)</label>
+                    <input type="password" id="secInp_D1_CF_API_TOKEN" autocomplete="new-password" placeholder="•••••••• (trống = dùng CF_API_TOKEN)" class="w-full p-2 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white font-mono text-xs outline-none focus:border-indigo-500">
+                  </div>
+                  <div>
+                    <label class="block text-[10.5px] font-bold text-slate-500 mb-1">D1_ACCOUNT_ID (tùy chọn)</label>
+                    <input type="text" id="secInp_D1_ACCOUNT_ID" placeholder="Trống = dùng CF_ACCOUNT_ID" class="w-full p-2 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white font-mono text-xs outline-none focus:border-indigo-500">
+                  </div>
+                  <div>
+                    <label class="block text-[10.5px] font-bold text-slate-500 mb-1">D1_DATABASE_ID</label>
+                    <input type="text" id="secInp_D1_DATABASE_ID" placeholder="D1 Database UUID" class="w-full p-2 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white font-mono text-xs outline-none focus:border-indigo-500">
+                  </div>
+                  <div>
+                    <label class="block text-[10.5px] font-bold text-slate-500 mb-1">SUPABASE_MGMT_TOKEN (••••)</label>
+                    <input type="password" id="secInp_SUPABASE_MGMT_TOKEN" autocomplete="new-password" placeholder="sbp_••••••••" class="w-full p-2 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white font-mono text-xs outline-none focus:border-indigo-500">
+                  </div>
+                  <div>
+                    <label class="block text-[10.5px] font-bold text-slate-500 mb-1">SUPABASE_PROJECT_REF</label>
+                    <input type="text" id="secInp_SUPABASE_PROJECT_REF" placeholder="Project Ref ID" class="w-full p-2 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white font-mono text-xs outline-none focus:border-indigo-500">
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 pt-1">
+                  <button type="button" onclick="saveSecretsGroup('quota',['CF_API_TOKEN','CF_ACCOUNT_ID','KV_NAMESPACE_ID','D1_ACCOUNT_ID','D1_DATABASE_ID','D1_CF_API_TOKEN','SUPABASE_MGMT_TOKEN','SUPABASE_PROJECT_REF'])" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs transition"><i class="fas fa-save mr-1"></i>Lưu API Quota</button>
+                  <button type="button" onclick="testSecretsGroupUI('quota',['CF_API_TOKEN','CF_ACCOUNT_ID','SUPABASE_MGMT_TOKEN','SUPABASE_PROJECT_REF'])" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs transition"><i class="fas fa-plug mr-1"></i>Test kết nối</button>
+                  <button type="button" onclick="clearSecretsGroup('quota',['CF_API_TOKEN','CF_ACCOUNT_ID','KV_NAMESPACE_ID','D1_ACCOUNT_ID','D1_DATABASE_ID','D1_CF_API_TOKEN','SUPABASE_MGMT_TOKEN','SUPABASE_PROJECT_REF'])" class="bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 font-bold px-2.5 py-2 rounded-xl text-xs transition ml-auto">Xóa KV</button>
+                </div>
+                <div id="secTestMsg_quota" class="text-[11px] font-semibold empty:hidden"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <!-- 3. VIEW NHẬT KÝ -->
         <div id="settings-view-log" class="hidden space-y-5">
           <div>
             <div class="flex flex-wrap items-center gap-2 mb-3">
@@ -1705,16 +1935,23 @@
               </div>
             </div>
           </div>
-          <!-- THIẾT BỊ QUẢN TRỊ ĐÃ ĐĂNG NHẬP -->
-          <div id="settings-view-dev" class="pt-3 border-t border-slate-200/80">
-            <div class="mb-3 text-sm font-bold text-slate-700"><i class="fas fa-laptop text-indigo-500 mr-1.5"></i>Thiết bị quản trị đã đăng nhập</div>
-            <div id="devBody" class="space-y-3"></div>
-            <p class="text-[11px] text-slate-500 mt-3">Đổi biến ADMIN_PASSWORD trên Worker để đăng xuất toàn bộ thiết bị ngay lập tức.</p>
+        </div>
+        <!-- 3B. VIEW THIẾT BỊ QUẢN TRỊ (TÁCH RIÊNG KHỎI NHẬT KÝ) -->
+        <div id="settings-view-dev" class="hidden space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base md:text-lg font-bold text-slate-800 flex items-center gap-2"><i class="fas fa-laptop text-indigo-500"></i><span>Thiết bị quản trị đã đăng nhập</span></h3>
+              <p class="text-[11px] text-slate-500 mt-0.5">Đổi biến <code class="font-mono font-bold text-slate-700">ADMIN_PASSWORD</code> trên Worker để đăng xuất toàn bộ thiết bị ngay lập tức.</p>
+            </div>
+            <button type="button" onclick="renderDev()" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-600 font-bold px-3 py-1.5 rounded-xl text-xs transition shrink-0"><i class="fas fa-sync mr-1"></i>Làm mới</button>
           </div>
+          <div id="devBody" class="space-y-3"></div>
         </div>
         <!-- 4. VIEW GIAO DIỆN PRISM UI -->
         <div id="settings-view-theme" class="hidden space-y-4">
           <div id="prismThemeSettingsRoot" class="space-y-4"></div>
+        </div>
+          </div>
         </div>
       </div>
       <!-- ===== MỤC 5: TÍNH NĂNG MỞ RỘNG (DANH SÁCH THỐNG NHẤT 100%, KHÔNG TRỘN Ô & HÀNG) ===== -->

@@ -36,6 +36,7 @@ Before acting, understand the requested outcome, identify affected workflows, an
 - **Reproduce & verify with Browser Subagent:**
   - Before fixing a tricky UI or runtime issue, you may inspect `https://vpntrinhhg3.pages.dev` with Browser Subagent to confirm the exact behavior.
   - After editing local files, run `npm test` and `npm run build`, start localhost preview, and test the modified workflows directly on localhost with Browser Subagent (desktop and mobile viewports when UI is affected).
+  - **Separate tabs when testing both Admin & Index on localhost:** Whenever a localhost Browser Subagent check covers both Admin (`/admin.html`) and Index/Portal (`/`), open them in **2 separate browser tabs** (one for Admin, one for Index/Portal) instead of navigating back and forth in a single tab. After verification finishes and the temporary Vite server is stopped, leave both rendered tabs open as-is (do NOT close them and do NOT reload/F5 them after stopping Vite) so the owner can quickly inspect both pages.
   - If Browser Subagent surfaces any error, console exception, layout defect, or broken state, fix it in the local workspace and re-verify on localhost before handing off.
 - **Scope & safety:** Local edits never authorize `git commit`, `git push`, PR creation, Cloudflare deployment, or mutations to live production records.
 

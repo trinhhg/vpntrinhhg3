@@ -1043,6 +1043,8 @@ function go(id, fromHistory) {
   }
 
   localStorage.setItem(SITE_KEY + "_lastTab", id);
+  const mainEl = $("main");
+  if (mainEl) mainEl.classList.toggle("settings-full-mode", id === "t-settings");
 
   try {
     if (id === "t-ord") {
@@ -2325,23 +2327,58 @@ const dataVars = (r, gb) => {
   };
 };
 const mailData = (r, gb) => mailRender(getTpl("data"), dataVars(r, gb), PD);
-function sendExpMail(id) {
-  if (!isMailMaster()) return toast("Đang ở chế độ SLAVE Email", "err");
+async function sendExpMail(id) {
   const o = ordersDb.find(x => x.id === id);
-  if (!o?.email) return toast("Chưa có email", "err");
+  if (!o) return toast("Không tìm thấy đơn", "err");
   const lockTs = parseDmy(o.expDate), dl = lockTs > nowMs() ? Math.floor((lockTs - nowMs()) / 864e5) : 0;
   const msg = dl <= 1 ? "**ngày mai hết hạn**" : `còn **${dl} ngày** (hết hạn **${o.expDate}**)`;
-  sendMailClient(o.email, subjVars(getTpl("exp").subject, orderVars(o, { expText: msg.replace(/\*\*/g, "") })), mailExp(o, msg));
-  logEvent("ok", "Gửi mail", "Nhắc hết hạn (thủ công) → " + o.email, o.id);
-  toast("Đã gửi mail nhắc hết hạn");
+  const plainMsg = msg.replace(/\*\*/g, "");
+  let portalOk = false;
+  try {
+    await aj("/api/admin/order_notice", {
+      method: "POST",
+      body: {
+        orderId: o.id,
+        type: "exp",
+        title: dl <= 1 ? "Gói VPN sắp hết hạn" : `Gói VPN còn ${dl} ngày hết hạn`,
+        body: `Gói ${pkgLabel(o)} của bạn ${plainMsg}. Gia hạn sớm để không gián đoạn kết nối.`
+      }
+    });
+    portalOk = true;
+  } catch (e) {}
+  if (isMailMaster() && o.email) {
+    sendMailClient(o.email, subjVars(getTpl("exp").subject, orderVars(o, { expText: plainMsg })), mailExp(o, msg));
+    logEvent("ok", "Gửi mail", "Nhắc hết hạn (thủ công) + Portal → " + o.email, o.id);
+    toast(portalOk ? "Đã gửi Mail + Thông báo Portal nhắc hết hạn" : "Đã gửi mail nhắc hết hạn");
+  } else {
+    logEvent("ok", "Thông báo Portal", "Nhắc hết hạn (thủ công) → " + o.id, o.id);
+    toast(portalOk ? "Đang SLAVE Email — đã gửi vào Thông báo Portal của đơn!" : "Đang ở chế độ SLAVE Email", portalOk ? "ok" : "err");
+  }
 }
-function sendZaloMail(id) {
-  if (!isMailMaster()) return toast("Đang ở chế độ SLAVE Email", "err");
+async function sendZaloMail(id) {
   const o = ordersDb.find(x => x.id === id);
-  if (!o?.email) return toast("Chưa có email", "err");
-  sendMailClient(o.email, subjVars(getTpl("support").subject, orderVars(o)), mailZalo(o));
-  logEvent("ok", "Gửi mail", "Hỗ trợ cài đặt → " + o.email, o.id);
-  toast("Đã gửi mail nhắc hỗ trợ cài đặt");
+  if (!o) return toast("Không tìm thấy đơn", "err");
+  let portalOk = false;
+  try {
+    await aj("/api/admin/order_notice", {
+      method: "POST",
+      body: {
+        orderId: o.id,
+        type: "support",
+        title: "Hỗ trợ cài đặt & sử dụng VPN",
+        body: "Nếu bạn gặp khó khăn khi cài đặt hoặc kết nối VPN, hãy nhắn Zalo hỗ trợ 0917678211 hoặc xem mục Hướng dẫn trong Portal."
+      }
+    });
+    portalOk = true;
+  } catch (e) {}
+  if (isMailMaster() && o.email) {
+    sendMailClient(o.email, subjVars(getTpl("support").subject, orderVars(o)), mailZalo(o));
+    logEvent("ok", "Gửi mail", "Hỗ trợ cài đặt + Portal → " + o.email, o.id);
+    toast(portalOk ? "Đã gửi Mail + Thông báo Portal hỗ trợ cài đặt" : "Đã gửi mail nhắc hỗ trợ cài đặt");
+  } else {
+    logEvent("ok", "Thông báo Portal", "Hỗ trợ cài đặt → " + o.id, o.id);
+    toast(portalOk ? "Đang SLAVE Email — đã gửi vào Thông báo Portal của đơn!" : "Đang ở chế độ SLAVE Email", portalOk ? "ok" : "err");
+  }
 }
 
 
@@ -5084,11 +5121,10 @@ function switchCheckSubTab(tab, fromHistory = false) {
 }
 window.switchCheckSubTab = switchCheckSubTab;
 
-// Điều hướng đúng chuẩn 6 Sub-tab phẳng trong Cài đặt: Set Web, Telegram, Trang chủ, FAQ & Footer, Giao diện, Nhật ký & Thiết bị
+// Điều hướng đúng chuẩn 8 Sub-tab phẳng trong Cài đặt: Set Web, Telegram, Kết nối & API, Trang chủ, FAQ & Footer, Giao diện, Nhật ký, Thiết bị
 function switchSettingsTab(t, fromHistory = false) {
   if (t === "time") t = "setweb";
-  if (t === "dev") t = "log";
-  const tabs = ["setweb", "telegram", "webadmin", "faqfooter", "theme", "log"];
+  const tabs = ["setweb", "telegram", "secrets", "webadmin", "faqfooter", "theme", "log", "dev"];
   if (!tabs.includes(t)) t = "setweb";
   curSettingsTab = t;
   saveAdminSubTab("t-settings", t);
@@ -5115,12 +5151,125 @@ function switchSettingsTab(t, fromHistory = false) {
     paintTimeUI();
     if (t === "telegram") renderTgOrderLivePreview();
   }
+  if (t === "secrets") loadSecretsUI();
   if (t === "theme" && typeof renderPrismThemeSettings === "function") renderPrismThemeSettings();
-  if (t === "log") {
-    loadLogs();
-    renderDev();
-  }
+  if (t === "log") loadLogs();
+  if (t === "dev") renderDev();
   if (!fromHistory) replaceCurrentAdminNav("t-settings");
+}
+
+function renderSecretBadge(el, meta) {
+  if (!el || !meta) return;
+  if (meta.source === "kv") {
+    el.className = "text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700";
+    el.textContent = "Đang dùng KV (đã lưu)";
+  } else if (meta.source === "env") {
+    el.className = "text-[10px] font-black px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700";
+    el.textContent = "Đang dùng ENV Cloudflare";
+  } else {
+    el.className = "text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-200 text-slate-600";
+    el.textContent = "Chưa cấu hình";
+  }
+}
+
+async function loadSecretsUI() {
+  try {
+    const r = await aj("/api/admin/secrets");
+    const map = (r && r.secrets) || {};
+    Object.entries(map).forEach(([k, meta]) => {
+      renderSecretBadge($("secBadge_" + k), meta);
+      const inp = $("secInp_" + k);
+      if (!inp) return;
+      if (meta.writeOnly) {
+        inp.value = "";
+        inp.placeholder = meta.hasKv ? "•••••••• (đã lưu KV · nhập để thay mới)" : (meta.hasEnv ? "•••••••• (đang dùng ENV · nhập để ghi đè)" : "•••••••• (chưa cấu hình)");
+      } else {
+        inp.value = meta.value || "";
+      }
+    });
+  } catch (e) {
+    toast("Lỗi tải Kết nối & API: " + (e.message || e), "err");
+  }
+}
+
+async function saveSecretsGroup(groupKey, keys) {
+  const values = {};
+  (keys || []).forEach(k => {
+    const inp = $("secInp_" + k);
+    if (inp) values[k] = inp.value.trim();
+  });
+  const msgEl = $("secTestMsg_" + groupKey);
+  if (msgEl) {
+    msgEl.className = "text-[11px] font-semibold text-slate-500";
+    msgEl.textContent = "Đang lưu cấu hình...";
+  }
+  try {
+    const r = await aj("/api/admin/secrets", { method: "POST", body: { values } });
+    toast("Đã lưu cấu hình Kết nối & API!");
+    await loadSecretsUI();
+    loadStatus();
+    if (msgEl) {
+      msgEl.className = "text-[11px] font-semibold text-emerald-700";
+      msgEl.innerHTML = `<i class="fas fa-circle-check mr-1"></i>Đã lưu vào KV${r && r.updated && r.updated.length ? ` (${r.updated.length} trường)` : ""}. Bấm <b>Test kết nối</b> để kiểm tra ngay.`;
+    }
+  } catch (e) {
+    toast("Lỗi lưu: " + (e.message || e), "err");
+    if (msgEl) {
+      msgEl.className = "text-[11px] font-semibold text-rose-600";
+      msgEl.textContent = "Lỗi lưu: " + (e.message || e);
+    }
+  }
+}
+
+async function clearSecretsGroup(groupKey, keys) {
+  if (!confirm("Xóa các giá trị của nhóm này trong KV để quay về dùng biến ENV Cloudflare?")) return;
+  try {
+    await aj("/api/admin/secrets", { method: "POST", body: { clear: keys } });
+    toast("Đã xóa khỏi KV (tự fallback về biến ENV Cloudflare)");
+    await loadSecretsUI();
+    loadStatus();
+    const msgEl = $("secTestMsg_" + groupKey);
+    if (msgEl) msgEl.textContent = "";
+  } catch (e) {
+    toast("Lỗi xóa KV: " + (e.message || e), "err");
+  }
+}
+
+async function testSecretsGroupUI(groupKey, keys) {
+  const values = {};
+  (keys || []).forEach(k => {
+    const inp = $("secInp_" + k);
+    if (inp && inp.value.trim()) values[k] = inp.value.trim();
+  });
+  const msgEl = $("secTestMsg_" + groupKey);
+  if (msgEl) {
+    msgEl.className = "text-[11px] font-semibold text-indigo-600";
+    msgEl.innerHTML = `<i class="fas fa-spinner fa-spin mr-1"></i>Đang kiểm tra kết nối...`;
+  }
+  try {
+    const r = await aj("/api/admin/secrets/test", { method: "POST", body: { group: groupKey, values } });
+    if (r && r.ok) {
+      if (msgEl) {
+        msgEl.className = "text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5";
+        msgEl.innerHTML = `<i class="fas fa-circle-check mr-1"></i>${esc(r.message || "Kết nối thành công!")}`;
+      }
+      toast(r.message || "Kết nối thành công!");
+    } else {
+      const errTxt = (r && (r.error || r.message)) || "Không thể kết nối";
+      if (msgEl) {
+        msgEl.className = "text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5";
+        msgEl.innerHTML = `<i class="fas fa-triangle-exclamation mr-1"></i>${esc(errTxt)}`;
+      }
+      toast(errTxt, "err");
+    }
+  } catch (e) {
+    const errTxt = e.message || String(e);
+    if (msgEl) {
+      msgEl.className = "text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5";
+      msgEl.innerHTML = `<i class="fas fa-triangle-exclamation mr-1"></i>${esc(errTxt)}`;
+    }
+    toast("Lỗi kiểm tra: " + errTxt, "err");
+  }
 }
 function showCronLog() {
   switchSettingsTab("log");
@@ -7543,6 +7692,7 @@ if (typeof window !== 'undefined') {
   savePortalTimingConfig, savePortalDisplayConfig,
   switchCmsSection, restoreCmsSection, renderNoticeAdminList, openNoticeEditor, noticeAddNew, closeNoticeEditor, saveNoticeEditor, toggleNoticeHidden, toggleNoticePin, deleteNoticeItem,
   syncAutoFulfillWebUI, saveAutoFulfillWebMode, renderTgOrderLivePreview, loadSettingsUI,
+  loadSecretsUI, saveSecretsGroup, clearSecretsGroup, testSecretsGroupUI,
   renderDockRows, dockPv, readDockRows, addDockIcon, removeDockIcon,
   saveDock, loadAdminFaqs, renderFaqAdmin, addNewFaq, delFaq, moveFaq,
   saveFaqs, switchFaqSubTab, normRouteInput, loadRoutesConfigUI, saveRoutesConfig, ftColsFromDb,

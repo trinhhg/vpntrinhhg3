@@ -1720,24 +1720,15 @@ html[data-prism-app="admin"] #hdr {
   box-shadow: none !important;
 }
 
-html[data-prism-app="admin"] #hdr #btnHdrTheme {
-  background-color: var(--surface-block) !important;
-  color: var(--on-surface) !important;
-}
-
-html[data-prism-app="admin"] #hdr #btnHdrTheme:hover {
-  background-color: var(--surface-inset) !important;
-}
-
 html[data-prism-app="admin"] #hdr h1,
 html[data-prism-app="admin"] #hdrBrandWrap {
   color: var(--prism-primary) !important;
 }
 
 html[data-prism-app="admin"] #tabBar {
-  background: var(--surface-inset) !important;
+  background: transparent !important;
   border: none !important;
-  border-radius: var(--radius-lg) !important;
+  border-radius: 0 !important;
   box-shadow: none !important;
 }
 
@@ -2263,26 +2254,130 @@ html[data-prism-app="admin"] #tabBar {
   display: none;
 }
 @media (min-width: 768px) {
-  html[data-prism-app="admin"] #tabBar {
+  html[data-prism-app="admin"] #hdr #tabBar {
     display: flex !important;
     flex-wrap: nowrap !important;
     align-items: center;
-    justify-content: space-between;
-    gap: 4px;
-    padding: 5px;
+    justify-content: flex-start;
+    flex: 0 1 auto;
+    max-width: 100%;
+    gap: 2px;
+    padding: 0 !important;
+    margin: 0 auto;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: none !important;
+    box-shadow: none !important;
     overflow-x: auto;
     scrollbar-width: none;
   }
-  html[data-prism-app="admin"] #tabBar::-webkit-scrollbar {
+  html[data-prism-app="admin"] #hdr #tabBar::-webkit-scrollbar {
     display: none;
   }
-  html[data-prism-app="admin"] #tabBar .tab-btn {
-    flex: 1 1 auto;
-    padding: 7px 10px;
+  html[data-prism-app="admin"] #hdr #tabBar .tab-btn {
+    flex: 0 0 auto;
+    padding: 7px 11px;
     font-size: 12.5px;
-    font-weight: 700;
-    border-radius: var(--radius-md) !important;
+    font-weight: 600;
+    color: var(--on-surface-muted, #475569) !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 10px !important;
     min-height: 36px;
+    transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+  }
+  html[data-prism-app="admin"] #hdr #tabBar .tab-btn i {
+    opacity: 0.72;
+    font-size: 12px;
+    transition: opacity 0.16s ease, color 0.16s ease;
+  }
+  html[data-prism-app="admin"] #hdr #tabBar .tab-btn:hover:not(.active) {
+    background: color-mix(in srgb, var(--on-surface) 6%, transparent) !important;
+    color: var(--on-surface) !important;
+  }
+  html[data-prism-app="admin"] #hdr #tabBar .tab-btn:hover:not(.active) i {
+    opacity: 0.95;
+  }
+  html[data-prism-app="admin"] #hdr #tabBar .tab-btn.active {
+    background: color-mix(in srgb, var(--prism-primary) 12%, transparent) !important;
+    color: var(--prism-primary) !important;
+    font-weight: 700 !important;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--prism-primary) 24%, transparent) !important;
+  }
+  html[data-prism-app="admin"] #hdr #tabBar .tab-btn.active i {
+    opacity: 1;
+    color: var(--prism-primary) !important;
+  }
+}
+
+/* Settings Full-Width Desktop Shell (Left-Pinned Sidebar + Full-Width Right Content; Mobile Pill Bar) */
+html[data-prism-app="admin"] #t-settings .settings-side-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+html[data-prism-app="admin"] #t-settings .settings-side-btn i {
+  font-size: 12px;
+  opacity: 0.8;
+  flex-shrink: 0;
+}
+@media (min-width: 1024px) {
+  html[data-prism-app="admin"] main#main.settings-full-mode {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  html[data-prism-app="admin"] #t-settings .settings-shell {
+    min-height: calc(100vh - 57px);
+  }
+  html[data-prism-app="admin"] #t-settings .settings-sidebar-col {
+    background: var(--surface-card);
+    border-right: 1px solid var(--divider-color);
+    height: calc(100vh - 57px);
+    overflow-y: auto;
+    padding: 16px 12px;
+  }
+  html[data-prism-app="admin"] #t-settings .settings-content-col {
+    padding: 20px 24px 36px;
+  }
+  html[data-prism-app="admin"] #t-settings .settings-side-nav {
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    gap: 3px;
+  }
+  html[data-prism-app="admin"] #t-settings .settings-side-btn {
+    width: 100%;
+    justify-content: flex-start !important;
+    text-align: left !important;
+    padding: 9px 12px !important;
+    font-size: 13px !important;
+    font-weight: 600;
+    border-radius: 10px !important;
+    gap: 10px;
+    color: var(--on-surface-muted, #64748b);
+  }
+  html[data-prism-app="admin"] #t-settings .settings-side-btn i {
+    width: 18px;
+    text-align: center;
+    font-size: 13px;
+  }
+  html[data-prism-app="admin"] #t-settings .settings-side-btn:hover:not(.active) {
+    background: var(--surface-block);
+    color: var(--on-surface);
+  }
+  html[data-prism-app="admin"] #t-settings .settings-side-btn.active {
+    background: color-mix(in srgb, var(--prism-primary) 12%, transparent) !important;
+    color: var(--prism-primary) !important;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--prism-primary) 20%, transparent) !important;
+    font-weight: 700;
+  }
+  html[data-prism-app="admin"] #t-settings .settings-side-btn.active i {
+    opacity: 1;
+    color: var(--prism-primary);
   }
 }
 

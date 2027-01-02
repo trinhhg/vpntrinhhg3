@@ -233,4 +233,78 @@ describe('Admin & Portal Fixes 2026 (Routing lock, Sub-tab F5, Mail Composer, Su
     expect(pv).toContain('Gói 1 tháng · 500GB');
     expect(pv).toContain('Hỗ trợ 24/7');
   });
+
+  it('8. NOTICES gộp 1 key KV duy nhất (tự dọn đơn > 30 ngày, không xóa system) & ADMIN_SECRETS write-only không lộ token', async () => {
+    const workerMod = await import('../worker.js');
+    const now = Date.now();
+    const day31Ago = now - 31 * 86400 * 1000;
+    const day5Ago = now - 5 * 86400 * 1000;
+
+    // 1. Legacy NOTICES (array) + legacy ORDER_NOTICES -> gộp chung về 1 key NOTICES và tự xóa ORDER_NOTICES
+    const kvMap = new Map([
+      ['NOTICES', JSON.stringify([{ id: 'sys1', title: 'Bảo trì cũ 1 năm', ts: now - 365 * 86400 * 1000 }])],
+      ['ORDER_NOTICES', JSON.stringify({
+        DHKEEP111111: [
+          { id: 'n_old', type: 'data', title: 'Tin 31 ngày trước', ts: day31Ago },
+          { id: 'n_new', type: 'new', title: 'Tin 5 ngày trước', ts: day5Ago }
+        ],
+        DHDEL2222222: [
+          { id: 'n_del', type: 'new', title: 'Đơn đã bị xóa khỏi Supabase', ts: day5Ago }
+        ]
+      })]
+    ]);
+    const mockKV = {
+      get: async (k) => kvMap.get(k) ?? null,
+      put: async (k, v) => { kvMap.set(k, v); },
+      delete: async (k) => { kvMap.delete(k); }
+    };
+
+    const store = await workerMod.loadNoticesStore(mockKV);
+    expect(store.system).toHaveLength(1);
+    expect(Object.keys(store.orders)).toEqual(['DHKEEP111111', 'DHDEL2222222']);
+
+    const pr = workerMod.pruneOrderNotices(store, new Set(['DHKEEP111111']), now);
+    expect(pr.changed).toBe(true);
+    expect(pr.removedMsgs).toBe(2); // n_old (>30d) + n_del (deleted order)
+    expect(pr.removedOrders).toBe(1);
+    expect(store.orders.DHKEEP111111.map(x => x.id)).toEqual(['n_new']);
+    expect(store.orders.DHDEL2222222).toBeUndefined();
+    // Thông báo hệ thống tuyệt đối KHÔNG bị tự xóa dù 365 ngày tuổi
+    expect(store.system).toHaveLength(1);
+
+    await workerMod.appendOrderNotices(mockKV, { orderId: 'DHKEEP111111', type: 'renew', title: 'Gia hạn thành công', body: 'HSD mới' });
+    expect(kvMap.has('ORDER_NOTICES')).toBe(false);
+    const savedUnified = JSON.parse(kvMap.get('NOTICES'));
+    expect(savedUnified.v).toBe(2);
+    expect(savedUnified.system).toHaveLength(1);
+    expect(savedUnified.orders.DHKEEP111111.some(x => x.type === 'renew')).toBe(true);
+
+    // 2. ADMIN_SECRETS write-only: KHÔNG trả raw token về trình duyệt, nhưng Proxy vẫn override ENV trong Worker
+    kvMap.set('ADMIN_SECRETS', JSON.stringify({
+      TELEGRAM_BOT_TOKEN: '999999:SUPER_SECRET_KV_TOKEN',
+      TELEGRAM_CHAT_ID: '-100888888'
+    }));
+    const rawEnv = { TELEGRAM_BOT_TOKEN: '111111:OLD_ENV_TOKEN', BREVO_API_KEY: 'xkeysib-env-only' };
+    const status = workerMod.buildSecretsStatus(rawEnv, JSON.parse(kvMap.get('ADMIN_SECRETS')));
+    expect(status.TELEGRAM_BOT_TOKEN.writeOnly).toBe(true);
+    expect(status.TELEGRAM_BOT_TOKEN.source).toBe('kv');
+    expect(status.TELEGRAM_BOT_TOKEN.value).toBeUndefined();
+    expect(JSON.stringify(status)).not.toContain('SUPER_SECRET_KV_TOKEN');
+    expect(JSON.stringify(status)).not.toContain('OLD_ENV_TOKEN');
+    expect(JSON.stringify(status)).not.toContain('xkeysib-env-only');
+    expect(status.TELEGRAM_CHAT_ID.value).toBe('-100888888');
+    expect(status.BREVO_API_KEY.source).toBe('env');
+
+    const merged = await workerMod.withUiSecrets(rawEnv, mockKV);
+    expect(merged.TELEGRAM_BOT_TOKEN).toBe('999999:SUPER_SECRET_KV_TOKEN');
+    expect(merged.TELEGRAM_CHAT_ID).toBe('-100888888');
+    expect(merged.BREVO_API_KEY).toBe('xkeysib-env-only');
+
+    // 3. publicOrder() tuyệt đối không trả info1/info2/info3 (kể cả chuỗi 40 dấu chấm giả), chỉ trả hasInfo1/2/3
+    const workerSrc = fs.readFileSync(path.resolve(process.cwd(), 'worker.js'), 'utf8');
+    const pubFn = workerSrc.slice(workerSrc.indexOf('function publicOrder('), workerSrc.indexOf('async function authorizeSubLinkAccess('));
+    expect(pubFn).toContain('out["hasInfo" + i] = hasLink;');
+    expect(pubFn).not.toContain('out["info" + i]');
+    expect(pubFn).not.toContain('repeat(40)');
+  });
 });

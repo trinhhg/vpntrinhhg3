@@ -785,7 +785,7 @@ async function runTelegramBackup(env, actionReason = "Admin gửi thủ công", 
   };
 }
 
-const KV_BACKUP_CORE_KEYS = ["ALL_LINKS", "LINK_POOL", "ALL_CMS", "GLOBAL_ROUTER", "GLOBAL_SUBS", "ALL_PACKAGES", "FULFILLMENT_CONFIG", "GUIDES", "NOTICES", "ORDER_NOTICES"];
+const KV_BACKUP_CORE_KEYS = ["ALL_LINKS", "LINK_POOL", "ALL_CMS", "GLOBAL_ROUTER", "GLOBAL_SUBS", "ALL_PACKAGES", "FULFILLMENT_CONFIG", "GUIDES", "NOTICES"];
 
 async function runTelegramKvBackup(env) {
   const KV = getKV(env);
@@ -1998,9 +1998,7 @@ function publicOrder(o, cms, links, field) {
     out["verify" + i] = sec.verify;
     out["hasInfo" + i] = hasLink;
     out["linkLocked" + i] = isLinkLocked;
-    // Tuyệt đối không trả Link Sub thật về frontend; chỉ trả chuỗi đại diện 40 dấu chấm chuẩn PDS
-    const basePds = PDS[i] || `https://vpntrinhhg${i === 1 ? "" : i}.pages.dev`;
-    out["info" + i] = hasLink ? `${basePds}/${".".repeat(40)}` : "";
+    // Tuyệt đối không trả info1/info2/info3 (kể cả chuỗi chấm giả) khi tra cứu Portal; chỉ cấp link thật qua POST /api/public/sub_link sau khi xác minh
   }
   out["schemaField"] = field || "info3";
   return out;
@@ -2575,9 +2573,363 @@ function fulfillOrder(st, o, me, log) {
   log("ok", "fulfill", pickedSingle.fallbackUsed ? `Cấp link mới (Fallback sang Kitty từ ${reqProv})` : `Cấp link mới (${nMeta.provider}/${vNum})`, `${o.id} → node #${idx}`, o.id);
   return "new";
 }
+// ---------------------------------------------------------------- unified NOTICES store (1 key KV: NOTICES)
+const ORDER_NOTICE_TTL_MS = 30 * 864e5; // 30 ngày: từ ngày thứ 31 tự động xóa trong KV
+const ORDER_NOTICE_MAX_PER_ORDER = 20;
+const ORDER_NOTICE_MAX_ORDERS = 500;
+
+async function loadNoticesStore(KV) {
+  const raw = KV ? safeJson(await KV.get("NOTICES"), null) : null;
+  let system = [];
+  let orders = {};
+  let hadLegacyOrderKey = false;
+  if (Array.isArray(raw)) {
+    system = raw.filter(Boolean);
+    const oldOrd = KV ? safeJson(await KV.get("ORDER_NOTICES"), null) : null;
+    if (oldOrd && typeof oldOrd === "object" && !Array.isArray(oldOrd)) {
+      orders = oldOrd;
+      hadLegacyOrderKey = true;
+    }
+  } else if (raw && typeof raw === "object") {
+    system = Array.isArray(raw.system) ? raw.system.filter(Boolean) : [];
+    orders = (raw.orders && typeof raw.orders === "object" && !Array.isArray(raw.orders)) ? raw.orders : {};
+    if (raw.v !== 2) {
+      const oldOrd = KV ? safeJson(await KV.get("ORDER_NOTICES"), null) : null;
+      if (oldOrd && typeof oldOrd === "object" && !Array.isArray(oldOrd)) {
+        for (const [k, v] of Object.entries(oldOrd)) {
+          if (!orders[k] && Array.isArray(v)) orders[k] = v;
+        }
+        hadLegacyOrderKey = true;
+      }
+    }
+  } else {
+    const oldOrd = KV ? safeJson(await KV.get("ORDER_NOTICES"), null) : null;
+    if (oldOrd && typeof oldOrd === "object" && !Array.isArray(oldOrd)) {
+      orders = oldOrd;
+      hadLegacyOrderKey = true;
+    }
+  }
+  return { v: 2, system, orders, _hadLegacyOrderKey: hadLegacyOrderKey };
+}
+
+async function saveNoticesStore(KV, store) {
+  if (!KV) return;
+  const payload = {
+    v: 2,
+    system: Array.isArray(store.system) ? store.system : [],
+    orders: (store.orders && typeof store.orders === "object" && !Array.isArray(store.orders)) ? store.orders : {}
+  };
+  await KV.put("NOTICES", JSON.stringify(payload));
+  if (store._hadLegacyOrderKey) {
+    try { await KV.delete("ORDER_NOTICES"); } catch {}
+    store._hadLegacyOrderKey = false;
+  }
+}
+
+// CHỈ dọn thông báo đơn hàng (orders) quá 30 ngày / đơn đã xóa; KHÔNG BAO GIỜ tự xóa thông báo hệ thống (system)
+function pruneOrderNotices(store, liveOrderIdsSet = null, now = Date.now()) {
+  if (!store || !store.orders || typeof store.orders !== "object") {
+    return { changed: false, removedMsgs: 0, removedOrders: 0 };
+  }
+  let changed = false;
+  let removedMsgs = 0;
+  let removedOrders = 0;
+  for (const oid of Object.keys(store.orders)) {
+    const list = Array.isArray(store.orders[oid]) ? store.orders[oid] : [];
+    if (liveOrderIdsSet && !liveOrderIdsSet.has(normId(oid))) {
+      removedMsgs += list.length;
+      removedOrders++;
+      delete store.orders[oid];
+      changed = true;
+      continue;
+    }
+    const kept = list.filter((it) => it && (now - (Number(it.ts) || 0) <= ORDER_NOTICE_TTL_MS)).slice(0, ORDER_NOTICE_MAX_PER_ORDER);
+    if (kept.length !== list.length) {
+      removedMsgs += (list.length - kept.length);
+      changed = true;
+    }
+    if (!kept.length) {
+      delete store.orders[oid];
+      removedOrders++;
+      changed = true;
+    } else if (kept.length !== list.length) {
+      store.orders[oid] = kept;
+    }
+  }
+  const keys = Object.keys(store.orders);
+  if (keys.length > ORDER_NOTICE_MAX_ORDERS) {
+    keys
+      .sort((a, b) => (Number(store.orders[b]?.[0]?.ts) || 0) - (Number(store.orders[a]?.[0]?.ts) || 0))
+      .slice(ORDER_NOTICE_MAX_ORDERS)
+      .forEach((oldK) => {
+        removedMsgs += Array.isArray(store.orders[oldK]) ? store.orders[oldK].length : 0;
+        removedOrders++;
+        delete store.orders[oldK];
+        changed = true;
+      });
+  }
+  return { changed, removedMsgs, removedOrders };
+}
+
+async function appendOrderNotices(KV, rawItems) {
+  if (!KV) return { ok: false, added: 0, notices: [] };
+  const items = (Array.isArray(rawItems) ? rawItems : [rawItems]).filter(Boolean);
+  if (!items.length) return { ok: true, added: 0, notices: [] };
+  const store = await loadNoticesStore(KV);
+  const now = Date.now();
+  let added = 0;
+  let lastOid = "";
+  let lastItem = null;
+  for (const raw of items) {
+    const oid = normId(raw.orderId);
+    if (!oid || !/^DH[A-Z0-9]{6,20}$/i.test(oid)) continue;
+    const type = String(raw.type || "info").trim().slice(0, 24);
+    const gb = raw.gb !== undefined && raw.gb !== null ? String(raw.gb).trim().slice(0, 30) : "";
+    const title = String(raw.title || (gb ? `Báo cáo dung lượng đã sử dụng: ${gb} GB` : "Thông báo đơn hàng")).trim().slice(0, 180);
+    const msgBody = String(raw.body || "").trim().slice(0, 1500);
+    if (!title && !msgBody && !gb) continue;
+    const dedupKey = raw.dedupKey ? String(raw.dedupKey).trim().slice(0, 80) : "";
+    const list = Array.isArray(store.orders[oid]) ? store.orders[oid].filter((it) => it && (now - (Number(it.ts) || 0) <= ORDER_NOTICE_TTL_MS)) : [];
+    const isDup = list.some((it) => (
+      (dedupKey && it.dedupKey === dedupKey) ||
+      (!dedupKey && it.type === type && it.title === title && Math.abs(now - (Number(it.ts) || 0)) < 60000)
+    ));
+    if (isDup) {
+      lastOid = oid;
+      continue;
+    }
+    const item = {
+      id: "on_" + now.toString(36) + "_" + Math.random().toString(36).slice(2, 6),
+      type,
+      gb,
+      title,
+      body: msgBody,
+      ts: now,
+      ...(dedupKey ? { dedupKey } : {})
+    };
+    list.unshift(item);
+    store.orders[oid] = list.slice(0, ORDER_NOTICE_MAX_PER_ORDER);
+    added++;
+    lastOid = oid;
+    lastItem = item;
+  }
+  const pr = pruneOrderNotices(store, null, now);
+  if (added > 0 || pr.changed || store._hadLegacyOrderKey) {
+    await saveNoticesStore(KV, store);
+  }
+  return { ok: true, added, item: lastItem, notices: lastOid ? (store.orders[lastOid] || []) : [] };
+}
+
+function buildOrderNoticeForKind(o, kind) {
+  if (!o || !o.id) return null;
+  const pkgTxt = o.pkg || (o.pkgName ? `${o.pkgName}${o.pkgData ? " (" + o.pkgData + ")" : ""}` : "");
+  const expTxt = o.expDate ? (isLifetime(o.expDate) ? "Vĩnh viễn" : o.expDate) : "";
+  if (kind === "renew") {
+    return {
+      orderId: o.id,
+      type: "renew",
+      title: "Gia hạn VPN thành công",
+      body: [pkgTxt ? `Gói: ${pkgTxt}` : "", expTxt ? `Hạn sử dụng mới: ${expTxt}` : ""].filter(Boolean).join(" · "),
+      dedupKey: `renew_${normId(o.id)}_${expTxt}`
+    };
+  }
+  if (kind === "upgrade") {
+    return {
+      orderId: o.id,
+      type: "upgrade",
+      title: "Nâng cấp gói VPN thành công",
+      body: [pkgTxt ? `Gói mới: ${pkgTxt}` : "", expTxt ? `Hạn sử dụng: ${expTxt}` : ""].filter(Boolean).join(" · "),
+      dedupKey: `upg_${normId(o.id)}_${pkgTxt}`
+    };
+  }
+  if (kind === "failed") {
+    return {
+      orderId: o.id,
+      type: "failed",
+      title: "Đơn hàng chưa được duyệt",
+      body: o.reason ? `Lý do: ${o.reason}` : "Đơn hàng chưa hoàn tất xác nhận. Vui lòng liên hệ Zalo hỗ trợ nếu bạn đã thanh toán.",
+      dedupKey: `failed_${normId(o.id)}_${String(o.reason || "").slice(0, 40)}`
+    };
+  }
+  return {
+    orderId: o.id,
+    type: "new",
+    title: "Đơn hàng đã kích hoạt thành công",
+    body: [pkgTxt ? `Gói: ${pkgTxt}` : "", expTxt ? `Hạn sử dụng: ${expTxt}` : "", "Bạn có thể lấy Link kết nối ở mục Đơn hàng ngay bây giờ."].filter(Boolean).join(" · "),
+    dedupKey: `new_${normId(o.id)}_${expTxt}`
+  };
+}
+
+// ---------------------------------------------------------------- UI Secrets (ADMIN_SECRETS write-only KV -> fallback Cloudflare ENV)
+const UI_SECRET_KEYS = [
+  "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID",
+  "TELEGRAM_ORDER_BOT_TOKEN", "TELEGRAM_ORDER_CHAT_ID",
+  "BREVO_API_KEY", "BREVO_SENDER_NAME", "BREVO_SENDER_EMAIL",
+  "SENDPULSE_API_ID", "SENDPULSE_API_SECRET", "SENDPULSE_SENDER_NAME", "SENDPULSE_SENDER_EMAIL",
+  "ADMIN_EMAIL", "GH_PAT", "PUBLIC_WORKER_URL",
+  "CF_API_TOKEN", "CF_ACCOUNT_ID", "KV_NAMESPACE_ID",
+  "D1_ACCOUNT_ID", "D1_DATABASE_ID", "D1_CF_API_TOKEN",
+  "SUPABASE_MGMT_TOKEN", "SUPABASE_PROJECT_REF"
+];
+const WRITE_ONLY_SECRET_KEYS = new Set([
+  "TELEGRAM_BOT_TOKEN", "TELEGRAM_ORDER_BOT_TOKEN",
+  "BREVO_API_KEY", "SENDPULSE_API_SECRET", "GH_PAT",
+  "CF_API_TOKEN", "D1_CF_API_TOKEN", "SUPABASE_MGMT_TOKEN"
+]);
+
+async function loadRawUiSecrets(KV) {
+  const saved = KV ? safeJson(await KV.get("ADMIN_SECRETS"), {}) : {};
+  return (saved && typeof saved === "object" && !Array.isArray(saved)) ? saved : {};
+}
+
+async function withUiSecrets(rawEnv, KV) {
+  if (!rawEnv || !KV) return rawEnv;
+  const saved = await loadRawUiSecrets(KV);
+  const overrides = {};
+  for (const k of UI_SECRET_KEYS) {
+    const v = typeof saved[k] === "string" ? saved[k].trim() : "";
+    if (v) overrides[k] = v;
+  }
+  if (!Object.keys(overrides).length) return rawEnv;
+  return new Proxy(rawEnv, {
+    get(target, prop, receiver) {
+      if (typeof prop === "string" && Object.prototype.hasOwnProperty.call(overrides, prop)) {
+        return overrides[prop];
+      }
+      return Reflect.get(target, prop, receiver);
+    },
+    has(target, prop) {
+      if (typeof prop === "string" && Object.prototype.hasOwnProperty.call(overrides, prop)) return true;
+      return Reflect.has(target, prop);
+    }
+  });
+}
+
+function buildSecretsStatus(rawEnv, saved) {
+  const out = {};
+  for (const k of UI_SECRET_KEYS) {
+    const kvVal = typeof saved[k] === "string" ? saved[k].trim() : "";
+    const envVal = rawEnv && typeof rawEnv[k] === "string" ? rawEnv[k].trim() : "";
+    const hasKv = !!kvVal;
+    const hasEnv = !!envVal;
+    const writeOnly = WRITE_ONLY_SECRET_KEYS.has(k);
+    out[k] = {
+      writeOnly,
+      configured: hasKv || hasEnv,
+      hasKv,
+      hasEnv,
+      source: hasKv ? "kv" : (hasEnv ? "env" : "none"),
+      // Tuyệt đối KHÔNG trả giá trị thật của bất kỳ trường writeOnly nào về trình duyệt
+      ...(writeOnly ? {} : { value: kvVal })
+    };
+  }
+  return out;
+}
+
+async function testSecretGroup(group, mergedEnv, overrides = {}) {
+  const pick = (k, fallbackKey = "") => {
+    const ov = typeof overrides[k] === "string" ? overrides[k].trim() : "";
+    if (ov) return ov;
+    const mv = mergedEnv && typeof mergedEnv[k] === "string" ? mergedEnv[k].trim() : "";
+    if (mv) return mv;
+    if (fallbackKey && mergedEnv && typeof mergedEnv[fallbackKey] === "string") return mergedEnv[fallbackKey].trim();
+    return "";
+  };
+  if (group === "tg_backup" || group === "tg_order") {
+    const tokKey = group === "tg_order" ? "TELEGRAM_ORDER_BOT_TOKEN" : "TELEGRAM_BOT_TOKEN";
+    const chatKey = group === "tg_order" ? "TELEGRAM_ORDER_CHAT_ID" : "TELEGRAM_CHAT_ID";
+    const tok = pick(tokKey, group === "tg_backup" ? "TG_BOT_TOKEN" : "");
+    const chatId = pick(chatKey, group === "tg_backup" ? "TG_CHAT_ID" : "");
+    if (!tok) return { ok: false, error: `Chưa có ${tokKey}` };
+    const rMe = await fetch(`https://api.telegram.org/bot${tok}/getMe`);
+    const jMe = await rMe.json().catch(() => ({}));
+    if (!rMe.ok || !jMe.ok) return { ok: false, error: `Bot Token không hợp lệ (${jMe.description || "HTTP " + rMe.status})` };
+    const botName = jMe.result && jMe.result.username ? "@" + jMe.result.username : "Bot OK";
+    if (!chatId) return { ok: false, error: `Bot ${botName} hợp lệ nhưng chưa có ${chatKey}` };
+    const rChat = await fetch(`https://api.telegram.org/bot${tok}/getChat?chat_id=${encodeURIComponent(chatId)}`);
+    const jChat = await rChat.json().catch(() => ({}));
+    if (!rChat.ok || !jChat.ok) return { ok: false, error: `Bot ${botName} OK nhưng Chat ID lỗi: ${jChat.description || "HTTP " + rChat.status}` };
+    const chatTitle = (jChat.result && (jChat.result.title || jChat.result.username || jChat.result.first_name)) || chatId;
+    return { ok: true, message: `Kết nối thành công · Bot ${botName} → ${chatTitle}` };
+  }
+  if (group === "brevo") {
+    const key = pick("BREVO_API_KEY");
+    if (!key) return { ok: false, error: "Chưa có BREVO_API_KEY" };
+    const r = await fetch("https://api.brevo.com/v3/account", { headers: { Accept: "application/json", "api-key": key } });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return { ok: false, error: `Brevo từ chối kết nối (HTTP ${r.status}: ${j.message || "sai API Key"})` };
+    return { ok: true, message: `Brevo OK · Tài khoản ${j.email || "hợp lệ"}` };
+  }
+  if (group === "sendpulse") {
+    const id = pick("SENDPULSE_API_ID");
+    const secret = pick("SENDPULSE_API_SECRET");
+    if (!id || !secret) return { ok: false, error: "Thiếu SENDPULSE_API_ID hoặc SENDPULSE_API_SECRET" };
+    const r = await fetch("https://api.sendpulse.com/oauth/access_token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ grant_type: "client_credentials", client_id: id, client_secret: secret })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.access_token) return { ok: false, error: `SendPulse từ chối (HTTP ${r.status}: ${j.message || "sai ID/Secret"})` };
+    return { ok: true, message: "SendPulse OAuth kết nối thành công" };
+  }
+  if (group === "github") {
+    const pat = pick("GH_PAT");
+    if (!pat) return { ok: false, error: "Chưa có GH_PAT" };
+    const r = await fetch("https://api.github.com/user", {
+      headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${pat}`, "User-Agent": "VPN-TrinhHg-Worker" }
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return { ok: false, error: `GitHub PAT lỗi (HTTP ${r.status}: ${j.message || "không hợp lệ"})` };
+    return { ok: true, message: `GitHub OK · @${j.login || "authenticated"}` };
+  }
+  if (group === "worker_url") {
+    const u = pick("PUBLIC_WORKER_URL");
+    if (!u || !/^https?:\/\/[^/\s]+/i.test(u)) return { ok: false, error: "URL Worker phải bắt đầu bằng https://..." };
+    const r = await fetch(u.replace(/\/+$/, "") + "/api/public/config");
+    if (!r.ok) return { ok: false, error: `Không truy cập được Worker URL (HTTP ${r.status})` };
+    return { ok: true, message: `Worker URL hoạt động bình thường (${u.replace(/\/+$/, "")})` };
+  }
+  if (group === "quota") {
+    const msgs = [];
+    let anyOk = false;
+    let anyFail = false;
+    const cfTok = pick("CF_API_TOKEN");
+    const cfAcc = pick("CF_ACCOUNT_ID");
+    if (cfTok) {
+      const rCf = await fetch("https://api.cloudflare.com/client/v4/user/tokens/verify", {
+        headers: { Authorization: "Bearer " + cfTok }
+      });
+      const jCf = await rCf.json().catch(() => ({}));
+      if (rCf.ok && jCf.success) { anyOk = true; msgs.push(`CF Token OK${cfAcc ? "" : " (chưa có Account ID)"}`); }
+      else { anyFail = true; msgs.push(`CF Token lỗi (HTTP ${rCf.status})`); }
+    } else {
+      msgs.push("CF Token: chưa đặt");
+    }
+    const sbTok = pick("SUPABASE_MGMT_TOKEN");
+    const sbRef = pick("SUPABASE_PROJECT_REF");
+    if (sbTok && sbRef) {
+      const rSb = await fetch(`https://api.supabase.com/v1/projects/${encodeURIComponent(sbRef)}`, {
+        headers: { Authorization: "Bearer " + sbTok }
+      });
+      if (rSb.ok) { anyOk = true; msgs.push("Supabase Mgmt OK"); }
+      else { anyFail = true; msgs.push(`Supabase Mgmt lỗi (HTTP ${rSb.status})`); }
+    } else {
+      msgs.push("Supabase Mgmt: chưa đủ Token/Ref");
+    }
+    return { ok: anyOk && !anyFail, message: msgs.join(" · "), ...(anyFail || !anyOk ? { error: msgs.join(" · ") } : {}) };
+  }
+  return { ok: false, error: "Nhóm kiểm tra không hợp lệ" };
+}
+
 function mailFor(ctx, env, st, o, kind, me, KV = null) {
+  const targetKv = KV || getKV(env);
+  const noticePayload = buildOrderNoticeForKind(o, kind);
+  if (targetKv && noticePayload) {
+    ctx.waitUntil(appendOrderNotices(targetKv, noticePayload).catch(() => {}));
+  }
   if (!(st.cms.settings && st.cms.settings.emailRole === "master") || !o.email) return; // Slave: KHÔNG gửi mail automation nào
-  ctx.waitUntil(sendMail(o.email, sysSubject(st.cms, kindKey(kind), o), buildSuccessMailHtml(o, me.PD, kind, st.cms), env, st.cms, KV));
+  ctx.waitUntil(sendMail(o.email, sysSubject(st.cms, kindKey(kind), o), buildSuccessMailHtml(o, me.PD, kind, st.cms), env, st.cms, targetKv));
 }
 
 // Kiểm tra quyền báo mail cho Admin khi khách thao tác trên Index
@@ -2609,9 +2961,9 @@ function resolveCorsOrigin(request, env, pathname) {
 
 // ---------------------------------------------------------------- main
 export default {
-  async fetch(request, env, ctx) {
+  async fetch(request, rawEnv, ctx) {
     const url = new URL(request.url), p = url.pathname, m = request.method;
-    const corsMeta = resolveCorsOrigin(request, env, p);
+    const corsMeta = resolveCorsOrigin(request, rawEnv, p);
     const CORS = {
       "Access-Control-Allow-Origin": corsMeta.origin,
       "Access-Control-Allow-Methods": "GET,HEAD,POST,OPTIONS,DELETE",
@@ -2620,8 +2972,9 @@ export default {
       ...(corsMeta.vary ? { "Vary": "Origin" } : {})
     };
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
-    const KV = getKV(env);
+    const KV = getKV(rawEnv);
     if (!KV) return new Response("LỖI: Chưa kết nối kho KV", { status: 500, headers: CORS });
+    const env = p.startsWith("/api/") ? await withUiSecrets(rawEnv, KV) : rawEnv;
     // Đồng bộ nhận biết TEST/PROD từ query (?test=1/0), header (X-Test-Mode: 1/0) và fallback về KV TEST_MODE_ACTIVE
     let isTestKv = false;
     try {
@@ -3067,7 +3420,8 @@ export default {
 
         // Trả về danh sách gói động, FAQ, cấu hình routes động, footer và headerDrawer đã lưu trong KV
         const dynamicPkgs = safeJson(await KV.get("ALL_PACKAGES"), null);
-        const publicNotices = arr(safeJson(await KV.get("NOTICES"), [])).filter((n) => n && n.hidden !== true);
+        const noticesStore = await loadNoticesStore(KV);
+        const publicNotices = arr(noticesStore.system).filter((n) => n && n.hidden !== true);
         const dynamicFaqs = Array.isArray(cms.faqs) && cms.faqs.length ? cms.faqs : null;
         const qrExpireSeconds = Math.max(5, Math.min(3600, Number(s.qrExpireSeconds) || 30));
         const routes = s.routes || null;
@@ -3396,9 +3750,12 @@ export default {
           if (!singleOrd) {
             return J({ ok: false, found: false, errorCode: "ERR_ORDER_NOT_FOUND", error: "not_found", schemaField }, 404);
           }
-          const ordNoticesMap = safeJson(await KV.get("ORDER_NOTICES"), {});
+          const noticesStore = await loadNoticesStore(KV);
           const ordKey = normId(singleOrd.id);
-          const orderNotices = (ordNoticesMap && typeof ordNoticesMap === "object" && Array.isArray(ordNoticesMap[ordKey])) ? ordNoticesMap[ordKey] : [];
+          const nowLookup = Date.now();
+          const orderNotices = Array.isArray(noticesStore.orders[ordKey])
+            ? noticesStore.orders[ordKey].filter((it) => it && (nowLookup - (Number(it.ts) || 0) <= ORDER_NOTICE_TTL_MS))
+            : [];
           return J({
             ok: true,
             found: true,
@@ -5328,7 +5685,13 @@ export default {
           log("info", "admin", "Lưu đơn", `${o.id} → ${o.status}${kind ? " / " + kind : ""}${lockAuto ? " [khóa fulfillment]" : ""}${isManualEdit ? " [sửa tay]" : ""}${lockExp ? " [khóa hạn]" : ""}`, o.id);
           await flushLog(KV, log);
           if (stNorm === "success" && b.sendMail === true) {
-            mailFor(ctx, env, st, o, "new", me);
+            mailFor(ctx, env, st, o, o.orderType === "renew" ? "renew" : "new", me, KV);
+          } else if (stNorm === "success" && prevStatus !== "success") {
+            const np = buildOrderNoticeForKind(o, o.orderType === "renew" ? "renew" : "new");
+            if (np) ctx.waitUntil(appendOrderNotices(KV, np).catch(() => {}));
+          } else if (stNorm === "failed" && prevStatus !== "failed") {
+            const fp = buildOrderNoticeForKind(o, "failed");
+            if (fp) ctx.waitUntil(appendOrderNotices(KV, fp).catch(() => {}));
           }
           if (renamedFrom) {
             if (stNorm === "pending" && isBankMethod(o.method)) ctx.waitUntil(d1Register(env, url, o, o.orderType || "new"));
@@ -5475,43 +5838,85 @@ export default {
           return OK();
         }
 
-        // Thông báo riêng theo từng đơn hàng (lưu tập trung trong 1 key KV ORDER_NOTICES theo orderId)
+        // Quản lý cấu hình Kết nối & API (write-only cho secret keys, ưu tiên KV -> fallback Cloudflare ENV)
+        if (p === "/api/admin/secrets" && m === "GET") {
+          const saved = await loadRawUiSecrets(KV);
+          return J({ ok: true, secrets: buildSecretsStatus(rawEnv, saved) });
+        }
+        if (p === "/api/admin/secrets" && m === "POST") {
+          const b = await body();
+          const saved = await loadRawUiSecrets(KV);
+          const updatedKeys = [];
+          const clearedKeys = [];
+          const incoming = (b && b.values && typeof b.values === "object") ? b.values : {};
+          for (const k of UI_SECRET_KEYS) {
+            if (!Object.prototype.hasOwnProperty.call(incoming, k)) continue;
+            const val = String(incoming[k] ?? "").trim();
+            if (WRITE_ONLY_SECRET_KEYS.has(k)) {
+              // Write-only: bỏ trống = giữ nguyên giá trị cũ trong KV (không xóa nhầm)
+              if (val) {
+                saved[k] = val;
+                updatedKeys.push(k);
+              }
+            } else {
+              if (val) {
+                saved[k] = val;
+                updatedKeys.push(k);
+              } else if (Object.prototype.hasOwnProperty.call(saved, k)) {
+                delete saved[k];
+                clearedKeys.push(k);
+              }
+            }
+          }
+          for (const ck of arr(b && b.clear)) {
+            if (UI_SECRET_KEYS.includes(ck) && Object.prototype.hasOwnProperty.call(saved, ck)) {
+              delete saved[ck];
+              clearedKeys.push(ck);
+            }
+          }
+          await KV.put("ADMIN_SECRETS", JSON.stringify(saved));
+          if (updatedKeys.length || clearedKeys.length) {
+            log("ok", "admin", "Cập nhật Kết nối & API", [updatedKeys.length ? `lưu: ${updatedKeys.join(", ")}` : "", clearedKeys.length ? `xóa KV: ${clearedKeys.join(", ")}` : ""].filter(Boolean).join(" · "));
+            await flushLog(KV, log);
+          }
+          return J({ ok: true, updated: updatedKeys, cleared: clearedKeys, secrets: buildSecretsStatus(rawEnv, saved) });
+        }
+        if (p === "/api/admin/secrets/test" && m === "POST") {
+          const b = await body();
+          try {
+            const res = await testSecretGroup(String(b.group || ""), env, (b && b.values && typeof b.values === "object") ? b.values : {});
+            return J(res, 200);
+          } catch (e) {
+            return J({ ok: false, error: (e && e.message) || String(e) }, 200);
+          }
+        }
+
+        // Thông báo riêng theo từng đơn hàng (gộp chung trong 1 key KV duy nhất: NOTICES.orders, hỗ trợ đơn lẻ & hàng loạt)
         if (p === "/api/admin/order_notice" && m === "POST") {
           const b = await body();
-          const oid = normId(b.orderId);
-          if (!oid || !/^DH[A-Z0-9]{6,20}$/i.test(oid)) {
+          const listToPush = Array.isArray(b.items) ? b.items : [b];
+          const valid = listToPush.filter((it) => it && /^DH[A-Z0-9]{6,20}$/i.test(normId(it.orderId)));
+          if (!valid.length) {
             return J({ ok: false, error: "Mã đơn hàng không hợp lệ" }, 400);
           }
-          const title = String(b.title || "").trim().slice(0, 180);
-          const msgBody = String(b.body || "").trim().slice(0, 1500);
-          const gb = b.gb !== undefined && b.gb !== null ? String(b.gb).trim().slice(0, 30) : "";
-          const type = String(b.type || "data").trim().slice(0, 24);
-          if (!title && !msgBody && !gb) {
-            return J({ ok: false, error: "Thiếu nội dung thông báo" }, 400);
+          const res = await appendOrderNotices(KV, valid);
+          return J({ ok: true, added: res.added, item: res.item, notices: res.notices });
+        }
+
+        // Thông báo hệ thống (/api/notices) đọc/ghi vào NOTICES.system, giữ nguyên NOTICES.orders
+        if (p === "/api/notices") {
+          if (m === "GET") {
+            const store = await loadNoticesStore(KV);
+            return J(store.system);
           }
-          let map = safeJson(await KV.get("ORDER_NOTICES"), {});
-          if (!map || typeof map !== "object" || Array.isArray(map)) map = {};
-          const list = Array.isArray(map[oid]) ? map[oid] : [];
-          const item = {
-            id: "on_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6),
-            type,
-            gb,
-            title: title || (gb ? `Báo cáo dung lượng đã sử dụng: ${gb} GB` : "Thông báo đơn hàng"),
-            body: msgBody,
-            ts: Date.now()
-          };
-          list.unshift(item);
-          map[oid] = list.slice(0, 20);
-          // Cắt gọn tối đa 500 đơn mới nhất để bảo vệ dung lượng KV Free Tier ($0)
-          const keys = Object.keys(map);
-          if (keys.length > 500) {
-            keys
-              .sort((a, c) => (Number(map[c]?.[0]?.ts) || 0) - (Number(map[a]?.[0]?.ts) || 0))
-              .slice(500)
-              .forEach((oldK) => { delete map[oldK]; });
+          if (m === "POST") {
+            const parsed = await body();
+            if (!Array.isArray(parsed)) return J({ error: "NOTICES system must be an array" }, 400);
+            const store = await loadNoticesStore(KV);
+            store.system = parsed;
+            await saveNoticesStore(KV, store);
+            return OK();
           }
-          await KV.put("ORDER_NOTICES", JSON.stringify(map));
-          return J({ ok: true, item, notices: map[oid] });
         }
 
         const MAP = {
@@ -5520,8 +5925,7 @@ export default {
           "/api/devices": ["ADMIN_DEVICES", "[]"],
           "/api/data_requests": ["ALL_DATA_REQUESTS", "[]"],
           "/api/link_pool": ["LINK_POOL", "[]"],
-          "/api/guides": ["GUIDES", "{}"],
-          "/api/notices": ["NOTICES", "[]"]
+          "/api/guides": ["GUIDES", "{}"]
         };
         if (MAP[p]) {
           const [key, def] = MAP[p];
@@ -5600,12 +6004,13 @@ export default {
 // CRON (mỗi 15 phút): khóa link, luân chuyển node (MỖI LẦN CRON CHẠY), mail (19h), dọn "Đã xóa" > 48h, thử lại đăng ký D1
 // persist() đã tự lọc tombstone nên link vừa bị admin xóa không thể bị cron ghi sống lại, kể cả khi state được load trước lúc admin xóa.
 // ====================================================================
-async function runCron(env, ctx, opt) {
-  const KV = getKV(env), log = mkLog();
+async function runCron(rawEnv, ctx, opt) {
+  const KV = getKV(rawEnv), log = mkLog();
+  const env = await withUiSecrets(rawEnv, KV);
   const now = NOW();
   const st = await loadAll(KV, env), s = st.cms.settings || {}, me = getMe(null, env, st.cms);
   const hr = vn(now).h, today = dmy(now);
-  let locked = 0, migrated = 0, delNodes = 0, mails = 0, d1Retry = 0, deadDel = 0;
+  let locked = 0, migrated = 0, delNodes = 0, mails = 0, d1Retry = 0, deadDel = 0, noticesPruned = 0;
 
   // Đồng bộ HSD chuẩn từ Supabase vào st.links theo orderId (hoặc fallback theo link masked) trước khi quét hạn
   if (st.sbOk && st.orders.length > 0) {
@@ -5770,6 +6175,13 @@ async function runCron(env, ctx, opt) {
       if (o.lastMailTrack === key) continue;
       const msg = dl === 1 ? "**ngày mai hết hạn**" : `còn **${dl} ngày** (hết hạn **${o.expDate}**)`;
       ctx.waitUntil(sendMail(o.email, sysSubject(st.cms, "exp", o, { expText: msg.replace(/\*\*/g, "") }), buildExpMailHtml(o, msg, me.PD, st.cms), env, st.cms, KV));
+      ctx.waitUntil(appendOrderNotices(KV, {
+        orderId: o.id,
+        type: "exp",
+        title: dl === 1 ? "Gói VPN sẽ hết hạn vào ngày mai" : `Gói VPN còn ${dl} ngày hết hạn`,
+        body: `Gói ${o.pkg || o.pkgName || "VPN"} của bạn sẽ hết hạn vào ngày ${o.expDate}. Gia hạn sớm để không gián đoạn kết nối.`,
+        dedupKey: `exp_${key}`
+      }).catch(() => {}));
       o.lastMailTrack = key;
       if (sb) await sb.upsert(o).catch(() => {});
       mails++;
@@ -5784,6 +6196,22 @@ async function runCron(env, ctx, opt) {
     deadDel = dead.length - keep.length;
     await KV.put("DEAD_LINKS", JSON.stringify(keep));
     log("info", "cron", "Dọn link đã xóa quá 48h", `${deadDel} link`);
+  }
+
+  // 4B. Dọn tự động thông báo riêng đơn hàng quá 30 ngày (từ ngày thứ 31) hoặc đơn đã xóa — KHÔNG động vào thông báo hệ thống
+  try {
+    const nStore = await loadNoticesStore(KV);
+    const liveOrdIds = st.sbOk ? new Set(st.orders.filter((o) => o && o.id).map((o) => normId(o.id))) : null;
+    const pr = pruneOrderNotices(nStore, liveOrdIds, now);
+    if (pr.changed || nStore._hadLegacyOrderKey) {
+      await saveNoticesStore(KV, nStore);
+      noticesPruned = pr.removedMsgs;
+      if (pr.removedMsgs > 0 || pr.removedOrders > 0) {
+        log("info", "cron", "Dọn thông báo đơn > 30 ngày", `Đã xóa ${pr.removedMsgs} tin (${pr.removedOrders} đơn hết hạn/đã xóa)`);
+      }
+    }
+  } catch (e) {
+    console.error("Prune notices error:", e && e.message || e);
   }
 
   // 5. Thử lại đăng ký D1 cho đơn chuyển khoản còn chờ (24h gần nhất) và yêu cầu nâng gói chờ
@@ -5812,7 +6240,7 @@ async function runCron(env, ctx, opt) {
     await persist(KV, st);
   }
 
-  const hasEvents = !!(locked || migrated || delNodes || mails || deadDel || opt.force);
+  const hasEvents = !!(locked || migrated || delNodes || mails || deadDel || noticesPruned || opt.force);
   const sum = {
     ts: now,
     real: Date.now(),
@@ -5821,6 +6249,7 @@ async function runCron(env, ctx, opt) {
     delNodes,
     mails,
     deadDel,
+    noticesPruned,
     d1Retry
   };
 
@@ -8912,5 +9341,11 @@ export {
   KV_BACKUP_CORE_KEYS,
   runTelegramKvBackup,
   SENDPULSE_HOUR_SAFE_LIMIT,
-  sendMail
+  sendMail,
+  ORDER_NOTICE_TTL_MS,
+  loadNoticesStore,
+  pruneOrderNotices,
+  appendOrderNotices,
+  withUiSecrets,
+  buildSecretsStatus
 };

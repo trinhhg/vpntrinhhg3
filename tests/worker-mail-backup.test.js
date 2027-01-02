@@ -21,6 +21,8 @@ describe('Worker Telegram KV Backup (Core Keys & Caption Placement)', () => {
       ['ALL_PACKAGES', JSON.stringify([{ id: 't1' }])],
       ['FULFILLMENT_CONFIG', JSON.stringify({ ok: true })],
       ['GUIDES', JSON.stringify({ android: [] })],
+      ['NOTICES', JSON.stringify({ v: 2, system: [], orders: {} })],
+      ['ADMIN_SECRETS', JSON.stringify({ TELEGRAM_BOT_TOKEN: 'secret-never-backup' })],
       ['ADMIN_DEVICES', JSON.stringify([{ id: 'dev1' }])],
       ['DEAD_LINKS', JSON.stringify([{ id: 'dead1' }])],
       ['SYS_LOG', JSON.stringify([{ act: 'log' }])]
@@ -48,24 +50,28 @@ describe('Worker Telegram KV Backup (Core Keys & Caption Placement)', () => {
       'GLOBAL_SUBS',
       'ALL_PACKAGES',
       'FULFILLMENT_CONFIG',
-      'GUIDES'
+      'GUIDES',
+      'NOTICES'
     ]);
+    expect(KV_BACKUP_CORE_KEYS).not.toContain('ADMIN_SECRETS');
+    expect(KV_BACKUP_CORE_KEYS).not.toContain('ORDER_NOTICES');
 
     const res = await runTelegramKvBackup(env);
     expect(res.ok).toBe(true);
-    expect(res.keysCount).toBe(8);
+    expect(res.keysCount).toBe(9);
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
 
     const media = JSON.parse(capturedForm.get('media'));
-    expect(media.length).toBe(8);
-    for (let i = 0; i < 7; i++) {
+    expect(media.length).toBe(9);
+    for (let i = 0; i < 8; i++) {
       expect(media[i].caption).toBeUndefined();
     }
-    expect(media[7].caption).toContain('#KV_BACKUP_');
-    expect(media[7].caption).toContain('GLOBAL_SUBS');
-    expect(media[7].caption).toContain('GUIDES');
-    expect(media[7].caption).not.toContain('ADMIN_DEVICES');
-    expect(media[7].caption).not.toContain('DEAD_LINKS');
+    expect(media[8].caption).toContain('#KV_BACKUP_');
+    expect(media[8].caption).toContain('GLOBAL_SUBS');
+    expect(media[8].caption).toContain('NOTICES');
+    expect(media[8].caption).not.toContain('ADMIN_SECRETS');
+    expect(media[8].caption).not.toContain('ADMIN_DEVICES');
+    expect(media[8].caption).not.toContain('DEAD_LINKS');
   });
 });
 
